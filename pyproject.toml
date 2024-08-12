@@ -1,0 +1,63 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "root_bricks"
+version = "0.0.1"
+description = "A package to initalise project directory with custom error handling logging and database integration all in one place"
+readme = "README.rst"
+authors = [
+  {name = "Mulchand Chandravanshi", email = "mulchandchandravanshi17@gmail.com"}
+]
+maintainers = [
+  {name = "Mulchand Chandravanshi", email = "mulchandchandravanshi17@gmail.com"}
+]
+classifiers = [
+
+]
+license = {text = "GNU General Public License v3"}
+dependencies = [
+  
+]
+
+[project.optional-dependencies]
+dev = [
+    "coverage",  # testing
+    "mypy",  # linting
+    "pytest",  # testing
+    "ruff"  # linting
+]
+
+[project.urls]
+
+bugs = "https://github.com/YesItsMool/root_bricks/issues"
+changelog = "https://github.com/YesItsMool/root_bricks/blob/master/changelog.md"
+homepage = "https://github.com/YesItsMool/root_bricks"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.package-data]
+"*" = ["*.*"]
+
+
+
+
+# Mypy
+# ----
+
+[tool.mypy]
+files = "."
+
+# Use strict defaults
+strict = true
+warn_unreachable = true
+warn_no_return = true
+
+[[tool.mypy.overrides]]
+# Don't require test functions to include types
+module = "tests.*"
+allow_untyped_defs = true
+disable_error_code = "attr-defined"
+
