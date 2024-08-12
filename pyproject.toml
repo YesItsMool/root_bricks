@@ -9,9 +9,11 @@ description = "A package to initalise project directory with custom error handli
 readme = "README.rst"
 authors = [
   {name = "Mulchand Chandravanshi", email = "mulchandchandravanshi17@gmail.com"}
+  {name = "Harshit Sahu", email = "harshitsahu.hs66@gmail.com"}
 ]
 maintainers = [
   {name = "Mulchand Chandravanshi", email = "mulchandchandravanshi17@gmail.com"}
+  {name = "Harshit Sahu", email = "harshitsahu.hs66@gmail.com"}
 ]
 classifiers = [
 
