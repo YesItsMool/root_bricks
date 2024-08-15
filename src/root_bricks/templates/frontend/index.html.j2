@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ project_type }} - {{ frontend }} Application</title>
+</head>
+<body>
+  <div id="app"></div>
+  {% if frontend == 'React' %}
+  <script src="bundle.js"></script>
+  {% elif frontend == 'Angular' %}
+  <script src="main.js"></script>
+  {% elif frontend == 'Vue' %}
+  <script src="app.js"></script>
+  {% endif %}
+</body>
+</html>

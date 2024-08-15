@@ -1,37 +1,30 @@
-import typer
+import argparse
 import logging
-from root_bricks.cli.interactive import gather_project_details
-from root_bricks.core.project_generator import generate_project
-from root_bricks.utils.env_setup import setup_environment
-from root_bricks.utils.template_renderer import render_project_templates
-from root_bricks.utils.error_handler import handle_error
+from src.root_bricks.core.project_generator import generate_project
 
-app = typer.Typer()
+# Setup logging configuration
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 
-@app.command()
-def create_project():
-    """Create a new project with an interactive setup."""
-    logging.info("Starting interactive project setup")
-    try:
-        project_details = gather_project_details()
-        logging.info(f"Project details gathered: {project_details}")
-        
-        setup_environment(project_details)
-        logging.info("Environment setup completed")
+def main():
+    parser = argparse.ArgumentParser(description="Generate a full-stack project.")
+    
+    parser.add_argument('--project_name', type=str, required=True, help="Name of the project")
+    parser.add_argument('--frontend', type=str, choices=['React', 'Angular', 'Vue', 'Base'], default='None', help="Frontend technology")
+    parser.add_argument('--backend', type=str, choices=['Django', 'Flask', 'Express', 'Spring', 'PHP'], default='None', help="Backend technology")
+    parser.add_argument('--database', type=str, choices=['PostgreSQL', 'MySQL', 'SQLite', 'MongoDB'], default='None', help="Database technology")
+    parser.add_argument('--environment', type=str, choices=['development', 'production'], default='development', help="Environment type")
 
-        render_project_templates(project_details)
-        logging.info("Project templates rendered successfully")
-
-        generate_project(project_details)
-        logging.info("Project generation completed successfully")
-
-    except Exception as e:
-        handle_error(e)
-        typer.echo("An error occurred during project creation.")
-    else:
-        typer.echo("Project created successfully.")
-    finally:
-        logging.info("Project creation process finished")
+    args = parser.parse_args()
+    
+    details = {
+        'project_name': args.project_name,
+        'frontend': args.frontend,
+        'backend': args.backend,
+        'database': args.database,
+        'environment': args.environment
+    }
+    
+    generate_project(details)
 
 if __name__ == "__main__":
-    app()
+    main()

@@ -1,0 +1,108 @@
+# {{ project_name }}
+
+{{ project_description }}
+
+## Table of Contents
+
+- [Project Overview](#project-overview)
+- [Tech Stack](#tech-stack)
+- [Setup Instructions](#setup-instructions)
+- [Usage](#usage)
+- [Contributing](#contributing)
+- [License](#license)
+
+## Project Overview
+
+{{ project_name }} is a {{ project_type }} application built using the following technologies:
+
+- **Frontend**: {{ frontend }}
+- **Backend**: {{ backend }}
+- **Database**: {{ database }}
+
+## Tech Stack
+
+- **Frontend**: {{ frontend }}
+  - Description: {{ frontend_description }}
+- **Backend**: {{ backend }}
+  - Description: {{ backend_description }}
+- **Database**: {{ database }}
+  - Description: {{ database_description }}
+
+## Setup Instructions
+
+### Prerequisites
+
+Make sure you have the following installed:
+
+- {{ prerequisites }}
+
+### Installation
+
+1. Clone the repository:
+    ```bash
+    git clone {{ repository_url }}
+    ```
+2. Navigate to the project directory:
+    ```bash
+    cd {{ project_name }}
+    ```
+3. Follow the specific setup instructions based on your selected stack:
+
+    {% if frontend != 'None' %}
+    ### Frontend Setup ({{ frontend }})
+
+    ```bash
+    cd frontend
+    {{ frontend_setup_command }}
+    ```
+
+    {% endif %}
+
+    ### Backend Setup ({{ backend }})
+
+    ```bash
+    cd backend
+    {{ backend_setup_command }}
+    ```
+
+    {% if database != 'None' %}
+    ### Database Setup ({{ database }})
+
+    ```bash
+    {{ database_setup_command }}
+    ```
+
+    {% endif %}
+
+### Usage
+
+To start the application, use the following commands:
+
+{% if frontend != 'None' %}
+- **Frontend**:
+    ```bash
+    cd frontend
+    {{ frontend_run_command }}
+    ```
+
+{% endif %}
+
+- **Backend**:
+    ```bash
+    cd backend
+    {{ backend_run_command }}
+    ```
+
+## Contributing
+
+Contributions are welcome! Please follow these steps:
+
+1. Fork the repository.
+2. Create a new branch (`git checkout -b feature-branch`).
+3. Make your changes and commit them (`git commit -m 'Add some feature'`).
+4. Push to the branch (`git push origin feature-branch`).
+5. Create a new Pull Request.
+
+## License
+
+This project is licensed under the {{ license }} License - see the [LICENSE](LICENSE) file for details.
