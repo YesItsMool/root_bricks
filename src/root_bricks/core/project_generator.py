@@ -1,3 +1,5 @@
+# src/root_bricks/core/project_generator.py
+
 import logging
 from src.root_bricks.utils.env_setup import setup_environment
 from src.root_bricks.utils.template_renderer import render_project_templates

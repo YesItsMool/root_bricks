@@ -1,0 +1,16 @@
+// templates/frontend/react/index.js.j2
+
+import React from 'react';
+import ReactDOM from 'react-dom';
+import App from './App';
+
+console.log('Starting React application...');
+
+ReactDOM.render(
+    <React.StrictMode>
+        <App />
+    </React.StrictMode>,
+    document.getElementById('root')
+);
+
+console.log('React application started successfully.');

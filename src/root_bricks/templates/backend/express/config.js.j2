@@ -1,4 +1,8 @@
+// templates/backend/express/config.js.j2
+
 module.exports = {
     secretKey: '{{ secret_key }}',
-    dbUrl: '{{ database_url }}'
+    dbUrl: '{{ database_url }}',
+    port: process.env.PORT || 3000,
+    environment: process.env.NODE_ENV || 'development'
 };

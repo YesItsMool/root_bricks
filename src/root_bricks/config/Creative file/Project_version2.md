@@ -1,151 +1,187 @@
-|____.travis.yml
-|____HISTORY.rst
-|____requirements_dev.txt
-|____tox.ini
-|____README.rst
-|____.github
-| |____ISSUE_TEMPLATE.md
-|____docs
-| |____installation.rst
-| |____make.bat
-| |____Makefile
-| |____authors.rst
-| |____conf.py
-| |____usage.rst
-| |____history.rst
-| |____index.rst
-| |____readme.rst
-| |____contributing.rst
-|____AUTHORS.rst
-|____.gitignore
-|____.editorconfig
-|____pyproject.toml
-|____Makefile
-|____.pytest_cache
-| |____.gitignore
-| |____v
-| | |____cache
-| | | |____stepwise
-| | | |____lastfailed
-| | | |____nodeids
-| |____CACHEDIR.TAG
-| |____README.md
-|____MANIFEST.in
-|____ruff.toml
-|____show_tree.sh
-|____src
-| |____root_bricks
-| | |____utils
-| | | |____logger.py
-| | | |____template_renderer.py
-| | | |____file_ops.py
-| | | |____env_setup.py
-| | | |______init__.py
-| | | |____error_handler.py
-| | |____cli
-| | | |____interactive.py
-| | | |____commands.py
-| | | |______init__.py
-| | |____cli.py
-| | |____templates
-| | | |____database
-| | | | |____sqlite
-| | | | | |____config.py.j2
-| | | | |____postgresql
-| | | | | |____config.py.j2
-| | | | |____mysql
-| | | | | |____config.py.j2
-| | | | |____mongodb
-| | | | | |____connection.js.j2
-| | | | | |____config.py.j2
-| | | |____frontend
-| | | | |____vue
-| | | | | |____vue.config.js.j2
-| | | | | |____index.html.j2
-| | | | | |____main.js.j2
-| | | | | |____App.vue.j2
-| | | | |____angular
-| | | | | |____angular.json.j2
-| | | | | |____styles.css.j2
-| | | | | |____main.ts.j2
-| | | | | |____ index.html.j2
-| | | | |____react
-| | | | | |____config.js.j2
-| | | | | |____index.html.j2
-| | | | |____config.js.j2
-| | | | |____index.html.j2
-| | | |____backend
-| | | | |____express
-| | | | | |____package.json.j2
-| | | | | |____config.js.j2
-| | | | | |____routes.js.j2
-| | | | | |____app.js.j2
-| | | | |____php
-| | | | |____config.py.j2
-| | | | |____app.py.j2
-| | | | |____django
-| | | | | |____settings.py.j2
-| | | | | |____urls.py.j2
-| | | | |____flask
-| | | | | |____requirements.txt.j2
-| | | | | |____run.py.j2
-| | | | | |____config.py.j2
-| | | | | |____app.py.j2
-| | | |____common
-| | | | |____README.md.j2
-| | | | |____.gitignore.j2
-| | |____core
-| | | |____tech_stack
-| | | | |____database
-| | | | | |____postgresql.py
-| | | | | |____mysql.py
-| | | | | |____sqlite.py
-| | | | | |____mongodb.py
-| | | | |____frontend
-| | | | | |____vue.py
-| | | | | |____angular.py
-| | | | | |____base.py
-| | | | | |____react.py
-| | | | |____backend
-| | | | | |____express.py
-| | | | | |____flask.py
-| | | | | |____django.py
-| | | | | |____php.py
-| | | | | |____spring(java).py
-| | | |____stack_selection.py
-| | | |______init__.py
-| | | |____project_generator.py
-| | |______init__.py
-| | |____config
-| | | |____global_config.py
-| | | |____Flask.md
-| | | |____django.md
-| | | |____Creative file
-| | | | |____ProjectWorking.md
-| | | |____datascience.md
-| | | |______init__.py
-| | | |____user_config.py
-| | | |____spring.md
-| | | |____mern.md
-| | | |____dbconfig.md
-| | | |____php.md
-| | | |____db_config.py
-| | |____root_bricks.py
-|____LICENSE
-|____CODE_OF_CONDUCT.rst
-|____CONTRIBUTING.rst
-|____tests
-| |____test_interactive.py
-| |____conftest.py
-| |____test_root_bricks.py
-| |____test_commands.py
-| |____test_integration.py
-| |____test_project_generator.py
-| |______init__.py
-| |____test_env_setup.py
-|____README.md
+structure
+.
+├── .travis.yml
+├── HISTORY.rst
+├── requirements_dev.txt
+├── tox.ini
+├── README.rst
+├── .github
+│   └── ISSUE_TEMPLATE.md
+├── docs
+│   ├── installation.rst
+│   ├── make.bat
+│   ├── Makefile
+│   ├── authors.rst
+│   ├── conf.py
+│   ├── usage.rst
+│   ├── history.rst
+│   ├── index.rst
+│   ├── readme.rst
+│   └── contributing.rst
+├── AUTHORS.rst
+├── .gitignore
+├── .editorconfig
+├── pyproject.toml
+├── Makefile
+├── .pytest_cache
+│   ├── .gitignore
+│   ├── v
+│   │   └── cache
+│   │       ├── stepwise
+│   │       ├── lastfailed
+│   │       └── nodeids
+│   └── CACHEDIR.TAG
+├── MANIFEST.in
+├── ruff.toml
+├── show_tree.sh
+├── project_setup.log
+├── src
+│   ├── root_bricks
+│   │   ├── utils
+│   │   │   ├── logger.py
+│   │   │   ├── template_renderer.py
+│   │   │   ├── file_ops.py
+│   │   │   ├── env_setup.py
+│   │   │   ├── __init__.py
+│   │   │   └── error_handler.py
+│   │   ├── cli
+│   │   │   ├── interactive.py
+│   │   │   ├── commands.py
+│   │   │   ├── __init__.py
+│   │   └── cli.py
+│   ├── templates
+│   │   ├── database
+│   │   │   ├── sqlite
+│   │   │   │   └── config.py.j2
+│   │   │   ├── postgresql
+│   │   │   │   └── config.py.j2
+│   │   │   ├── mysql
+│   │   │   │   └── config.py.j2
+│   │   │   ├── mongodb
+│   │   │   │   ├── connection.js.j2
+│   │   │   │   └── config.py.j2
+│   │   ├── frontend
+│   │   │   ├── vue
+│   │   │   │   ├── vue.config.js.j2
+│   │   │   │   ├── index.html.j2
+│   │   │   │   ├── main.js.j2
+│   │   │   │   └── App.vue.j2
+│   │   │   ├── angular
+│   │   │   │   ├── angular.json.j2
+│   │   │   │   ├── styles.css.j2
+│   │   │   │   ├── main.ts.j2
+│   │   │   │   └── index.html.j2
+│   │   │   └── react
+│   │   │       ├── config.js.j2
+│   │   │       ├── index.html.j2
+│   │   │   ├── config.js.j2
+│   │   │   └── index.html.j2
+│   │   ├── backend
+│   │   │   ├── express
+│   │   │   │   ├── package.json.j2
+│   │   │   │   ├── config.js.j2
+│   │   │   │   ├── routes.js.j2
+│   │   │   │   └── app.js.j2
+│   │   │   ├── php
+│   │   │   ├── config.py.j2
+│   │   │   ├── app.py.j2
+│   │   │   ├── django
+│   │   │   │   ├── settings.py.j2
+│   │   │   │   └── urls.py.j2
+│   │   │   ├── flask
+│   │   │   │   ├── requirements.txt.j2
+│   │   │   │   ├── run.py.j2
+│   │   │   │   ├── config.py.j2
+│   │   │   │   └── app.py.j2
+│   │   ├── common
+│   │   │   ├── README.md.j2
+│   │   │   └── .gitignore.j2
+│   ├── core
+│   │   ├── tech_stack
+│   │   │   ├── database
+│   │   │   │   ├── postgresql.py
+│   │   │   │   ├── mysql.py
+│   │   │   │   ├── sqlite.py
+│   │   │   │   └── mongodb.py
+│   │   │   ├── frontend
+│   │   │   │   ├── vue.py
+│   │   │   │   ├── angular.py
+│   │   │   │   ├── base.py
+│   │   │   │   └── react.py
+│   │   │   ├── backend
+│   │   │   │   ├── express.py
+│   │   │   │   ├── flask.py
+│   │   │   │   ├── django.py
+│   │   │   │   ├── php.py
+│   │   │   │   └── spring.py
+│   │   ├── stack_selection.py
+│   │   ├── __init__.py
+│   │   ├── project_generator.py
+│   │   └── __init__.py
+│   ├── config
+│   │   ├── global_config.py
+│   │   ├── Flask.md
+│   │   ├── django.md
+│   │   ├── Creative file
+│   │   │   ├── Project_version2.md
+│   │   │   ├── ProjectWorking.md
+│   │   ├── datascience.md
+│   │   ├── __init__.py
+│   │   ├── user_config.py
+│   │   ├── spring.md
+│   │   ├── mern.md
+│   │   ├── dbconfig.md
+│   │   ├── php.md
+│   │   ├── db_config.py
+│   └── root_bricks.py
+├── LICENSE
+├── CODE_OF_CONDUCT.rst
+├── CONTRIBUTING.rst
+├── tests
+│   ├── test_postgresql_setup.py
+│   ├── test_angular_setup.py
+│   ├── test_django_setup.py
+│   ├── test_file_ops.py
+│   ├── test_express_setup.py
+│   ├── test_interactive.py
+│   ├── conftest.py
+│   ├── test_react_setup.py
+│   ├── test_vue_setup.py
+│   ├── test_flask_setup.py
+│   ├── test_root_bricks.py
+│   ├── test_commands.py
+│   ├── test_integration.py
+│   ├── test_project_generator.py
+│   ├── test_sqlite_setup.py
+│   ├── __init__.py
+│   ├── test_mysql_setup.py
+│   ├── test_template_renderer.py
+│   ├── test_mongodb_setup.py
+│   └── test_env_setup.py
+├── project_generation.log
+└── README.md
+
+
+Based on this shell code 
+#!/bin/bash
+
+# Function to display the project structure
+function show_project_structure() {
+    # Use 'find' to list files and directories excluding 'venv', '.git', and '__pycache__'
+    find . -path ./venv -prune -o -path ./.git -prune -o -path ./__pycache__ -prune -o -name '__pycache__' -prune -o -print | sed -e 's;[^/]*/;|____;g;s;____|; |;g'
+}
+
+# Call the function
+show_project_structure
+
+========================================================================
+now here are entire content of code 
+========================================================================
+
 
 interactive.py
+
+
 import logging
 from src.root_bricks.core.project_generator import generate_project
 
@@ -198,6 +234,8 @@ if __name__ == "__main__":
 
 
 commands.py
+
+
 import argparse
 import logging
 from src.root_bricks.core.project_generator import generate_project
@@ -230,6 +268,8 @@ if __name__ == "__main__":
 
 
 env_setup.py
+
+
 import os
 import subprocess
 import logging
@@ -406,6 +446,8 @@ if __name__ == "__main__":
 
 
 file_ops.py
+
+
 import os
 import shutil
 import logging
@@ -682,6 +724,8 @@ if __name__ == "__main__":
 
 
 template_renderer.py
+
+
 import os
 import logging
 from jinja2 import Environment, FileSystemLoader, select_autoescape
@@ -821,6 +865,7 @@ if __name__ == "__main__":
 
 
 project_generator.py
+
 import logging
 from src.utils.environment_setup import setup_environment
 from src.utils.template_renderer import render_project_templates
@@ -859,8 +904,9 @@ if __name__ == "__main__":
     generate_project(details)
 
 
-tech_stack/backend 
-django.py
+core/tech_stack/backend 
+    django.py
+
 import subprocess
 import os
 import logging
@@ -925,7 +971,9 @@ def create_requirements_file():
         file.write('\n'.join(requirements))
     logging.info("requirements.txt created successfully.")
 
-express.py
+        
+        express.py
+
 import subprocess
 import os
 import logging
@@ -993,7 +1041,8 @@ WORKDIR /app
 CMD ["node", "index.js"]
 """
 
-flask.py
+    flask.py
+
 import subprocess
 import os
 import logging
@@ -1050,7 +1099,8 @@ def create_requirements_file():
         file.write('\n'.join(requirements))
     logging.info("requirements.txt created successfully.")
 
-php.py
+        php.py
+
 import subprocess
 import os
 import logging
@@ -1096,7 +1146,8 @@ COPY . /var/www/html/
 EXPOSE 80
 """
 
-spring.py
+        spring.py
+
 import subprocess
 import os
 import logging
@@ -1145,8 +1196,10 @@ ENTRYPOINT ["java","-jar","/usr/local/lib/my-spring-app.jar"]
 """
 
 
-tech_stack/frontend
-angular.py
+core/tech_stack/frontend
+
+        angular.py
+
 import subprocess
 import os
 import logging
@@ -1199,7 +1252,8 @@ RUN ng build --prod
 CMD ["ng", "serve", "--host", "0.0.0.0"]
 """
 
-base.py
+        base.py
+
 import os
 import logging
 
@@ -1263,7 +1317,8 @@ COPY ./mywebapp /usr/share/nginx/html
 EXPOSE 80
 """
 
-react.py
+        react.py
+
 import subprocess
 import os
 import logging
@@ -1313,7 +1368,7 @@ RUN npm run build
 CMD ["npm", "start"]
 """
 
-vue.py
+        vue.py
 import subprocess
 import os
 import logging
@@ -1367,8 +1422,10 @@ CMD ["npm", "run", "serve"]
 """
 
 
-tech_stack/database
-mongodb.py
+core/tech_stack/database
+
+        mongodb.py
+
 import subprocess
 import logging
 
@@ -1413,7 +1470,7 @@ EXPOSE 27017
 CMD ["mongod"]
 """
 
-mysql.py
+        mysql.py
 import subprocess
 import logging
 
@@ -1460,7 +1517,9 @@ EXPOSE 3306
 CMD ["mysqld"]
 """
 
-postgresql.py
+        postgresql.py
+
+
 import subprocess
 import logging
 
@@ -1506,7 +1565,7 @@ EXPOSE 5432
 CMD ["postgres"]
 """
 
-sqlite.py
+        sqlite.py
 
 import logging
 
@@ -1529,4 +1588,645 @@ RUN apt-get update && apt-get install -y sqlite3
 
 # SQLite typically runs within the application process, so no CMD is necessary
 """
+templates/backend/django
+settings.py.j2
+
+import os
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+SECRET_KEY = '{{ secret_key }}'
+
+DEBUG = {{ debug }}
+
+ALLOWED_HOSTS = {{ allowed_hosts }}
+
+INSTALLED_APPS = [
+    'django.contrib.admin',
+    'django.contrib.auth',
+    'django.contrib.contenttypes',
+    'django.contrib.sessions',
+    'django.contrib.messages',
+    'django.contrib.staticfiles',
+    # Your apps here
+]
+
+MIDDLEWARE = [
+    'django.middleware.security.SecurityMiddleware',
+    'django.contrib.sessions.middleware.SessionMiddleware',
+    'django.middleware.common.CommonMiddleware',
+    'django.middleware.csrf.CsrfViewMiddleware',
+    'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'django.contrib.messages.middleware.MessageMiddleware',
+    'django.middleware.clickjacking.XFrameOptionsMiddleware',
+]
+
+ROOT_URLCONF = '{{ project_name }}.urls'
+
+TEMPLATES = [
+    {
+        'BACKEND': 'django.template.backends.django.DjangoTemplates',
+        'DIRS': [],
+        'APP_DIRS': True,
+        'OPTIONS': {
+            'context_processors': [
+                'django.template.context_processors.debug',
+                'django.template.context_processors.request',
+                'django.contrib.auth.context_processors.auth',
+                'django.contrib.messages.context_processors.messages',
+            ],
+        },
+    },
+]
+
+WSGI_APPLICATION = '{{ project_name }}.wsgi.application'
+
+DATABASES = {
+    'default': {
+        'ENGINE': 'django.db.backends.{{ database_engine }}',
+        'NAME': os.path.join(BASE_DIR, '{{ database_name }}'),
+    }
+}
+
+AUTH_PASSWORD_VALIDATORS = [
+    {
+        'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
+    },
+    {
+        'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator',
+    },
+    {
+        'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator',
+    },
+    {
+        'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator',
+    },
+]
+
+LANGUAGE_CODE = 'en-us'
+
+TIME_ZONE = 'UTC'
+
+USE_I18N = True
+
+USE_L10N = True
+
+USE_TZ = True
+
+STATIC_URL = '/static/'
+
+        urls.py.j2
+from django.contrib import admin
+from django.urls import path
+
+urlpatterns = [
+    path('admin/', admin.site.urls),
+]
+
+
+templates/backend/express
+        app.js.j2
+const express = require('express');
+const app = express();
+
+app.get('/', (req, res) => {
+    res.send('Hello World!');
+});
+
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => {
+    console.log(`Server is running on port ${PORT}`);
+});
+
+        config.js.j2
+module.exports = {
+    secretKey: '{{ secret_key }}',
+    dbUrl: '{{ database_url }}'
+};
+
+        package.json.j2
+{
+  "name": "{{ project_name }}",
+  "version": "1.0.0",
+  "description": "{{ project_description }}",
+  "main": "app.js",
+  "scripts": {
+    "start": "node app.js"
+  },
+  "dependencies": {
+    "express": "^4.17.1"
+  },
+  "author": "{{ author }}",
+  "license": "MIT"
+}
+
+        routes.js.j2
+const express = require('express');
+const router = express.Router();
+
+router.get('/', (req, res) => {
+    res.send('API is working');
+});
+
+module.exports = router;
+
+templates/backend/Flask
+        app.py.j2
+from flask import Flask
+
+app = Flask(__name__)
+
+@app.route('/')
+def index():
+    return "Hello, World!"
+
+if __name__ == "__main__":
+    app.run(debug={{ debug }})
+
+        config.py.j2
+import os
+
+class Config:
+    SECRET_KEY = os.environ.get('SECRET_KEY') or '{{ secret_key }}'
+    SQLALCHEMY_DATABASE_URI = os.environ.get('DATABASE_URL') or '{{ database_url }}'
+    SQLALCHEMY_TRACK_MODIFICATIONS = False
+
+        requirements.txt.j2
+Flask==2.1.0
+Flask-SQLAlchemy==2.5.1
+python-dotenv==0.19.0
+
+        run.py.j2
+from app import app
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=5000)
+
+templates/backend/php
+
+        app.py.j2
+from flask import Flask
+
+app = Flask(__name__)
+
+@app.route('/')
+def hello_world():
+    return 'Hello, World!'
+
+if __name__ == '__main__':
+    app.run(debug=True)
+
+        config.py.j2
+# Configuration for {{ backend }} backend
+
+DATABASES = {
+    'default': {
+        'ENGINE': 'django.db.backends.{{ database.lower() }}',
+        'NAME': 'mydatabase',
+        'USER': 'user',
+        'PASSWORD': 'password',
+        'HOST': 'localhost',
+        'PORT': '5432',
+    }
+}
+
+{% if backend == 'Django' %}
+INSTALLED_APPS = [
+    'django.contrib.admin',
+    'django.contrib.auth',
+    'django.contrib.contenttypes',
+    'django.contrib.sessions',
+    'django.contrib.messages',
+    'django.contrib.staticfiles',
+    # Add your app here
+]
+{% elif backend == 'Flask' %}
+# Flask-specific settings
+DEBUG = True
+{% endif %}
+
+templates/common
+        .gitignore.j2
+# General
+*.log
+*.tmp
+*.cache
+*.bak
+*.swp
+.DS_Store
+*.env
+*.key
+*.pem
+*.crt
+logs/
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+{% if backend == "Django" or backend == "Flask" %}
+venv/
+env/
+{% endif %}
+
+{% if backend == "Django" %}
+# Django
+*.sqlite3
+*.pyc
+db.sqlite3
+/media/
+{% endif %}
+
+{% if backend == "Flask" %}
+# Flask
+instance/
+.webassets-cache
+*.pyc
+*.pyo
+*.pyd
+{% endif %}
+
+{% if frontend == "React" or frontend == "Angular" or frontend == "Vue" %}
+# Node.js
+node_modules/
+npm-debug.log
+yarn-error.log
+{% endif %}
+
+{% if frontend == "React" %}
+# React
+build/
+dist/
+{% endif %}
+
+{% if frontend == "Angular" %}
+# Angular
+dist/
+.idea/
+.vscode/
+*.sublime-project
+*.sublime-workspace
+{% endif %}
+
+{% if frontend == "Vue" %}
+# Vue
+dist/
+*.env.local
+*.env.*.local
+{% endif %}
+
+# IDEs and Editors
+.idea/
+.vscode/
+*.sublime-project
+*.sublime-workspace
+
+# OS-specific
+# MacOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# Linux
+*~
+
+# Docker
+docker-compose.override.yml
+.env
+
+# Secrets
+*.env
+*.key
+*.pem
+*.crt
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+        README.md.j2
+# {{ project_name }}
+
+{{ project_description }}
+
+## Table of Contents
+
+- [Project Overview](#project-overview)
+- [Tech Stack](#tech-stack)
+- [Setup Instructions](#setup-instructions)
+- [Usage](#usage)
+- [Contributing](#contributing)
+- [License](#license)
+
+## Project Overview
+
+{{ project_name }} is a {{ project_type }} application built using the following technologies:
+
+- **Frontend**: {{ frontend }}
+- **Backend**: {{ backend }}
+- **Database**: {{ database }}
+
+## Tech Stack
+
+- **Frontend**: {{ frontend }}
+  - Description: {{ frontend_description }}
+- **Backend**: {{ backend }}
+  - Description: {{ backend_description }}
+- **Database**: {{ database }}
+  - Description: {{ database_description }}
+
+## Setup Instructions
+
+### Prerequisites
+
+Make sure you have the following installed:
+
+- {{ prerequisites }}
+
+### Installation
+
+1. Clone the repository:
+    ```bash
+    git clone {{ repository_url }}
+    ```
+2. Navigate to the project directory:
+    ```bash
+    cd {{ project_name }}
+    ```
+3. Follow the specific setup instructions based on your selected stack:
+
+    {% if frontend != 'None' %}
+    ### Frontend Setup ({{ frontend }})
+
+    ```bash
+    cd frontend
+    {{ frontend_setup_command }}
+    ```
+
+    {% endif %}
+
+    ### Backend Setup ({{ backend }})
+
+    ```bash
+    cd backend
+    {{ backend_setup_command }}
+    ```
+
+    {% if database != 'None' %}
+    ### Database Setup ({{ database }})
+
+    ```bash
+    {{ database_setup_command }}
+    ```
+
+    {% endif %}
+
+### Usage
+
+To start the application, use the following commands:
+
+{% if frontend != 'None' %}
+- **Frontend**:
+    ```bash
+    cd frontend
+    {{ frontend_run_command }}
+    ```
+
+{% endif %}
+
+- **Backend**:
+    ```bash
+    cd backend
+    {{ backend_run_command }}
+    ```
+
+## Contributing
+
+Contributions are welcome! Please follow these steps:
+
+1. Fork the repository.
+2. Create a new branch (`git checkout -b feature-branch`).
+3. Make your changes and commit them (`git commit -m 'Add some feature'`).
+4. Push to the branch (`git push origin feature-branch`).
+5. Create a new Pull Request.
+
+## License
+
+This project is licensed under the {{ license }} License - see the [LICENSE](LICENSE) file for details.
+
+templates/database/mongodb
+        config.py.j2
+        MONGO_URI = "mongodb://{{ database_user }}:{{ database_password }}@{{ database_host }}:{{ database_port }}/{{ database_name }}"
+
+        connection.js.j2
+        const mongoose = require('mongoose');
+
+mongoose.connect('{{ MONGO_URI }}', {});
+
+const db = mongoose.connection;
+
+db.on('error', console.error.bind(console, 'connection error:'));
+db.once('open', () => {
+  console.log('Connected to MongoDB');
+});
+
+module.exports = db;
+
+
+templates/database/postgresql
+        config.py.j2
+DATABASES = {
+    'default': {
+        'ENGINE': 'django.db.backends.postgresql',
+        'NAME': '{{ database_name }}',
+        'USER': '{{ database_user }}',
+        'PASSWORD': '{{ database_password }}',
+        'HOST': '{{ database_host }}',
+        'PORT': '{{ database_port }}',
+    }
+}
+
+templates/database/mysql
+        config.py.j2
+DATABASES = {
+    'default': {
+        'ENGINE': 'django.db.backends.mysql',
+        'NAME': '{{ database_name }}',
+        'USER': '{{ database_user }}',
+        'PASSWORD': '{{ database_password }}',
+        'HOST': '{{ database_host }}',
+        'PORT': '{{ database_port }}',
+    }
+}
+
+
+templates/database/sqlite
+        config.py.j2
+DATABASES = {
+    'default': {
+        'ENGINE': 'django.db.backends.sqlite3',
+        'NAME': os.path.join(BASE_DIR, '{{ database_name }}.sqlite3'),
+    }
+}
+
+templates/frontend/angular
+        index.html.j2
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>{{ project_name }}</title>
+  <base href="/">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/x-icon" href="favicon.ico">
+</head>
+<body>
+  <app-root></app-root>
+</body>
+</html>
+
+        angular.json.j2
+ {
+  "$schema": "./node_modules/@angular/cli/lib/config/schema.json",
+  "version": 1,
+  "newProjectRoot": "projects",
+  "projects": {
+    "{{ project_name }}": {
+      "projectType": "application",
+      "schematics": {},
+      "root": "",
+      "sourceRoot": "src",
+      "prefix": "app",
+      "architect": {
+        "build": {
+          "builder": "@angular-devkit/build-angular:browser",
+          "options": {
+            "outputPath": "dist/{{ project_name }}",
+            "index": "src/index.html",
+            "main": "src/main.ts",
+            "polyfills": "src/polyfills.ts",
+            "tsConfig": "tsconfig.app.json"
+          }
+        }
+      }
+    }
+  },
+  "defaultProject": "{{ project_name }}"
+}
+
+        main.ts.j2
+import { platformBrowserDynamic } from '@angular/platform-browser-dynamic';
+import { AppModule } from './app/app.module';
+
+platformBrowserDynamic().bootstrapModule(AppModule)
+  .catch(err => console.error(err));
+ 
+        styles.css.j2
+/* You can add global styles to this file, and also import other style files */
+body {
+    font-family: Arial, sans-serif;
+}
+
+templates/frontend/react
+        config.js.j2
+export const config = {
+    API_URL: "{{ api_url }}",
+    ENVIRONMENT: "{{ environment }}"
+};
+
+        index.html.j2
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ project_name }}</title>
+</head>
+<body>
+    <div id="root"></div>
+    <script src="index.js"></script>
+</body>
+</html>
+
+templates/frontend/vue
+        config.js.j2
+// Configuration for {{ frontend }} frontend
+
+export const config = {
+  apiBaseUrl: 'http://localhost:8000/api',
+  {% if frontend == 'React' %}
+  reactStrictMode: true,
+  {% elif frontend == 'Angular' %}
+  enableProdMode: false,
+  {% elif frontend == 'Vue' %}
+  devtools: true,
+  {% endif %}
+};
+
+        index.html.j2
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ project_type }} - {{ frontend }} Application</title>
+</head>
+<body>
+  <div id="app"></div>
+  {% if frontend == 'React' %}
+  <script src="bundle.js"></script>
+  {% elif frontend == 'Angular' %}
+  <script src="main.js"></script>
+  {% elif frontend == 'Vue' %}
+  <script src="app.js"></script>
+  {% endif %}
+</body>
+</html>
+
+templates/config.js.j2
+
+// Configuration for {{ frontend }} frontend
+
+export const config = {
+  apiBaseUrl: 'http://localhost:8000/api',
+  {% if frontend == 'React' %}
+  reactStrictMode: true,
+  {% elif frontend == 'Angular' %}
+  enableProdMode: false,
+  {% elif frontend == 'Vue' %}
+  devtools: true,
+  {% endif %}
+};
+
+templates/index.html.j2
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ project_type }} - {{ frontend }} Application</title>
+</head>
+<body>
+  <div id="app"></div>
+  {% if frontend == 'React' %}
+  <script src="bundle.js"></script>
+  {% elif frontend == 'Angular' %}
+  <script src="main.js"></script>
+  {% elif frontend == 'Vue' %}
+  <script src="app.js"></script>
+  {% endif %}
+</body>
+</html>
 

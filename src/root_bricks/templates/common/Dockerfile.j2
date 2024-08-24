@@ -1,0 +1,35 @@
+# Dockerfile for {{ project_name }}
+
+# Backend ({{ backend }})
+{% if backend in ['Django', 'Flask'] %}
+FROM python:3.9-slim
+
+# Set environment variables
+ENV PYTHONDONTWRITEBYTECODE 1
+ENV PYTHONUNBUFFERED 1
+
+# Set work directory
+WORKDIR /code
+
+# Install dependencies
+COPY requirements.txt /code/
+RUN pip install -r requirements.txt
+
+# Copy project
+COPY . /code/
+
+# Run application
+CMD gunicorn --bind :8000 {{ project_name }}.wsgi:application
+{% endif %}
+
+# Frontend ({{ frontend }})
+{% if frontend in ['React', 'Angular', 'Vue'] %}
+FROM node:14-alpine
+WORKDIR /app
+COPY package*.json ./
+RUN npm install
+COPY . .
+RUN npm run build
+EXPOSE 3000
+CMD ["npm", "start"]
+{% endif %}

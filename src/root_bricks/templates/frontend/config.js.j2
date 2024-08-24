@@ -1,12 +1,13 @@
 // Configuration for {{ frontend }} frontend
 
 export const config = {
-  apiBaseUrl: 'http://localhost:8000/api',
+  apiBaseUrl: '{{ api_base_url }}',
   {% if frontend == 'React' %}
-  reactStrictMode: true,
+  reactStrictMode: {{ react_strict_mode | lower }},
   {% elif frontend == 'Angular' %}
-  enableProdMode: false,
+  enableProdMode: {{ enable_prod_mode | lower }},
   {% elif frontend == 'Vue' %}
-  devtools: true,
+  devtools: {{ devtools | lower }},
   {% endif %}
+  logLevel: '{{ log_level | default('info') }}'  // Logging level configuration
 };

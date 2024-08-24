@@ -1,9 +1,21 @@
+# src/root_bricks/utils/file_ops.py
+
 import os
 import shutil
 import logging
 
-# Setup logging configuration
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+logging.basicConfig(
+    level=logging.DEBUG,  # Set to DEBUG to capture detailed logs
+    format='%(asctime)s - %(levelname)s - %(message)s',
+    handlers=[
+        logging.FileHandler("file_operations.log"),  # Log to file for persistent logs
+        logging.StreamHandler()  # Also log to console
+    ]
+)
+
+class FileOpsError(Exception):
+    """Custom exception for file operations errors."""
+    pass
 
 def create_project_structure(details: dict):
     """
@@ -11,6 +23,9 @@ def create_project_structure(details: dict):
     
     Args:
         details (dict): A dictionary containing project details such as type, frontend, backend, and database.
+    
+    Raises:
+        FileOpsError: If any directory creation fails.
     """
     logging.info("Starting project structure creation...")
     
@@ -40,7 +55,7 @@ def create_project_structure(details: dict):
         logging.info("Project structure creation completed successfully.")
     except Exception as e:
         logging.error(f"Error during project structure creation: {str(e)}")
-        raise
+        raise FileOpsError(f"Error during project structure creation: {str(e)}") from e
 
 def create_frontend_structure(frontend: str):
     """
@@ -48,28 +63,36 @@ def create_frontend_structure(frontend: str):
 
     Args:
         frontend (str): The selected frontend technology.
+    
+    Raises:
+        FileOpsError: If directory creation fails.
     """
-    if frontend == 'React':
-        os.makedirs(os.path.join('frontend', 'src'), exist_ok=True)
-        os.makedirs(os.path.join('frontend', 'public'), exist_ok=True)
-        logging.info("Created React project structure.")
+    try:
+        if frontend == 'React':
+            os.makedirs(os.path.join('frontend', 'src'), exist_ok=True)
+            os.makedirs(os.path.join('frontend', 'public'), exist_ok=True)
+            logging.info("Created React project structure.")
 
-    elif frontend == 'Angular':
-        os.makedirs(os.path.join('frontend', 'src', 'app'), exist_ok=True)
-        os.makedirs(os.path.join('frontend', 'src', 'environments'), exist_ok=True)
-        logging.info("Created Angular project structure.")
+        elif frontend == 'Angular':
+            os.makedirs(os.path.join('frontend', 'src', 'app'), exist_ok=True)
+            os.makedirs(os.path.join('frontend', 'src', 'environments'), exist_ok=True)
+            logging.info("Created Angular project structure.")
 
-    elif frontend == 'Vue':
-        os.makedirs(os.path.join('frontend', 'src'), exist_ok=True)
-        os.makedirs(os.path.join('frontend', 'public'), exist_ok=True)
-        logging.info("Created Vue project structure.")
-    
-    elif frontend == 'Base':
-        os.makedirs('frontend', exist_ok=True)
-        logging.info("Created Base frontend structure.")
-    
-    else:
-        logging.warning(f"Unknown frontend: {frontend}")
+        elif frontend == 'Vue':
+            os.makedirs(os.path.join('frontend', 'src'), exist_ok=True)
+            os.makedirs(os.path.join('frontend', 'public'), exist_ok=True)
+            logging.info("Created Vue project structure.")
+        
+        elif frontend == 'Base':
+            os.makedirs('frontend', exist_ok=True)
+            logging.info("Created Base frontend structure.")
+        
+        else:
+            logging.warning(f"Unknown frontend: {frontend}")
+            raise FileOpsError(f"Unknown frontend: {frontend}")
+    except Exception as e:
+        logging.error(f"Error creating frontend structure for {frontend}: {str(e)}")
+        raise FileOpsError(f"Error creating frontend structure for {frontend}.") from e
 
 def create_backend_structure(backend: str, project_name: str):
     """
@@ -78,37 +101,45 @@ def create_backend_structure(backend: str, project_name: str):
     Args:
         backend (str): The selected backend technology.
         project_name (str): The project name, used for creating Django-specific directories.
+    
+    Raises:
+        FileOpsError: If directory creation fails.
     """
-    if backend == 'Django':
-        os.makedirs(os.path.join('backend', project_name), exist_ok=True)
-        os.makedirs(os.path.join('backend', 'templates'), exist_ok=True)
-        os.makedirs(os.path.join('backend', 'static'), exist_ok=True)
-        logging.info("Created Django project structure.")
-    
-    elif backend == 'Flask':
-        os.makedirs(os.path.join('backend', 'app'), exist_ok=True)
-        os.makedirs(os.path.join('backend', 'templates'), exist_ok=True)
-        os.makedirs(os.path.join('backend', 'static'), exist_ok=True)
-        logging.info("Created Flask project structure.")
-    
-    elif backend == 'Express':
-        os.makedirs(os.path.join('backend', 'routes'), exist_ok=True)
-        os.makedirs(os.path.join('backend', 'models'), exist_ok=True)
-        os.makedirs(os.path.join('backend', 'controllers'), exist_ok=True)
-        logging.info("Created Express project structure.")
-    
-    elif backend == 'Spring':
-        os.makedirs(os.path.join('backend', 'src', 'main', 'java'), exist_ok=True)
-        os.makedirs(os.path.join('backend', 'src', 'main', 'resources'), exist_ok=True)
-        logging.info("Created Spring Boot project structure.")
-    
-    elif backend == 'PHP':
-        os.makedirs(os.path.join('backend', 'src'), exist_ok=True)
-        os.makedirs(os.path.join('backend', 'public'), exist_ok=True)
-        logging.info("Created PHP project structure.")
-    
-    else:
-        logging.warning(f"Unknown backend: {backend}")
+    try:
+        if backend == 'Django':
+            os.makedirs(os.path.join('backend', project_name), exist_ok=True)
+            os.makedirs(os.path.join('backend', 'templates'), exist_ok=True)
+            os.makedirs(os.path.join('backend', 'static'), exist_ok=True)
+            logging.info("Created Django project structure.")
+        
+        elif backend == 'Flask':
+            os.makedirs(os.path.join('backend', 'app'), exist_ok=True)
+            os.makedirs(os.path.join('backend', 'templates'), exist_ok=True)
+            os.makedirs(os.path.join('backend', 'static'), exist_ok=True)
+            logging.info("Created Flask project structure.")
+        
+        elif backend == 'Express':
+            os.makedirs(os.path.join('backend', 'routes'), exist_ok=True)
+            os.makedirs(os.path.join('backend', 'models'), exist_ok=True)
+            os.makedirs(os.path.join('backend', 'controllers'), exist_ok=True)
+            logging.info("Created Express project structure.")
+        
+        elif backend == 'Spring':
+            os.makedirs(os.path.join('backend', 'src', 'main', 'java'), exist_ok=True)
+            os.makedirs(os.path.join('backend', 'src', 'main', 'resources'), exist_ok=True)
+            logging.info("Created Spring Boot project structure.")
+        
+        elif backend == 'PHP':
+            os.makedirs(os.path.join('backend', 'src'), exist_ok=True)
+            os.makedirs(os.path.join('backend', 'public'), exist_ok=True)
+            logging.info("Created PHP project structure.")
+        
+        else:
+            logging.warning(f"Unknown backend: {backend}")
+            raise FileOpsError(f"Unknown backend: {backend}")
+    except Exception as e:
+        logging.error(f"Error creating backend structure for {backend}: {str(e)}")
+        raise FileOpsError(f"Error creating backend structure for {backend}.") from e
 
 def create_database_structure(database: str):
     """
@@ -116,13 +147,13 @@ def create_database_structure(database: str):
 
     Args:
         database (str): The selected database technology.
+    
+    Raises:
+        FileOpsError: If configuration file creation fails.
     """
     logging.info(f"Setting up database configuration for {database}...")
     
     try:
-        backend_dir = os.path.join('backend')
-        if not os.path.exists(backend_dir):
-            os.makedirs(backend_dir)
         if database == "PostgreSQL":
             with open(os.path.join('backend', 'database_config.py'), 'w') as db_file:
                 db_file.write("# PostgreSQL configuration\n")
@@ -147,9 +178,10 @@ def create_database_structure(database: str):
         
         else:
             logging.warning(f"Unknown database: {database}")
+            raise FileOpsError(f"Unknown database: {database}")
     except Exception as e:
         logging.error(f"Failed to set up database configuration for {database}: {str(e)}")
-        raise
+        raise FileOpsError(f"Failed to set up database configuration for {database}.") from e
 
 def link_frontend_backend(frontend: str, backend: str):
     """
@@ -158,6 +190,9 @@ def link_frontend_backend(frontend: str, backend: str):
     Args:
         frontend (str): The selected frontend technology.
         backend (str): The selected backend technology.
+    
+    Raises:
+        FileOpsError: If linking fails.
     """
     logging.info(f"Linking frontend '{frontend}' with backend '{backend}'...")
     
@@ -224,10 +259,11 @@ def link_frontend_backend(frontend: str, backend: str):
         # Add more combinations as needed
         else:
             logging.warning(f"Linking for {frontend} frontend with {backend} backend is not implemented.")
+            raise FileOpsError(f"Linking for {frontend} frontend with {backend} backend is not implemented.")
     
     except Exception as e:
         logging.error(f"Failed to link frontend '{frontend}' with backend '{backend}': {str(e)}")
-        raise
+        raise FileOpsError(f"Failed to link frontend '{frontend}' with backend '{backend}'.") from e
 
 # Utility functions
 def safe_copy_file(src, dest):
@@ -240,7 +276,7 @@ def safe_copy_file(src, dest):
         logging.info(f"Copied file from {src} to {dest}.")
     except Exception as e:
         logging.error(f"Failed to copy file from {src} to {dest}: {str(e)}")
-        raise
+        raise FileOpsError(f"Failed to copy file from {src} to {dest}.") from e
 
 def safe_move_directory(src, dest):
     """Safely moves a directory to a destination."""
@@ -252,7 +288,7 @@ def safe_move_directory(src, dest):
         logging.info(f"Moved directory from {src} to {dest}.")
     except Exception as e:
         logging.error(f"Failed to move directory from {src} to {dest}: {str(e)}")
-        raise
+        raise FileOpsError(f"Failed to move directory from {src} to {dest}.") from e
 
 def delete_directory(directory: str):
     """Deletes a directory safely."""
@@ -262,7 +298,7 @@ def delete_directory(directory: str):
             logging.info(f"Deleted directory: {directory}")
     except Exception as e:
         logging.error(f"Failed to delete directory {directory}: {str(e)}")
-        raise
+        raise FileOpsError(f"Failed to delete directory {directory}.") from e
 
 if __name__ == "__main__":
     # Example usage of the file operations

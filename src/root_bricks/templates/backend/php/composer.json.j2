@@ -1,0 +1,26 @@
+# templates/backend/php/composer.json.j2
+
+{
+    "name": "{{ project_name }}",
+    "description": "{{ project_description }}",
+    "require": {
+        "slim/slim": "^4.8",
+        "slim/psr7": "^1.4",
+        "monolog/monolog": "^2.3"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\": "src/"
+        }
+    },
+    "scripts": {
+        "start": "php -S localhost:8080 -t public"
+    },
+    "authors": [
+        {
+            "name": "{{ author }}",
+            "email": "{{ email }}"
+        }
+    ],
+    "license": "MIT"
+}

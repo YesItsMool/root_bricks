@@ -1,21 +1,102 @@
-from unittest.mock import patch, mock_open
-import src.root_bricks.utils.template_renderer as renderer
+# tests/test_template_renderer.py
 
-@patch('builtins.open', new_callable=mock_open)
-@patch('os.makedirs')
-def test_render_template(mock_makedirs, mock_open_file):
-    details = {'project_name': 'TestProject'}
-    env = renderer.Environment(loader=renderer.FileSystemLoader('/'), autoescape=True)
-    renderer.render_template(env, 'template.j2', details, 'output.txt')
+import unittest
+from unittest.mock import patch, MagicMock
+from src.root_bricks.utils.template_renderer import (
+    render_project_templates,
+    render_template,
+    render_frontend_templates,
+    render_backend_templates,
+    render_database_templates,
+    TemplateRenderingError
+)
 
-    mock_makedirs.assert_called_once()
-    mock_open_file.assert_called_once_with('output.txt', 'w')
+class TestTemplateRenderer(unittest.TestCase):
 
-@patch('builtins.open', new_callable=mock_open)
-@patch('os.makedirs')
-def test_render_project_templates(mock_makedirs, mock_open_file):
-    details = {'frontend': 'React', 'backend': 'Django', 'database': 'PostgreSQL'}
-    renderer.render_project_templates(details)
+    @patch('src.root_bricks.utils.template_renderer.Environment')
+    @patch('src.root_bricks.utils.template_renderer.render_template')
+    def test_render_project_templates(self, mock_render_template, mock_env):
+        details = {
+            'project_name': 'MyProject',
+            'frontend': 'React',
+            'backend': 'Django',
+            'database': 'PostgreSQL'
+        }
+        mock_env.return_value = MagicMock()
+        render_project_templates(details)
+        
+        # Assert common templates are rendered
+        mock_render_template.assert_any_call(mock_env.return_value, 'common/README.md.j2', details, 'README.md')
+        mock_render_template.assert_any_call(mock_env.return_value, 'common/.gitignore.j2', details, '.gitignore')
+        
+        # Assert frontend templates are rendered
+        mock_render_template.assert_any_call(mock_env.return_value, 'frontend/react/config.js.j2', details, 'frontend/config.js')
+        mock_render_template.assert_any_call(mock_env.return_value, 'frontend/react/index.html.j2', details, 'frontend/index.html')
+        
+        # Assert backend templates are rendered
+        mock_render_template.assert_any_call(mock_env.return_value, 'backend/django/settings.py.j2', details, 'backend/settings.py')
+        mock_render_template.assert_any_call(mock_env.return_value, 'backend/django/urls.py.j2', details, 'backend/urls.py')
+        
+        # Assert database templates are rendered
+        mock_render_template.assert_any_call(mock_env.return_value, 'database/postgresql/config.py.j2', details, 'backend/database_config.py')
 
-    mock_makedirs.assert_called()
-    mock_open_file.assert_called()
+    @patch('src.root_bricks.utils.template_renderer.render_template')
+    def test_render_frontend_templates_react(self, mock_render_template):
+        env = MagicMock()
+        details = {'frontend': 'React'}
+        render_frontend_templates(env, details)
+        mock_render_template.assert_any_call(env, 'frontend/react/config.js.j2', details, 'frontend/config.js')
+
+    @patch('src.root_bricks.utils.template_renderer.render_template')
+    def test_render_backend_templates_django(self, mock_render_template):
+        env = MagicMock()
+        details = {'backend': 'Django'}
+        render_backend_templates(env, details)
+        mock_render_template.assert_any_call(env, 'backend/django/settings.py.j2', details, 'backend/settings.py')
+
+    @patch('src.root_bricks.utils.template_renderer.render_template')
+    def test_render_database_templates_postgresql(self, mock_render_template):
+        env = MagicMock()
+        details = {'database': 'PostgreSQL'}
+        render_database_templates(env, details)
+        mock_render_template.assert_any_call(env, 'database/postgresql/config.py.j2', details, 'backend/database_config.py')
+
+    @patch('builtins.open', new_callable=MagicMock)
+    @patch('os.makedirs', return_value=None)
+    def test_render_template_with_directory(self, mock_makedirs, mock_open):
+        env = MagicMock()
+        template = MagicMock()
+        env.get_template.return_value = template
+        
+        # Testing with a directory path in the output path
+        render_template(env, 'some_template.j2', {'key': 'value'}, 'some_dir/output_path')
+        
+        env.get_template.assert_called_with('some_template.j2')
+        template.render.assert_called_with({'key': 'value'})
+        mock_makedirs.assert_called_once_with('some_dir', exist_ok=True)
+        mock_open.assert_called_with('some_dir/output_path', 'w')
+
+    @patch('builtins.open', new_callable=MagicMock)
+    @patch('os.makedirs', return_value=None)
+    def test_render_template_without_directory(self, mock_makedirs, mock_open):
+        env = MagicMock()
+        template = MagicMock()
+        env.get_template.return_value = template
+        
+        # Testing without a directory in the output path
+        render_template(env, 'some_template.j2', {'key': 'value'}, 'output_path')
+        
+        env.get_template.assert_called_with('some_template.j2')
+        template.render.assert_called_with({'key': 'value'})
+        mock_makedirs.assert_not_called()  # os.makedirs should not be called
+        mock_open.assert_called_with('output_path', 'w')
+
+    def test_render_template_error(self):
+        env = MagicMock()
+        env.get_template.side_effect = Exception("Template error")
+        
+        with self.assertRaises(TemplateRenderingError):
+            render_template(env, 'some_template.j2', {}, 'output_path')
+
+if __name__ == '__main__':
+    unittest.main()

@@ -1,0 +1,21 @@
+# templates/backend/php/config.php.j2
+
+<?php
+
+return [
+    'settings' => [
+        'displayErrorDetails' => {{ display_error_details }},
+        'logErrorDetails' => {{ log_error_details }},
+        'logErrors' => {{ log_errors }},
+        'db' => [
+            'driver' => 'mysql',
+            'host' => '{{ db_host }}',
+            'database' => '{{ db_name }}',
+            'username' => '{{ db_user }}',
+            'password' => '{{ db_password }}',
+            'charset' => 'utf8',
+            'collation' => 'utf8_unicode_ci',
+            'prefix' => '',
+        ],
+    ],
+];

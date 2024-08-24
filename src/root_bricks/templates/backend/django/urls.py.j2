@@ -1,6 +1,13 @@
+# templates/backend/django/urls.py.j2
+
 from django.contrib import admin
-from django.urls import path
+from django.urls import path, include
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    {% for app in apps %}
+    path('{{ app }}/', include('{{ app }}.urls')),
+    {% endfor %}
 ]
+
+# Add any additional URL patterns below

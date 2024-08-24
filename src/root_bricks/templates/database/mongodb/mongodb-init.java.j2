@@ -1,0 +1,19 @@
+import com.mongodb.client.MongoCollection;
+import com.mongodb.client.MongoDatabase;
+import org.bson.Document;
+
+public class MongoDBInit {
+    public static void main(String[] args) {
+        MongoDatabase database = MongoConfig.getDatabase();
+        
+        // Define a sample collection
+        MongoCollection<Document> collection = database.getCollection("SampleCollection");
+        
+        // Insert a default document
+        Document defaultDocument = new Document("name", "Default Document")
+                .append("createdAt", new java.util.Date());
+        collection.insertOne(defaultDocument);
+
+        System.out.println("Default document inserted into MongoDB.");
+    }
+}

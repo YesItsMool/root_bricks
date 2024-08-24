@@ -1,0 +1,19 @@
+// MySQL Configuration
+
+const mysql = require('mysql2/promise');
+
+const connection = mysql.createPool({
+  host: '{{ mysql_host }}',
+  user: '{{ mysql_user }}',
+  password: '{{ mysql_password }}',
+  database: '{{ mysql_database }}',
+  waitForConnections: true,
+  connectionLimit: 10,
+  queueLimit: 0
+});
+
+connection.getConnection()
+  .then(() => console.log('MySQL connected...'))
+  .catch(err => console.error('MySQL connection error:', err));
+
+module.exports = connection;

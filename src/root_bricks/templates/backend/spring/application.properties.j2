@@ -1,0 +1,22 @@
+# templates/backend/spring/application.properties.j2
+
+# Server Configuration
+server.port={{ server_port }}
+
+# Database Configuration
+spring.datasource.url=jdbc:postgresql://{{ db_host }}:{{ db_port }}/{{ db_name }}
+spring.datasource.username={{ db_user }}
+spring.datasource.password={{ db_password }}
+spring.datasource.driver-class-name=org.postgresql.Driver
+spring.jpa.database-platform=org.hibernate.dialect.PostgreSQLDialect
+
+# Hibernate Configuration
+spring.jpa.hibernate.ddl-auto=update
+spring.jpa.show-sql=true
+
+# Thymeleaf Configuration
+spring.thymeleaf.cache=false
+
+# Security Configuration
+spring.security.user.name={{ security_user }}
+spring.security.user.password={{ security_password }}

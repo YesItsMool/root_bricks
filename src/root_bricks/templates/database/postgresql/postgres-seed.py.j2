@@ -1,0 +1,25 @@
+import psycopg2
+
+connection = psycopg2.connect(
+    host='{{ postgres_host }}',
+    user='{{ postgres_user }}',
+    password='{{ postgres_password }}',
+    database='{{ postgres_database }}'
+)
+
+cursor = connection.cursor()
+
+# Insert sample data
+cursor.execute('''
+    INSERT INTO SampleTable (name)
+    VALUES 
+    ('Sample Data 1'),
+    ('Sample Data 2'),
+    ('Sample Data 3')
+''')
+
+connection.commit()
+cursor.close()
+connection.close()
+
+print("Database seeding completed successfully.")

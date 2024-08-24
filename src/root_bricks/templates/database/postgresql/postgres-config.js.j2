@@ -1,0 +1,15 @@
+// PostgreSQL Configuration
+
+const { Pool } = require('pg');
+
+const pool = new Pool({
+  host: '{{ postgres_host }}',
+  user: '{{ postgres_user }}',
+  password: '{{ postgres_password }}',
+  database: '{{ postgres_database }}',
+  port: {{ postgres_port }},
+  max: 10, // max number of clients in the pool
+  idleTimeoutMillis: 30000, // close idle clients after 30 seconds
+});
+
+module.exports = pool;

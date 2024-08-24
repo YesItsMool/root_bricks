@@ -1,0 +1,28 @@
+// SQLite Seeding Script
+
+const db = require('./sqlite-config');
+
+const seedDatabase = () => {
+  db.serialize(() => {
+    db.run(`
+      INSERT INTO SampleTable (name)
+      VALUES 
+      ('Sample Data 1'),
+      ('Sample Data 2'),
+      ('Sample Data 3');
+    `, (err) => {
+      if (err) {
+        return console.error('Error seeding database:', err.message);
+      }
+      console.log('Database seeding completed successfully.');
+    });
+  });
+
+  db.close((err) => {
+    if (err) {
+      console.error('Error closing the database connection:', err.message);
+    }
+  });
+};
+
+seedDatabase();

@@ -1,43 +1,36 @@
+# src/root_bricks/cli/interactive.py
+
 import logging
-import os
-from src.root_bricks.core.project_generator import generate_project
+from src.root_bricks.core.project_generator import generate_project, ProjectGenerationError
 
 # Setup logging configuration
 logging.basicConfig(
-    level=logging.DEBUG,  # Changed to DEBUG for more granular logs
+    level=logging.DEBUG,  # Set to DEBUG to capture detailed logs
     format='%(asctime)s - %(levelname)s - %(message)s',
     handlers=[
-        logging.FileHandler("project_setup.log"),  # Log to a file for persistent logs
+        logging.FileHandler("interactive_setup.log"),  # Log to file for persistent logs
         logging.StreamHandler()  # Also log to console
     ]
 )
 
-class ProjectSetupError(Exception):
-    """Custom exception class for project setup errors."""
-    pass
-
 def interactive_setup():
     """
-    Guides the user through an interactive project setup process.
-
-    Collects user inputs for project name, frontend, backend, database, and environment,
-    then triggers the project generation process based on the provided details.
+    Guides the user through an interactive project setup.
     """
-    logging.info("Starting interactive setup...")
-
     try:
-        project_name = input("Enter the project name: ").strip()
-        if not project_name:
-            raise ProjectSetupError("Project name cannot be empty.")
+        logging.info("Starting interactive setup...")
 
-        frontend_choice = _get_user_choice(
-            "Frontend", ['React', 'Angular', 'Vue', 'Base'])
-        backend_choice = _get_user_choice(
-            "Backend", ['Django', 'Flask', 'Express', 'Spring', 'PHP'])
-        database_choice = _get_user_choice(
-            "Database", ['PostgreSQL', 'MySQL', 'SQLite', 'MongoDB'])
-        environment_choice = _get_user_choice(
-            "Environment", ['development', 'production'])
+        project_name = _get_user_input("Enter the project name: ", str, non_empty=True)
+
+        frontend_choices = ['React', 'Angular', 'Vue', 'Base']
+        backend_choices = ['Django', 'Flask', 'Express', 'Spring', 'PHP']
+        database_choices = ['PostgreSQL', 'MySQL', 'SQLite', 'MongoDB']
+        environment_choices = ['development', 'production']
+
+        frontend_choice = _get_user_choice("Frontend Options", frontend_choices)
+        backend_choice = _get_user_choice("Backend Options", backend_choices)
+        database_choice = _get_user_choice("Database Options", database_choices)
+        environment_choice = _get_user_choice("Environment Options", environment_choices)
 
         details = {
             'project_name': project_name,
@@ -47,40 +40,65 @@ def interactive_setup():
             'environment': environment_choice
         }
 
-        logging.debug(f"Project setup details: {details}")
-        
+        logging.debug(f"Project details gathered: {details}")
+
         generate_project(details)
-        logging.info("Project setup completed successfully.")
+        logging.info("Project generation completed successfully.")
 
-    except ProjectSetupError as e:
-        logging.error(f"Setup failed: {e}")
+    except ProjectGenerationError as e:
+        logging.error(f"Project generation failed: {e}")
+        raise SystemExit(1)  # Exit with error code 1
+
     except Exception as e:
-        logging.exception("An unexpected error occurred during setup.")
+        logging.exception("An unexpected error occurred during interactive setup.")
+        raise SystemExit(1)  # Exit with error code 1
 
-def _get_user_choice(category, choices):
+def _get_user_input(prompt, input_type=str, non_empty=False):
     """
-    Helper function to prompt user for a choice from a list of options.
+    Helper function to get user input and ensure it's of the correct type and not empty.
 
     Args:
-        category (str): The category name to display (e.g., "Frontend").
-        choices (list): A list of string options to choose from.
+        prompt (str): The prompt message to display.
+        input_type (type): The expected type of the input.
+        non_empty (bool): If True, ensures the input is not empty.
 
     Returns:
-        str: The selected choice from the list.
+        The user input casted to the specified type.
     """
-    logging.debug(f"Prompting user for {category} selection...")
-    
-    print(f"\n{category} Options:")
+    while True:
+        user_input = input(prompt).strip()
+        if non_empty and not user_input:
+            print("This field cannot be empty. Please try again.")
+            continue
+        try:
+            return input_type(user_input)
+        except ValueError:
+            print(f"Invalid input. Please enter a valid {input_type.__name__}.")
+
+def _get_user_choice(prompt, choices):
+    """
+    Helper function to display a list of choices and get the user's selection.
+
+    Args:
+        prompt (str): The prompt message to display.
+        choices (list): A list of options to choose from.
+
+    Returns:
+        The user's selected choice.
+    """
+    print(f"\n{prompt}:")
     for idx, choice in enumerate(choices, start=1):
         print(f"{idx}. {choice}")
 
-    try:
-        choice_idx = int(input(f"Select {category.lower()} (1-{len(choices)}): ")) - 1
-        if choice_idx not in range(len(choices)):
-            raise ProjectSetupError(f"Invalid {category.lower()} selection.")
-        return choices[choice_idx]
-    except (ValueError, IndexError) as e:
-        raise ProjectSetupError(f"Invalid input for {category.lower()}.") from e
+    while True:
+        try:
+            selection = int(input(f"Select an option (1-{len(choices)}): "))
+            if 1 <= selection <= len(choices):
+                return choices[selection - 1]
+            else:
+                print(f"Please enter a number between 1 and {len(choices)}.")
+        except ValueError:
+            print("Invalid input. Please enter a number.")
 
 if __name__ == "__main__":
     interactive_setup()

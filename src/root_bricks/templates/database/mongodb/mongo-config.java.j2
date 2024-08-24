@@ -1,0 +1,13 @@
+import com.mongodb.MongoClient;
+import com.mongodb.MongoClientURI;
+import com.mongodb.client.MongoDatabase;
+
+public class MongoConfig {
+    private static final String URI = "{{ mongo_uri }}";
+    private static MongoClient mongoClient = new MongoClient(new MongoClientURI(URI));
+    private static MongoDatabase database = mongoClient.getDatabase("mydatabase");
+
+    public static MongoDatabase getDatabase() {
+        return database;
+    }
+}

@@ -1,6 +1,15 @@
+# templates/backend/flask/app.py.j2
+
 from flask import Flask
+from config import Config
 
 app = Flask(__name__)
+app.config.from_object(Config)
+
+{% for blueprint in blueprints %}
+from {{ blueprint }} import bp as {{ blueprint }}_bp
+app.register_blueprint({{ blueprint }}_bp)
+{% endfor %}
 
 @app.route('/')
 def index():

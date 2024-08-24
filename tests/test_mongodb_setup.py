@@ -1,10 +1,52 @@
-import src.root_bricks.core.tech_stack.database.mongodb as mongodb
+# tests/test_mongodb_setup.py
 
-def test_mongodb_setup(mock_subprocess_run):
-    mongodb.setup()
-    mock_subprocess_run.assert_called()
+import unittest
+from unittest.mock import patch, mock_open
+import subprocess
+from src.root_bricks.core.tech_stack.database.mongodb import (
+    setup,
+    _check_mongodb_installed,
+    _create_mongodb_configuration,
+    docker_configuration,
+    MongoDBSetupError
+)
 
-def test_mongodb_docker_configuration():
-    config = mongodb.docker_configuration()
-    assert "RUN apt-get install -y mongodb" in config
-    assert "CMD [\"mongod\"]" in config
+class TestMongoDBSetup(unittest.TestCase):
+
+    @patch('subprocess.run')
+    def test_check_mongodb_installed(self, mock_subprocess):
+        _check_mongodb_installed()
+        mock_subprocess.assert_called_once_with(['mongod', '--version'], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+    @patch('os.makedirs')
+    @patch('builtins.open', new_callable=mock_open)
+    def test_create_mongodb_configuration(self, mock_file, mock_makedirs):
+        _create_mongodb_configuration()
+        mock_makedirs.assert_called_once_with('/etc/mongod', exist_ok=True)
+        mock_file.assert_called_once_with('/etc/mongod/mongod.conf', 'w')
+        mock_file().write.assert_called()
+
+    def test_docker_configuration(self):
+        dockerfile_content = docker_configuration()
+        self.assertIn('FROM mongo:latest', dockerfile_content)
+        self.assertIn('EXPOSE 27017', dockerfile_content)
+
+    @patch('src.root_bricks.core.tech_stack.database.mongodb._check_mongodb_installed')
+    @patch('src.root_bricks.core.tech_stack.database.mongodb._create_mongodb_configuration')
+    def test_setup(self, mock_create_config, mock_check_installed):
+        setup()
+        mock_check_installed.assert_called_once()
+        mock_create_config.assert_called_once()
+
+    @patch('subprocess.run', side_effect=subprocess.CalledProcessError(1, 'cmd'))
+    def test_check_mongodb_installed_failure(self, mock_subprocess):
+        with self.assertRaises(MongoDBSetupError):
+            _check_mongodb_installed()
+
+    @patch('os.makedirs', side_effect=OSError("Test error"))
+    def test_create_mongodb_configuration_failure(self, mock_makedirs):
+        with self.assertRaises(MongoDBSetupError):
+            _create_mongodb_configuration()
+
+if __name__ == '__main__':
+    unittest.main()

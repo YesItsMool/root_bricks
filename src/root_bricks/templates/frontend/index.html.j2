@@ -3,7 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{{ project_type }} - {{ frontend }} Application</title>
+  <title>{{ project_name }} - {{ frontend }} Application</title>
+  {% if frontend == 'React' %}
+  <link rel="stylesheet" href="styles.css">  <!-- Additional stylesheet for React -->
+  {% elif frontend == 'Angular' %}
+  <link rel="stylesheet" href="styles.css">  <!-- Additional stylesheet for Angular -->
+  {% elif frontend == 'Vue' %}
+  <link rel="stylesheet" href="styles.css">  <!-- Additional stylesheet for Vue -->
+  {% endif %}
 </head>
 <body>
   <div id="app"></div>
@@ -14,5 +21,12 @@
   {% elif frontend == 'Vue' %}
   <script src="app.js"></script>
   {% endif %}
+  <script>
+    // Generic error handling
+    window.onerror = function(message, source, lineno, colno, error) {
+        console.error("Error: " + message + " at " + source + ":" + lineno + ":" + colno);
+        return true; // Prevents the firing of the default event handler
+    };
+  </script>
 </body>
 </html>

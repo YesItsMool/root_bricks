@@ -1,0 +1,26 @@
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
+
+public class PostgresSeed {
+    public static void main(String[] args) {
+        try (Connection connection = PostgresConfig.connect()) {
+
+            String sql = """
+                INSERT INTO SampleTable (name)
+                VALUES 
+                ('Sample Data 1'),
+                ('Sample Data 2'),
+                ('Sample Data 3')
+            """;
+
+            try (PreparedStatement pstmt = connection.prepareStatement(sql)) {
+                pstmt.executeUpdate();
+                System.out.println("Database seeding completed successfully.");
+            }
+
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+    }
+}

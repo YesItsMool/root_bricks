@@ -1,0 +1,28 @@
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Statement;
+
+public class MySQLInit {
+    public static void main(String[] args) {
+        try (Connection connection = MySQLConfig.connect();
+             Statement statement = connection.createStatement()) {
+
+            // Create a sample table if it doesn't exist
+            statement.executeUpdate("""
+                CREATE TABLE IF NOT EXISTS SampleTable (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    name VARCHAR(255) NOT NULL,
+                    createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            """);
+
+            // Insert a default row
+            statement.executeUpdate("INSERT INTO SampleTable (name) VALUES ('Default Entry')");
+
+            System.out.println("Sample table and default entry initialized in MySQL.");
+
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+    }
+}

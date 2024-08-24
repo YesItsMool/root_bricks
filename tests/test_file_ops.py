@@ -1,27 +1,68 @@
-import pytest
+# tests/test_file_ops.py
+
 import os
-from src.root_bricks.utils.file_ops import create_project_structure, link_frontend_backend
+import unittest
+from unittest.mock import patch, mock_open, call
+from src.root_bricks.utils.file_ops import (
+    create_project_structure,
+    create_frontend_structure,
+    create_backend_structure,
+    create_database_structure,
+    link_frontend_backend,
+    safe_copy_file,
+    safe_move_directory,
+    delete_directory,
+    FileOpsError
+)
 
-@pytest.mark.parametrize("frontend,backend", [
-    ("React", "Django"),
-    ("Vue", "Express"),
-])
-def test_create_project_structure(frontend, backend, mock_subprocess_run):
-    details = {
-        'project_name': 'TestProject',
-        'frontend': frontend,
-        'backend': backend,
-        'database': 'PostgreSQL'
-    }
+class TestFileOps(unittest.TestCase):
 
-    create_project_structure(details)
-    link_frontend_backend(details['frontend'], details['backend'])
+    @patch('os.makedirs')
+    def test_create_frontend_structure_react(self, mock_makedirs):
+        create_frontend_structure('React')
+        mock_makedirs.assert_any_call(os.path.join('frontend', 'src'), exist_ok=True)
+        mock_makedirs.assert_any_call(os.path.join('frontend', 'public'), exist_ok=True)
 
-    # Check if directories are created
-    assert os.path.exists('frontend')
-    assert os.path.exists('backend')
+    @patch('os.makedirs')
+    def test_create_backend_structure_django(self, mock_makedirs):
+        create_backend_structure('Django', 'MyProject')
+        mock_makedirs.assert_any_call(os.path.join('backend', 'MyProject'), exist_ok=True)
+        mock_makedirs.assert_any_call(os.path.join('backend', 'templates'), exist_ok=True)
+        mock_makedirs.assert_any_call(os.path.join('backend', 'static'), exist_ok=True)
 
-def test_link_frontend_backend(mock_subprocess_run):
-    link_frontend_backend('React', 'Django')
-    # Check if the linking function ran successfully
-    mock_subprocess_run.assert_called()
+    @patch('builtins.open', new_callable=mock_open)
+    def test_create_database_structure_postgresql(self, mock_open):
+        create_database_structure('PostgreSQL')
+        mock_open.assert_called_with(os.path.join('backend', 'database_config.py'), 'w')
+        mock_open().write.assert_called_with("# PostgreSQL configuration\n")
+
+    @patch('builtins.open', new_callable=mock_open)
+    @patch('os.path.join', return_value='frontend/src/config.js')
+    def test_link_frontend_backend_react_django(self, mock_join, mock_open):
+        link_frontend_backend('React', 'Django')
+        mock_open.assert_called_with('frontend/src/config.js', 'a')
+        mock_open().write.assert_called_with('\nexport const API_URL = "http://localhost:8000";\n')
+
+    @patch('shutil.copy2')
+    @patch('shutil.move')
+    @patch('os.path.exists', return_value=True)
+    def test_safe_copy_file_with_backup(self, mock_exists, mock_move, mock_copy):
+        safe_copy_file('src_file', 'dest_file')
+        mock_move.assert_called_with('dest_file', 'dest_file.backup')
+        mock_copy.assert_called_with('src_file', 'dest_file')
+
+    @patch('shutil.move')
+    @patch('os.path.exists', return_value=True)
+    def test_safe_move_directory_with_backup(self, mock_exists, mock_move):
+        safe_move_directory('src_dir', 'dest_dir')
+        mock_move.assert_any_call('dest_dir', 'dest_dir.backup')
+        mock_move.assert_any_call('src_dir', 'dest_dir')
+
+    @patch('shutil.rmtree')
+    @patch('os.path.exists', return_value=True)
+    def test_delete_directory(self, mock_exists, mock_rmtree):
+        delete_directory('test_dir')
+        mock_rmtree.assert_called_with('test_dir')
+
+if __name__ == '__main__':
+    unittest.main()

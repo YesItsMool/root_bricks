@@ -1,0 +1,20 @@
+# templates/backend/php/routes.php.j2
+
+<?php
+
+use Psr\Http\Message\ResponseInterface as Response;
+use Psr\Http\Message\ServerRequestInterface as Request;
+use Slim\Routing\RouteCollectorProxy;
+
+{% for route in routes %}
+$app->group('/{{ route }}', function (RouteCollectorProxy $group) {
+    $group->get('', function (Request $request, Response $response) {
+        $response->getBody()->write("{{ route }} GET route");
+        return $response;
+    });
+    $group->post('', function (Request $request, Response $response) {
+        $response->getBody()->write("{{ route }} POST route");
+        return $response;
+    });
+});
+{% endfor %}

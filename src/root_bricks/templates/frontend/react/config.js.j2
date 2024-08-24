@@ -1,4 +1,8 @@
-export const config = {
-    API_URL: "{{ api_url }}",
-    ENVIRONMENT: "{{ environment }}"
+// templates/frontend/react/config.js.j2
+
+const config = {
+    secretKey: '{{ secret_key }}',
+    apiUrl: '{{ api_url }}'
 };
+
+module.exports = config;

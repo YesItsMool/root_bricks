@@ -1,0 +1,31 @@
+# Makefile for {{ project_name }}
+
+install:
+	pip install -r requirements.txt
+	npm install --prefix frontend
+
+migrate:
+	python manage.py migrate
+
+runserver:
+	python manage.py runserver
+
+test:
+	pytest
+
+build-frontend:
+	npm run build --prefix frontend
+
+docker-build:
+	docker-compose build
+
+docker-up:
+	docker-compose up
+
+docker-down:
+	docker-compose down
+
+clean:
+	find . -name "*.pyc" -exec rm -f {} \;
+	find . -name "*.pyo" -exec rm -f {} \;
+	find . -name "*~" -exec rm -f {} \;

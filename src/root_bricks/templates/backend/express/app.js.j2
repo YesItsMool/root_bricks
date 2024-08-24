@@ -1,11 +1,41 @@
+// templates/backend/express/app.js.j2
+
 const express = require('express');
 const app = express();
+const path = require('path');
+const logger = require('morgan');
 
-app.get('/', (req, res) => {
-    res.send('Hello World!');
+// Middleware
+app.use(logger('dev'));
+app.use(express.json());
+app.use(express.urlencoded({ extended: false }));
+
+// Static files
+app.use(express.static(path.join(__dirname, 'public')));
+
+// Routes
+{% for route in additional_routes %}
+const {{ route }} = require('./routes/{{ route }}');
+app.use('/{{ route }}', {{ route }});
+{% endfor %}
+
+// Catch 404 and forward to error handler
+app.use((req, res, next) => {
+  const err = new Error('Not Found');
+  err.status = 404;
+  next(err);
+});
+
+// Error handler
+app.use((err, req, res, next) => {
+  res.status(err.status || 500);
+  res.json({
+    message: err.message,
+    error: process.env.NODE_ENV === 'development' ? err : {}
+  });
 });
 
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
-    console.log(`Server is running on port ${PORT}`);
+  console.log(`Server is running on port ${PORT}`);
 });

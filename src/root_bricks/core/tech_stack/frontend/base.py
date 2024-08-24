@@ -1,62 +1,140 @@
+# src/root_bricks/core/tech_stack/frontend/base.py
+
 import os
 import logging
+from src.root_bricks.utils.template_renderer import render_template
 
-def setup():
-    """Sets up a basic web project with HTML, CSS, and JavaScript."""
+logging.basicConfig(
+    level=logging.DEBUG,
+    format='%(asctime)s - %(levelname)s - %(message)s',
+    handlers=[
+        logging.FileHandler("base_setup.log"),
+        logging.StreamHandler()
+    ]
+)
+
+class BaseSetupError(Exception):
+    """Custom exception for errors during Base frontend setup."""
+    pass
+
+def setup(details: dict):
+    """
+    Sets up a basic web project structure with HTML, CSS, and JavaScript.
+
+    Args:
+        details (dict): A dictionary containing project details such as project name and environment.
+
+    Raises:
+        BaseSetupError: If the setup process fails.
+    """
     try:
-        os.makedirs('mywebapp', exist_ok=True)
-        os.makedirs('mywebapp/css', exist_ok=True)
-        os.makedirs('mywebapp/js', exist_ok=True)
+        logging.info(f"Starting Base frontend setup for project: {details['project_name']}")
 
-        with open('mywebapp/index.html', 'w') as f:
-            f.write("""
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>My Web App</title>
-    <link rel="stylesheet" href="css/styles.css">
-</head>
-<body>
-    <h1>Hello, World!</h1>
-    <script src="js/scripts.js"></script>
-</body>
-</html>
-""")
-        with open('mywebapp/css/styles.css', 'w') as f:
-            f.write("""
-body {
-    font-family: Arial, sans-serif;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    height: 100vh;
-    background-color: #f4f4f4;
-}
-h1 {
-    color: #333;
-}
-""")
-        with open('mywebapp/js/scripts.js', 'w') as f:
-            f.write("""
-document.addEventListener('DOMContentLoaded', function() {
-    console.log('Hello, World!');
-});
-""")
+        # Step 1: Create the basic project structure
+        _create_base_project(details['project_name'])
 
-        logging.info("Basic web project 'mywebapp' created successfully.")
+        # Step 2: Render Base-specific templates
+        _render_base_templates(details)
+
+        # Step 3: Create Docker configuration for the Base project
+        _create_docker_configuration(details)
+
+        logging.info(f"Base frontend setup completed successfully for project: {details['project_name']}")
     except Exception as e:
-        logging.error(f"Failed to set up basic web project: {str(e)}")
-        raise
+        logging.error(f"Failed to set up Base frontend: {str(e)}")
+        raise BaseSetupError(f"Failed to set up Base frontend: {str(e)}") from e
 
-def docker_configuration() -> str:
-    """Returns Dockerfile configuration for a basic web project."""
-    return """
+def _create_base_project(project_name: str):
+    """Creates the basic web project structure."""
+    try:
+        logging.info(f"Creating Base frontend project structure for: {project_name}")
+        os.makedirs(f'{project_name}/css', exist_ok=True)
+        os.makedirs(f'{project_name}/js', exist_ok=True)
+        logging.info(f"Base frontend project '{project_name}' created successfully.")
+    except Exception as e:
+        logging.error(f"Failed to create Base frontend project structure: {str(e)}")
+        raise BaseSetupError(f"Failed to create Base frontend project structure.") from e
+
+def _render_base_templates(details: dict):
+    """Renders Base frontend-specific templates using the provided project details."""
+    try:
+        logging.info("Rendering Base frontend-specific templates...")
+        render_template(
+            env=_get_jinja_env(),
+            template_name='frontend/base/index.html.j2',
+            context=details,
+            output_path=f"{details['project_name']}/index.html"
+        )
+        render_template(
+            env=_get_jinja_env(),
+            template_name='frontend/base/css/styles.css.j2',
+            context=details,
+            output_path=f"{details['project_name']}/css/styles.css"
+        )
+        render_template(
+            env=_get_jinja_env(),
+            template_name='frontend/base/js/scripts.js.j2',
+            context=details,
+            output_path=f"{details['project_name']}/js/scripts.js"
+        )
+        logging.info("Base frontend-specific templates rendered successfully.")
+    except Exception as e:
+        logging.error(f"Failed to render Base frontend templates: {str(e)}")
+        raise BaseSetupError(f"Failed to render Base frontend templates.") from e
+
+def _create_docker_configuration(details: dict):
+    """Creates Docker-related configuration files for the Base frontend project."""
+    try:
+        logging.info("Creating Docker configuration for Base frontend project...")
+
+        dockerfile_content = f"""
 # Use the official Nginx image for static web serving
 FROM nginx:alpine
-COPY ./mywebapp /usr/share/nginx/html
+
+# Copy the build output to replace the default Nginx contents
+COPY . /usr/share/nginx/html
+
 EXPOSE 80
+CMD ["nginx", "-g", "daemon off;"]
 """
+
+        with open(f"{details['project_name']}/Dockerfile", 'w') as dockerfile:
+            dockerfile.write(dockerfile_content)
+        logging.info("Dockerfile created successfully.")
+
+        docker_compose_content = f"""
+version: '3'
+services:
+  web:
+    image: nginx:alpine
+    ports:
+      - "8080:80"
+    volumes:
+      - .:/usr/share/nginx/html
+    command: nginx -g 'daemon off;'
+"""
+
+        with open(f"{details['project_name']}/docker-compose.yml", 'w') as docker_compose:
+            docker_compose.write(docker_compose_content)
+        logging.info("docker-compose.yml created successfully.")
+
+    except Exception as e:
+        logging.error(f"Failed to create Docker configuration: {str(e)}")
+        raise BaseSetupError("Failed to create Docker configuration.") from e
+
+def _get_jinja_env():
+    """Returns a configured Jinja2 environment for rendering templates."""
+    from jinja2 import Environment, FileSystemLoader
+    template_dir = os.path.join(os.path.dirname(__file__), '../../../templates')
+    return Environment(
+        loader=FileSystemLoader(template_dir),
+        autoescape=True
+    )
+
+if __name__ == "__main__":
+    # Example usage for testing the Base frontend setup
+    details = {
+        'project_name': 'mybaseapp',
+        'environment': 'development'
+    }
+    setup(details)

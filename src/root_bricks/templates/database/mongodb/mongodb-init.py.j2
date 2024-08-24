@@ -1,0 +1,14 @@
+from pymongo import MongoClient
+
+client = MongoClient('{{ mongo_uri }}')
+db = client.get_database()
+
+# Define a sample collection
+collection = db['SampleCollection']
+
+# Insert a default document
+default_document = {"name": "Default Document", "createdAt": db.command("serverStatus")["localTime"]}
+collection.insert_one(default_document)
+
+print("Default document inserted into MongoDB.")
+client.close()

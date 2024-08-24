@@ -1,0 +1,28 @@
+// MySQL Initialization Script
+
+const connection = require('./mysql-config');
+
+const initialize = async () => {
+  try {
+    // Create a sample table if it doesn't exist
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS SampleTable (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        name VARCHAR(255) NOT NULL,
+        createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+
+    // Insert a default row
+    await connection.query('INSERT INTO SampleTable (name) VALUES (?)', ['Default Entry']);
+
+    console.log('Sample table and default entry initialized in MySQL.');
+
+  } catch (err) {
+    console.error('Error initializing MySQL:', err);
+  } finally {
+    await connection.end();
+  }
+};
+
+initialize();

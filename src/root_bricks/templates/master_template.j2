@@ -1,0 +1,61 @@
+{% if backend_language == 'javascript' %}
+  {% if database == 'mongodb' %}
+    {% include 'database/mongodb/mongo-config.js.j2' %}
+    {% include 'database/mongodb/mongodb-init.js.j2' %}
+
+  {% elif database == 'mysql' %}
+    {% include 'database/mysql/mysql-config.js.j2' %}
+    {% include 'database/mysql/mysql-init.js.j2' %}
+
+  {% elif database == 'postgresql' %}
+    {% include 'database/postgresql/postgres-config.js.j2' %}
+    {% include 'database/postgresql/postgres-init.sql.j2' %}
+    {% include 'database/postgresql/postgres-seed.js.j2' %}
+
+  {% elif database == 'sqlite' %}
+    {% include 'database/sqlite/sqlite-config.js.j2' %}
+    {% include 'database/sqlite/sqlite-init.sql.j2' %}
+    
+  {% endif %}
+  
+{% elif backend_language == 'python' %}
+  {% if database == 'mongodb' %}
+    {% include 'database/mongodb/mongo-config.py.j2' %}
+    {% include 'database/mongodb/mongodb-init.py.j2' %}
+
+  {% elif database == 'mysql' %}
+    {% include 'database/mysql/mysql-config.py.j2' %}
+    {% include 'database/mysql/mysql-init.py.j2' %}
+
+  {% elif database == 'postgresql' %}
+    {% include 'database/postgresql/postgres-config.py.j2' %}
+    {% include 'database/postgresql/postgres-init.sql.j2' %}
+    {% include 'database/postgresql/postgres-seed.py.j2' %}
+
+  {% elif database == 'sqlite' %}
+    {% include 'database/sqlite/sqlite-config.py.j2' %}
+    {% include 'database/sqlite/sqlite-init.sql.j2' %}
+  
+  {% endif %}
+
+{% elif backend_language == 'java' %}
+  {% if database == 'mongodb' %}
+    {% include 'database/mongodb/mongo-config.java.j2' %}
+    {% include 'database/mongodb/mongodb-init.java.j2' %}
+
+  {% elif database == 'mysql' %}
+    {% include 'database/mysql/mysql-config.java.j2' %}
+    {% include 'database/mysql/mysql-init.java.j2' %}
+
+  {% elif database == 'postgresql' %}
+    {% include 'database/postgresql/postgres-config.java.j2' %}
+    {% include 'database/postgresql/postgres-init.sql.j2' %}
+    {% include 'database/postgresql/postgres-seed.java.j2' %}
+
+  {% elif database == 'sqlite' %}
+    {% include 'database/sqlite/sqlite-config.java.j2' %}
+    {% include 'database/sqlite/sqlite-init.sql.j2' %}
+    
+  {% endif %}
+  
+{% endif %}
