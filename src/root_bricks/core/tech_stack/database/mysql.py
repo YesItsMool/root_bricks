@@ -1,8 +1,8 @@
 # src/root_bricks/core/tech_stack/database/mysql.py
 
 import subprocess
-import logging
 import os
+import logging
 
 logging.basicConfig(
     level=logging.DEBUG,
@@ -17,11 +17,14 @@ class MySQLSetupError(Exception):
     """Custom exception for errors during MySQL setup."""
     pass
 
-def setup():
+def setup(details: dict):
     """
     Sets up a MySQL instance by ensuring MySQL is installed and
     creates a basic MySQL configuration file.
-    
+
+    Args:
+        details (dict): A dictionary containing project details such as project name and environment.
+
     Raises:
         MySQLSetupError: If MySQL setup fails.
     """
@@ -32,7 +35,7 @@ def setup():
         _check_mysql_installed()
 
         # Step 2: Create a basic MySQL configuration file
-        _create_mysql_configuration()
+        _create_mysql_configuration(details)  # Pass 'details' to use its project information
 
         logging.info("MySQL setup completed successfully.")
     except Exception as e:
@@ -49,7 +52,7 @@ def _check_mysql_installed():
         logging.error("MySQL is not installed.")
         raise MySQLSetupError("MySQL is not installed. Please install MySQL.") from e
 
-def _create_mysql_configuration():
+def _create_mysql_configuration(details):
     """Creates a basic MySQL configuration file."""
     try:
         logging.info("Creating MySQL configuration file...")
@@ -66,42 +69,34 @@ tmpdir          = /tmp
 lc-messages-dir = /usr/share/mysql
 skip-external-locking
 
-# Custom configuration
-max_connections = 200
+# Custom MySQL Configurations
+sql_mode        = NO_ENGINE_SUBSTITUTION,STRICT_TRANS_TABLES
 """
 
-        os.makedirs('/etc/mysql/conf.d', exist_ok=True)
-        with open('/etc/mysql/conf.d/mysql.cnf', 'w') as config_file:
+        # Use user directory if no root privileges
+        if os.geteuid() != 0:
+            user_config_dir = os.path.expanduser(f"~/{details['project_name']}/mysql")
+            os.makedirs(user_config_dir, exist_ok=True)
+            config_path = os.path.join(user_config_dir, 'mysql.cnf')
+            logging.warning(f"No root privileges. Using user directory for MySQL configuration: {config_path}")
+        else:
+            config_path = '/etc/mysql/conf.d/mysql.cnf'
+
+        with open(config_path, 'w') as config_file:
             config_file.write(config_content)
-        logging.info("MySQL configuration file created successfully.")
+        logging.info(f"MySQL configuration file created successfully at {config_path}.")
+
+    except PermissionError as e:
+        logging.error(f"Permission denied: {str(e)}. Please run the script with elevated privileges (e.g., sudo).")
+        raise MySQLSetupError("Failed to create MySQL configuration file due to permission error.") from e
     except Exception as e:
         logging.error(f"Failed to create MySQL configuration file: {str(e)}")
         raise MySQLSetupError("Failed to create MySQL configuration file.") from e
 
-def docker_configuration():
-    """
-    Returns Dockerfile configuration for MySQL.
-
-    Returns:
-        str: Dockerfile content for MySQL.
-    """
-    logging.info("Creating Dockerfile content for MySQL...")
-    return """
-# Use the official MySQL image
-FROM mysql:latest
-
-# Set environment variables
-ENV MYSQL_DATABASE=mydatabase
-ENV MYSQL_USER=myuser
-ENV MYSQL_PASSWORD=mypassword
-ENV MYSQL_ROOT_PASSWORD=rootpassword
-
-# Expose MySQL port
-EXPOSE 3306
-
-# Command to run MySQL
-CMD ["mysqld"]
-"""
-
 if __name__ == "__main__":
-    setup()
+    # Example usage for testing the MySQL setup
+    details = {
+        'project_name': 'myflaskapp',
+        'environment': 'development'
+    }
+    setup(details)

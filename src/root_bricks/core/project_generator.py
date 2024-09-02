@@ -1,7 +1,7 @@
 # src/root_bricks/core/project_generator.py
 
 import logging
-from src.root_bricks.utils.env_setup import setup_environment
+from src.root_bricks.utils.env_setup import EnvironmentSetupError, setup_environment
 from src.root_bricks.utils.template_renderer import render_project_templates
 from src.root_bricks.utils.file_ops import create_project_structure, link_frontend_backend
 
@@ -15,6 +15,7 @@ logging.basicConfig(
     ]
 )
 
+# Define the custom exception class
 class ProjectGenerationError(Exception):
     """Custom exception class for project generation errors."""
     pass
@@ -37,13 +38,16 @@ def generate_project(details: dict):
         create_project_structure(details)
 
         # Step 3: Setup the environment, including virtual environments, database, and Docker configuration
-        setup_environment(details)
+        try:
+            setup_environment(details)
+        except EnvironmentSetupError as env_error:
+            logging.error(f"Continuing after environment setup error: {env_error}")
 
         # Step 4: Render the required templates, including configuration files for the selected tech stack
         render_project_templates(details)
 
         # Step 5: Link frontend and backend components to ensure smooth integration
-        link_frontend_backend(details['frontend'], details['backend'])
+        link_frontend_backend(details['frontend'], details['backend'], details['project_name'])
 
         logging.info("Project generation completed successfully.")
 
@@ -75,10 +79,10 @@ def _validate_details(details):
 
     logging.debug("Project details validated successfully.")
 
+# Example usage
 if __name__ == "__main__":
-    # Example usage with sample project details
     details = {
-        'project_name': 'MyPlatformIndependentProject',
+        'project_name': 'MyProject',
         'frontend': 'React',
         'backend': 'Django',
         'database': 'PostgreSQL',

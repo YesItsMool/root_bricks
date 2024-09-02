@@ -36,18 +36,19 @@ def setup_environment(details: dict) -> None:
         logging.info("Starting environment setup...")
 
         # Step 1: Create and activate a virtual environment
-        env_name = '.venv'
+        project_name = details['project_name']
+        env_name = os.path.join(project_name, '.venv')
         create_virtual_env(env_name)
         activate_virtual_env(env_name)
 
         # Step 2: Setup database
-        setup_database(details['database'])
+        setup_database(details)
 
         # Step 3: Setup frontend and backend environments
         if details['frontend'] != 'None':
-            setup_frontend(details['frontend'])
+            setup_frontend(details['frontend'], details)
         if details['backend'] != 'None':
-            setup_backend(details['backend'])
+            setup_backend(details['backend'], details)
 
         # Step 4: Check Docker installation
         check_docker_installed()
@@ -74,47 +75,52 @@ def create_virtual_env(env_name='venv'):
         logging.error(f"Failed to create virtual environment: {str(e)}")
         raise EnvironmentSetupError("Failed to create virtual environment.") from e
 
-def activate_virtual_env(env_name='venv'):
+def activate_virtual_env(env_name):
     """Activates the virtual environment."""
-    activate_script = os.path.join(env_name, 'Scripts', 'activate') if platform.system() == 'Windows' else os.path.join(env_name, 'bin', 'activate')
+    activate_script = os.path.join(env_name, 'bin', 'activate') if platform.system() != 'Windows' else os.path.join(env_name, 'Scripts', 'activate')
     try:
-        subprocess.run([activate_script], shell=True, check=True)
+        command = f"source {activate_script}" if platform.system() != 'Windows' else activate_script
+        subprocess.run(command, shell=True, check=True, executable='/bin/bash' if platform.system() != 'Windows' else None)
         logging.info(f"Virtual environment '{env_name}' activated successfully.")
     except subprocess.CalledProcessError as e:
         logging.error(f"Failed to activate virtual environment: {str(e)}")
         raise EnvironmentSetupError("Failed to activate virtual environment.") from e
 
-def setup_database(database: str):
+def setup_database(details: dict):
     """Sets up the selected database by calling the appropriate module."""
+    database = details['database']
     logging.info(f"Setting up database: {database}")
     try:
         if database == "PostgreSQL":
-            postgresql.setup()
+            postgresql.setup(details)
         elif database == "MySQL":
-            mysql.setup()
+            mysql.setup(details)
         elif database == "SQLite":
-            sqlite.setup()
+            sqlite.setup(details)
         elif database == "MongoDB":
-            mongodb.setup()
+            mongodb.setup(details)
         else:
             logging.warning(f"Unknown database: {database}")
             raise EnvironmentSetupError(f"Unknown database: {database}")
-    except Exception as e:
+    except EnvironmentSetupError as e:
         logging.error(f"Failed to set up database {database}: {str(e)}")
+        raise
+    except Exception as e:
+        logging.error(f"Unexpected error setting up database {database}: {str(e)}")
         raise EnvironmentSetupError(f"Failed to set up database {database}.") from e
 
-def setup_frontend(frontend: str):
+def setup_frontend(frontend: str, details: dict):
     """Sets up the frontend environment."""
     logging.info(f"Setting up frontend: {frontend}")
     try:
         if frontend == "React":
-            react.setup()
+            react.setup(details)  # Pass 'details' to setup function
         elif frontend == "Angular":
-            angular.setup()
+            angular.setup(details)
         elif frontend == "Vue":
-            vue.setup()
+            vue.setup(details)
         elif frontend == "Base":
-            base.setup()
+            base.setup(details)
         else:
             logging.warning(f"Unknown frontend: {frontend}")
             raise EnvironmentSetupError(f"Unknown frontend: {frontend}")
@@ -122,20 +128,20 @@ def setup_frontend(frontend: str):
         logging.error(f"Failed to set up frontend {frontend}: {str(e)}")
         raise EnvironmentSetupError(f"Failed to set up frontend {frontend}.") from e
 
-def setup_backend(backend: str):
+def setup_backend(backend: str, details: dict):
     """Sets up the backend environment."""
     logging.info(f"Setting up backend: {backend}")
     try:
         if backend == "Django":
-            django.setup()
+            django.setup(details)
         elif backend == "Flask":
-            flask.setup()
+            flask.setup(details)
         elif backend == "Express":
-            express.setup()
+            express.setup(details)
         elif backend == "Spring":
-            spring.setup()
+            spring.setup(details)
         elif backend == "PHP":
-            php.setup()
+            php.setup(details)
         else:
             logging.warning(f"Unknown backend: {backend}")
             raise EnvironmentSetupError(f"Unknown backend: {backend}")
@@ -203,8 +209,12 @@ def setup_backend_docker(backend: str) -> str:
 if __name__ == "__main__":
     # Example usage
     details = {
+        'project_name': 'hell',
         'frontend': 'React',
-        'backend': 'Django',
-        'database': 'PostgreSQL'
+        'backend': 'Flask',
+        'database': 'MySQL',
+        'environment': 'development',
+        'backend_language': 'python',  # Add the backend language
+        'allowed_hosts': ['localhost', '127.0.0.1'],
     }
     setup_environment(details)

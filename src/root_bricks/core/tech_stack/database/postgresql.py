@@ -17,11 +17,11 @@ class PostgreSQLSetupError(Exception):
     """Custom exception for errors during PostgreSQL setup."""
     pass
 
-def setup():
+def setup(details: dict):
     """
     Sets up a PostgreSQL instance by ensuring PostgreSQL is installed and
     creates a basic PostgreSQL configuration file.
-    
+
     Raises:
         PostgreSQLSetupError: If PostgreSQL setup fails.
     """
@@ -68,10 +68,18 @@ datestyle = 'iso, mdy'
 timezone = 'UTC'
 """
 
-        os.makedirs('/etc/postgresql/conf.d', exist_ok=True)
-        with open('/etc/postgresql/conf.d/postgresql.conf', 'w') as config_file:
+        # Define a user-level configuration directory
+        user_conf_dir = os.path.join(os.path.expanduser("~"), "postgresql_conf")
+        os.makedirs(user_conf_dir, exist_ok=True)
+        config_path = os.path.join(user_conf_dir, "postgresql.conf")
+
+        with open(config_path, 'w') as config_file:
             config_file.write(config_content)
-        logging.info("PostgreSQL configuration file created successfully.")
+
+        logging.info(f"PostgreSQL configuration file created successfully at {config_path}.")
+    except PermissionError as e:
+        logging.error(f"Permission denied while creating PostgreSQL configuration file: {str(e)}")
+        raise PostgreSQLSetupError("Permission denied while creating PostgreSQL configuration file.") from e
     except Exception as e:
         logging.error(f"Failed to create PostgreSQL configuration file: {str(e)}")
         raise PostgreSQLSetupError("Failed to create PostgreSQL configuration file.") from e
@@ -101,4 +109,9 @@ CMD ["postgres"]
 """
 
 if __name__ == "__main__":
-    setup()
+    # Example usage for testing the PostgreSQL setup
+    details = {
+        'project_name': 'mydjangoapp',
+        'environment': 'development'
+    }
+    setup(details)

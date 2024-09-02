@@ -1,7 +1,11 @@
-# src/root_bricks/cli/commands.py
-
 import argparse
 import logging
+import sys
+import os
+
+# Add the project root directory to sys.path
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../../..')))
+
 from src.root_bricks.core.project_generator import generate_project, ProjectGenerationError
 
 # Setup logging configuration

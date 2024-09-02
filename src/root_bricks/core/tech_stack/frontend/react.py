@@ -1,5 +1,6 @@
 # src/root_bricks/core/tech_stack/frontend/react.py
 
+import shutil
 import subprocess
 import os
 import logging
@@ -34,7 +35,7 @@ def setup(details: dict):
         # Step 1: Check if Node.js and npm are installed
         _check_required_tools()
 
-        # Step 2: Create the React project using create-react-app
+        # Step 2: Create the React project using create-react-app in the correct directory
         _create_react_project(details['project_name'])
 
         # Step 3: Render React-specific templates
@@ -60,14 +61,22 @@ def _check_required_tools():
         raise ReactSetupError("Node.js or npm is not installed.") from e
 
 def _create_react_project(project_name: str):
-    """Creates the React project structure using create-react-app."""
+    """Creates the React project structure using create-react-app inside the frontend directory."""
     try:
-        logging.info(f"Creating React project structure for: {project_name}")
-        subprocess.run(['npx', 'create-react-app', project_name], check=True)
-        logging.info(f"React project '{project_name}' created successfully.")
+        frontend_dir = os.path.join(project_name, 'frontend')
+
+        # Clean or use the existing frontend directory
+        if os.path.exists(frontend_dir) and os.listdir(frontend_dir):
+            logging.info(f"Cleaning existing React frontend directory: {frontend_dir}")
+            shutil.rmtree(frontend_dir)
+            os.makedirs(frontend_dir)
+
+        logging.info(f"Creating React project structure in: {frontend_dir}")
+        subprocess.run(['npx', 'create-react-app', frontend_dir], check=True)
+        logging.info(f"React project created successfully in: {frontend_dir}.")
     except subprocess.CalledProcessError as e:
-        logging.error(f"Failed to create React project '{project_name}': {str(e)}")
-        raise ReactSetupError(f"Failed to create React project '{project_name}'.") from e
+        logging.error(f"Failed to create React project in '{frontend_dir}': {str(e)}")
+        raise ReactSetupError(f"Failed to create React project in '{frontend_dir}'.") from e
 
 def _render_react_templates(details: dict):
     """Renders React-specific templates using the provided project details."""
@@ -77,7 +86,7 @@ def _render_react_templates(details: dict):
             env=_get_jinja_env(),
             template_name='frontend/react/config.js.j2',
             context=details,
-            output_path=f"{details['project_name']}/src/config.js"
+            output_path=os.path.join(details['project_name'], 'frontend', 'src', 'config.js')
         )
         logging.info("React-specific templates rendered successfully.")
     except Exception as e:
@@ -85,55 +94,36 @@ def _render_react_templates(details: dict):
         raise ReactSetupError(f"Failed to render React templates.") from e
 
 def _create_docker_configuration(details: dict):
-    """Creates Docker-related configuration files for the React project."""
+    """Creates Docker configuration for the React project."""
     try:
         logging.info("Creating Docker configuration for React project...")
 
-        dockerfile_content = f"""
+        dockerfile_content = """
 # Use the official Node.js image as the base image
-FROM node:14
+FROM node:16
 
-# Set the working directory
 WORKDIR /app
 
-# Copy package.json and install dependencies
 COPY package.json /app/
 RUN npm install
 
-# Copy the rest of the application code
 COPY . /app/
 
-# Build the React app
 RUN npm run build
 
-# Start the React app
 CMD ["npm", "start"]
 EXPOSE 3000
 """
 
-        with open(f"{details['project_name']}/Dockerfile", 'w') as dockerfile:
+        frontend_dir = os.path.join(details['project_name'], 'frontend')
+        dockerfile_path = os.path.join(frontend_dir, 'Dockerfile')
+        with open(dockerfile_path, 'w') as dockerfile:
             dockerfile.write(dockerfile_content)
-        logging.info("Dockerfile created successfully.")
-
-        docker_compose_content = f"""
-version: '3'
-services:
-  react_app:
-    build: .
-    ports:
-      - "3000:3000"
-    volumes:
-      - .:/app
-    command: npm start
-"""
-
-        with open(f"{details['project_name']}/docker-compose.yml", 'w') as docker_compose:
-            docker_compose.write(docker_compose_content)
-        logging.info("docker-compose.yml created successfully.")
+        logging.info("Dockerfile for React frontend created successfully.")
 
     except Exception as e:
-        logging.error(f"Failed to create Docker configuration: {str(e)}")
-        raise ReactSetupError("Failed to create Docker configuration.") from e
+        logging.error(f"Failed to create Docker configuration for React: {str(e)}")
+        raise ReactSetupError("Failed to create Docker configuration for React.") from e
 
 def _get_jinja_env():
     """Returns a configured Jinja2 environment for rendering templates."""

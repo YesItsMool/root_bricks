@@ -1,88 +1,115 @@
-# src/root_bricks/core/tech_stack/backend/django.py
-
 import subprocess
 import os
+import shutil
 import logging
-from src.root_bricks.utils.template_renderer import render_template
+from jinja2 import Environment, FileSystemLoader, TemplateError
 
+# Setup logging configuration
 logging.basicConfig(
     level=logging.DEBUG,
     format='%(asctime)s - %(levelname)s - %(message)s',
     handlers=[
-        logging.FileHandler("django_setup.log"),
+        logging.FileHandler("project_setup.log"),
         logging.StreamHandler()
     ]
 )
 
+# Custom exceptions for handling specific setup errors
 class DjangoSetupError(Exception):
     """Custom exception for errors during Django setup."""
     pass
 
+class ReactSetupError(Exception):
+    """Custom exception for errors during React setup."""
+    pass
+
+class DockerConfigurationError(Exception):
+    """Custom exception for errors during Docker configuration setup."""
+    pass
+
+class TemplateRenderingError(Exception):
+    """Custom exception for template rendering errors."""
+    pass
+
 def setup(details: dict):
-    """
-    Sets up a Django project using the provided details.
-
-    Args:
-        details (dict): A dictionary containing project details such as project name, database, and others.
-
-    Raises:
-        DjangoSetupError: If the Django setup process fails.
-    """
+    """Main setup function for the project."""
     try:
-        logging.info(f"Starting Django setup for project: {details['project_name']}")
+        logging.info(f"Starting setup for project: {details.get('project_name', 'Unnamed Project')}")
 
-        # Step 1: Install Django
+        # Ensure all necessary keys are present
+        required_keys = ['project_name', 'debug', 'database_name', 'database_user', 'database_password', 'database_host', 'database_port']
+        for key in required_keys:
+            if key not in details:
+                raise KeyError(f"'{key}' is missing from the project details.")
+
+        _create_virtual_environment()
         _install_django()
 
-        # Step 2: Create Django project
-        _create_django_project(details['project_name'])
-
-        # Step 3: Apply initial migrations
+        _create_django_project(details)
         _apply_migrations(details['project_name'])
-
-        # Step 4: Render Django-specific templates
         _render_django_templates(details)
-
-        # Step 5: Create Docker configuration
         _create_docker_configuration(details)
 
-        logging.info(f"Django setup completed successfully for project: {details['project_name']}")
+        logging.info(f"Setup completed successfully for project: {details['project_name']}")
+    except KeyError as e:
+        logging.error(f"Missing configuration detail: {str(e)}")
+        raise DjangoSetupError(f"Missing configuration detail: {str(e)}") from e
     except Exception as e:
-        logging.error(f"Failed to set up Django: {str(e)}")
-        raise DjangoSetupError(f"Failed to set up Django: {str(e)}") from e
+        logging.error(f"Failed to set up project: {str(e)}")
+        raise DjangoSetupError(f"Failed to set up project: {str(e)}") from e
+
+def _create_virtual_environment():
+    """Creates a virtual environment."""
+    try:
+        logging.info("Creating virtual environment...")
+        subprocess.run(['python3', '-m', 'venv', '.venv'], check=True)
+        logging.info("Virtual environment '.venv' created successfully.")
+    except subprocess.CalledProcessError as e:
+        logging.error(f"Failed to create virtual environment: {str(e)}")
+        raise DjangoSetupError("Failed to create virtual environment.") from e
 
 def _install_django():
     """Installs Django using pip."""
     try:
         logging.info("Installing Django...")
-        subprocess.run(['pip', 'install', 'django'], check=True)
+        subprocess.run(['.venv/bin/pip', 'install', 'django'], check=True)
         logging.info("Django installed successfully.")
     except subprocess.CalledProcessError as e:
         logging.error(f"Failed to install Django: {str(e)}")
         raise DjangoSetupError("Failed to install Django.") from e
 
-def _create_django_project(project_name: str):
+def _create_django_project(details: dict):
     """Creates a new Django project."""
     try:
-        logging.info(f"Creating Django project: {project_name}")
-        subprocess.run(['django-admin', 'startproject', project_name], check=True)
-        logging.info(f"Django project '{project_name}' created successfully.")
+        backend_dir = os.path.join(details['project_name'], 'backend')
+        django_dir = os.path.join(backend_dir, details['project_name'])
+
+        if os.path.exists(django_dir):
+            logging.warning(f"The directory '{django_dir}' already exists. Cleaning up.")
+            shutil.rmtree(django_dir)  # Remove the existing directory to ensure a clean setup
+
+        os.makedirs(backend_dir, exist_ok=True)
+        logging.info(f"Creating Django project in: {backend_dir}")
+
+        subprocess.run(['.venv/bin/django-admin', 'startproject', details['project_name'], backend_dir], check=True)
+        logging.info(f"Django project '{details['project_name']}' created successfully in: {backend_dir}.")
     except subprocess.CalledProcessError as e:
-        logging.error(f"Failed to create Django project '{project_name}': {str(e)}")
-        raise DjangoSetupError(f"Failed to create Django project '{project_name}'.") from e
+        logging.error(f"Failed to create Django project in '{backend_dir}': {str(e)}")
+        raise DjangoSetupError(f"Failed to create Django project in '{backend_dir}'.") from e
 
 def _apply_migrations(project_name: str):
     """Applies initial migrations for the Django project."""
     try:
-        os.chdir(project_name)
+        backend_dir = os.path.join(project_name, 'backend', project_name)
+        os.chdir(backend_dir)
         logging.info("Applying initial migrations...")
-        subprocess.run(['python', 'manage.py', 'migrate'], check=True)
+        subprocess.run(['../../.venv/bin/python', 'manage.py', 'migrate'], check=True)
         logging.info("Initial migrations applied successfully.")
     except subprocess.CalledProcessError as e:
         logging.error(f"Failed to apply migrations for Django project '{project_name}': {str(e)}")
         raise DjangoSetupError(f"Failed to apply migrations for Django project '{project_name}'.") from e
     finally:
-        os.chdir('..')
+        os.chdir(os.path.join('..', '..', '..'))
 
 def _render_django_templates(details: dict):
     """Renders Django-specific templates using the provided project details."""
@@ -92,95 +119,167 @@ def _render_django_templates(details: dict):
             env=_get_jinja_env(),
             template_name='backend/django/settings.py.j2',
             context=details,
-            output_path=f"{details['project_name']}/settings.py"
+            output_path=os.path.join(details['project_name'], 'backend', details['project_name'], 'settings.py')
         )
         render_template(
             env=_get_jinja_env(),
             template_name='backend/django/urls.py.j2',
             context=details,
-            output_path=f"{details['project_name']}/urls.py"
+            output_path=os.path.join(details['project_name'], 'backend', details['project_name'], 'urls.py')
         )
         logging.info("Django-specific templates rendered successfully.")
     except Exception as e:
         logging.error(f"Failed to render Django templates: {str(e)}")
-        raise DjangoSetupError(f"Failed to render Django templates.") from e
+        raise DjangoSetupError("Failed to render Django templates.") from e
 
 def _create_docker_configuration(details: dict):
     """Creates Docker-related configuration files."""
     try:
+        backend_dir = os.path.join(details['project_name'], 'backend')
+        frontend_dir = os.path.join(details['project_name'], 'frontend')
+
         logging.info("Creating Docker configuration for Django project...")
 
-        dockerfile_content = f"""
+        debug_mode = details.get('debug', False)
+
+        # Dockerfile for Django backend
+        dockerfile_content_backend = f"""
 # Use an official Python runtime as a parent image
 FROM python:3.10-slim
 
-# Set the working directory in the container
 WORKDIR /app
 
-# Copy the current directory contents into the container at /app
 COPY . /app/
 
-# Install any needed packages specified in requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Make port 8000 available to the world outside this container
 EXPOSE 8000
 
-# Run manage.py migrate to apply migrations
 RUN python manage.py migrate
 
-# Define environment variable
-ENV NAME {details['project_name']}
-
-# Run the application
-CMD ["python", "manage.py", "runserver", "0.0.0.0:8000"]
+CMD ["python3", "manage.py", "runserver", "0.0.0.0:8000"]
 """
 
-        with open('Dockerfile', 'w') as dockerfile:
-            dockerfile.write(dockerfile_content)
-        logging.info("Dockerfile created successfully.")
+        dockerfile_path_backend = os.path.join(backend_dir, 'Dockerfile')
+        with open(dockerfile_path_backend, 'w') as dockerfile:
+            dockerfile.write(dockerfile_content_backend)
+        logging.info("Dockerfile for Django backend created successfully.")
 
+        # Dockerfile for React frontend
+        dockerfile_content_frontend = f"""
+# Use the official Node.js image as the base image
+FROM node:14
+
+WORKDIR /app
+
+COPY package.json /app/
+RUN npm install
+
+COPY . /app/
+
+RUN npm run build
+
+CMD ["npm", "start"]
+EXPOSE 3000
+"""
+
+        dockerfile_path_frontend = os.path.join(frontend_dir, 'Dockerfile')
+        with open(dockerfile_path_frontend, 'w') as dockerfile:
+            dockerfile.write(dockerfile_content_frontend)
+        logging.info("Dockerfile for React frontend created successfully.")
+
+        # Docker Compose for both React and Django
         docker_compose_content = f"""
 version: '3'
 
 services:
   web:
-    build: .
-    command: python manage.py runserver 0.0.0.0:8000
+    build: ./backend
+    command: python3 manage.py runserver 0.0.0.0:8000
     volumes:
-      - .:/app
+      - ./backend:/app
     ports:
       - "8000:8000"
     environment:
-      - DEBUG={details['debug']}
-      - DATABASE_NAME={details['database_name']}
-      - DATABASE_USER={details['database_user']}
-      - DATABASE_PASSWORD={details['database_password']}
-      - DATABASE_HOST={details['database_host']}
-      - DATABASE_PORT={details['database_port']}
+      - DEBUG={'true' if debug_mode else 'false'}
+      - DATABASE_NAME={details.get('database_name', '')}
+      - DATABASE_USER={details.get('database_user', '')}
+      - DATABASE_PASSWORD={details.get('database_password', '')}
+      - DATABASE_HOST={details.get('database_host', '')}
+      - DATABASE_PORT={details.get('database_port', '')}
+  react:
+    build: ./frontend
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./frontend:/app
+    command: npm start
 """
 
-        with open('docker-compose.yml', 'w') as docker_compose:
+        docker_compose_path = os.path.join(details['project_name'], 'docker-compose.yml')
+        with open(docker_compose_path, 'w') as docker_compose:
             docker_compose.write(docker_compose_content)
         logging.info("docker-compose.yml created successfully.")
 
+    except KeyError as e:
+        logging.error(f"Missing configuration detail: {str(e)}")
+        raise DockerConfigurationError(f"Missing configuration detail: {str(e)}") from e
     except Exception as e:
         logging.error(f"Failed to create Docker configuration: {str(e)}")
-        raise DjangoSetupError("Failed to create Docker configuration.") from e
+        raise DockerConfigurationError("Failed to create Docker configuration.") from e
 
 def _get_jinja_env():
     """Returns a configured Jinja2 environment for rendering templates."""
     from jinja2 import Environment, FileSystemLoader
+
+    def static_url(file_path: str) -> str:
+        """Custom function to generate static URLs."""
+        return f"/static/{file_path}"
+
     template_dir = os.path.join(os.path.dirname(__file__), '../../../templates')
-    return Environment(
+
+    env = Environment(
         loader=FileSystemLoader(template_dir),
         autoescape=True
     )
+    env.globals['static_url'] = static_url  # Register custom function
+    logging.debug("Custom function 'static_url' registered in Jinja2 environment.")
+    return env
+
+def render_template(env: Environment, template_name: str, context: dict, output_path: str):
+    """
+    Renders a single template file with the given context.
+    
+    Args:
+        env (Environment): The Jinja2 environment.
+        template_name (str): The name of the template file.
+        context (dict): The context to render the template with.
+        output_path (str): The output file path.
+    
+    Raises:
+        TemplateRenderingError: If the template cannot be rendered.
+    """
+    try:
+        template = env.get_template(template_name)
+        rendered_content = template.render(context)
+        
+        # Ensure the output directory exists
+        output_dir = os.path.dirname(output_path)
+        if output_dir and not os.path.exists(output_dir):
+            os.makedirs(output_dir, exist_ok=True)
+        
+        # Write the rendered content to the output file
+        with open(output_path, 'w') as f:
+            f.write(rendered_content)
+        logging.info(f"Rendered template '{template_name}' to '{output_path}'")
+    except TemplateError as e:
+        logging.error(f"Error rendering template '{template_name}': {str(e)}")
+        raise TemplateRenderingError(f"Failed to render template '{template_name}'.") from e
 
 if __name__ == "__main__":
-    # Example usage for testing the Django setup
+    # Example usage for testing the setup
     details = {
-        'project_name': 'mydjangoapp',
+        'project_name': 'hell',
         'secret_key': 'supersecretkey',
         'debug': True,
         'allowed_hosts': ['localhost', '127.0.0.1'],

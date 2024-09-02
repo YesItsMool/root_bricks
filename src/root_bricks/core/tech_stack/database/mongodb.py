@@ -3,6 +3,7 @@
 import subprocess
 import logging
 import os
+import sys
 
 logging.basicConfig(
     level=logging.DEBUG,
@@ -71,10 +72,23 @@ systemLog:
   logAppend: true
 """
 
-        os.makedirs('/etc/mongod', exist_ok=True)
-        with open('/etc/mongod/mongod.conf', 'w') as config_file:
+        # Check if the script is run as root
+        if os.geteuid() == 0:
+            config_dir = '/etc/mongod'
+            config_path = '/etc/mongod/mongod.conf'
+        else:
+            logging.warning("No root privileges. Using user directory for MongoDB configuration.")
+            config_dir = os.path.expanduser('~/mongodb')
+            config_path = os.path.join(config_dir, 'mongod.conf')
+
+        os.makedirs(config_dir, exist_ok=True)
+        with open(config_path, 'w') as config_file:
             config_file.write(config_content)
-        logging.info("MongoDB configuration file created successfully.")
+        logging.info(f"MongoDB configuration file created successfully at {config_path}.")
+
+    except PermissionError as e:
+        logging.error(f"Permission denied: {str(e)}. Please run the script with elevated privileges (e.g., sudo).")
+        raise MongoDBSetupError("Failed to create MongoDB configuration file due to permission error.") from e
     except Exception as e:
         logging.error(f"Failed to create MongoDB configuration file: {str(e)}")
         raise MongoDBSetupError("Failed to create MongoDB configuration file.") from e

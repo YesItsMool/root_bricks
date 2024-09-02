@@ -1,6 +1,10 @@
-# src/root_bricks/cli/interactive.py
-
+import sys
+import os
 import logging
+
+# Add the project root directory to sys.path
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../../..')))
+
 from src.root_bricks.core.project_generator import generate_project, ProjectGenerationError
 
 # Setup logging configuration
@@ -20,28 +24,37 @@ def interactive_setup():
     try:
         logging.info("Starting interactive setup...")
 
+        # Collect project details from the user
         project_name = _get_user_input("Enter the project name: ", str, non_empty=True)
 
+        # Define choices for frontend, backend, database, and environment
         frontend_choices = ['React', 'Angular', 'Vue', 'Base']
         backend_choices = ['Django', 'Flask', 'Express', 'Spring', 'PHP']
         database_choices = ['PostgreSQL', 'MySQL', 'SQLite', 'MongoDB']
         environment_choices = ['development', 'production']
 
+        # Get user choices for each option
         frontend_choice = _get_user_choice("Frontend Options", frontend_choices)
         backend_choice = _get_user_choice("Backend Options", backend_choices)
         database_choice = _get_user_choice("Database Options", database_choices)
         environment_choice = _get_user_choice("Environment Options", environment_choices)
 
+        # Determine backend language based on backend choice
+        backend_language = determine_backend_language(backend_choice)
+
+        # Prepare project details dictionary
         details = {
             'project_name': project_name,
             'frontend': frontend_choice,
             'backend': backend_choice,
             'database': database_choice,
-            'environment': environment_choice
+            'environment': environment_choice,
+            'backend_language': backend_language  # Include backend language in details
         }
 
         logging.debug(f"Project details gathered: {details}")
 
+        # Generate the project with the collected details
         generate_project(details)
         logging.info("Project generation completed successfully.")
 
@@ -99,6 +112,28 @@ def _get_user_choice(prompt, choices):
                 print(f"Please enter a number between 1 and {len(choices)}.")
         except ValueError:
             print("Invalid input. Please enter a number.")
+
+def determine_backend_language(backend: str) -> str:
+    """
+    Determines the backend language based on the backend framework.
+
+    Args:
+        backend (str): The backend framework selected.
+
+    Returns:
+        str: The programming language used by the backend framework.
+    """
+    if backend in ["Django", "Flask"]:
+        return "python"
+    elif backend == "Express":
+        return "javascript"
+    elif backend == "Spring":
+        return "java"
+    elif backend == "PHP":
+        return "php"
+    else:
+        logging.warning(f"Unknown backend: {backend}")
+        return ""
 
 if __name__ == "__main__":
     interactive_setup()

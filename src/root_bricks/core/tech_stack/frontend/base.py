@@ -2,7 +2,8 @@
 
 import os
 import logging
-from src.root_bricks.utils.template_renderer import render_template
+from jinja2 import Environment, FileSystemLoader
+from src.root_bricks.utils.template_renderer import render_template, static_url
 
 logging.basicConfig(
     level=logging.DEBUG,
@@ -48,8 +49,8 @@ def _create_base_project(project_name: str):
     """Creates the basic web project structure."""
     try:
         logging.info(f"Creating Base frontend project structure for: {project_name}")
-        os.makedirs(f'{project_name}/css', exist_ok=True)
-        os.makedirs(f'{project_name}/js', exist_ok=True)
+        os.makedirs(os.path.join(project_name, 'css'), exist_ok=True)
+        os.makedirs(os.path.join(project_name, 'js'), exist_ok=True)
         logging.info(f"Base frontend project '{project_name}' created successfully.")
     except Exception as e:
         logging.error(f"Failed to create Base frontend project structure: {str(e)}")
@@ -59,23 +60,26 @@ def _render_base_templates(details: dict):
     """Renders Base frontend-specific templates using the provided project details."""
     try:
         logging.info("Rendering Base frontend-specific templates...")
+        env = _get_jinja_env()
+        env.globals['static_url'] = static_url
+        
         render_template(
-            env=_get_jinja_env(),
-            template_name='frontend/base/index.html.j2',
+            env=env,
+            template_name='frontend/base/base.html.j2',
             context=details,
-            output_path=f"{details['project_name']}/index.html"
+            output_path=os.path.join(details['project_name'], 'index.html')
         )
         render_template(
-            env=_get_jinja_env(),
-            template_name='frontend/base/css/styles.css.j2',
+            env=env,
+            template_name='frontend/base/main.css.j2',
             context=details,
-            output_path=f"{details['project_name']}/css/styles.css"
+            output_path=os.path.join(details['project_name'], 'css', 'styles.css')
         )
         render_template(
-            env=_get_jinja_env(),
-            template_name='frontend/base/js/scripts.js.j2',
+            env=env,
+            template_name='frontend/base/main.js.j2',
             context=details,
-            output_path=f"{details['project_name']}/js/scripts.js"
+            output_path=os.path.join(details['project_name'], 'js', 'scripts.js')
         )
         logging.info("Base frontend-specific templates rendered successfully.")
     except Exception as e:
@@ -87,7 +91,7 @@ def _create_docker_configuration(details: dict):
     try:
         logging.info("Creating Docker configuration for Base frontend project...")
 
-        dockerfile_content = f"""
+        dockerfile_content = """
 # Use the official Nginx image for static web serving
 FROM nginx:alpine
 
@@ -98,11 +102,7 @@ EXPOSE 80
 CMD ["nginx", "-g", "daemon off;"]
 """
 
-        with open(f"{details['project_name']}/Dockerfile", 'w') as dockerfile:
-            dockerfile.write(dockerfile_content)
-        logging.info("Dockerfile created successfully.")
-
-        docker_compose_content = f"""
+        docker_compose_content = """
 version: '3'
 services:
   web:
@@ -114,8 +114,14 @@ services:
     command: nginx -g 'daemon off;'
 """
 
-        with open(f"{details['project_name']}/docker-compose.yml", 'w') as docker_compose:
-            docker_compose.write(docker_compose_content)
+        # Write Dockerfile
+        with open(os.path.join(details['project_name'], 'Dockerfile'), 'w') as dockerfile:
+            dockerfile.write(dockerfile_content.strip())
+        logging.info("Dockerfile created successfully.")
+
+        # Write docker-compose.yml
+        with open(os.path.join(details['project_name'], 'docker-compose.yml'), 'w') as docker_compose:
+            docker_compose.write(docker_compose_content.strip())
         logging.info("docker-compose.yml created successfully.")
 
     except Exception as e:
@@ -124,12 +130,17 @@ services:
 
 def _get_jinja_env():
     """Returns a configured Jinja2 environment for rendering templates."""
-    from jinja2 import Environment, FileSystemLoader
-    template_dir = os.path.join(os.path.dirname(__file__), '../../../templates')
-    return Environment(
-        loader=FileSystemLoader(template_dir),
-        autoescape=True
-    )
+    try:
+        template_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '../../../templates'))
+        env = Environment(
+            loader=FileSystemLoader(template_dir),
+            autoescape=True
+        )
+        logging.info("Jinja2 environment configured successfully.")
+        return env
+    except Exception as e:
+        logging.error(f"Failed to configure Jinja2 environment: {str(e)}")
+        raise BaseSetupError("Failed to configure Jinja2 environment.") from e
 
 if __name__ == "__main__":
     # Example usage for testing the Base frontend setup

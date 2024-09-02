@@ -3,7 +3,10 @@
 import os
 import shutil
 import logging
-
+from .linking.angular_linking import link_angular
+from .linking.react_linking import link_react
+from .linking.vue_linking import link_vue
+from .linking.base_linking import link_base
 logging.basicConfig(
     level=logging.DEBUG,  # Set to DEBUG to capture detailed logs
     format='%(asctime)s - %(levelname)s - %(message)s',
@@ -30,22 +33,25 @@ def create_project_structure(details: dict):
     logging.info("Starting project structure creation...")
     
     try:
+        project_dir = details['project_name']
         base_directories = []
 
-        # Create frontend structure
-        if details['frontend'] != 'None':
-            base_directories.append('frontend')
-            create_frontend_structure(details['frontend'])
+         # Create frontend structure
+        if details['frontend'] and details['frontend'].lower() != 'none':
+            base_directories.append(os.path.join(project_dir, 'frontend'))
+            create_frontend_structure(details['frontend'], project_dir)
 
         # Create backend structure
-        if details['backend'] != 'None':
-            base_directories.append('backend')
-            create_backend_structure(details['backend'], details['project_name'])
+        if details['backend'] and details['backend'].lower() != 'none':
+            base_directories.append(os.path.join(project_dir, 'backend'))
+            create_backend_structure(details['backend'], project_dir)
 
         # Create database configuration
-        if details['database'] != 'None':
-            base_directories.append('backend')
-            create_database_structure(details['database'])
+        if details['database'] and details['database'].lower() != 'none':
+            base_directories.append(os.path.join(project_dir, 'backend'))  # Assuming database config goes under backend
+            # Corrected call to pass both arguments
+            create_database_structure(details['database'], project_dir)
+
 
         # Create base directories
         for directory in base_directories:
@@ -57,7 +63,7 @@ def create_project_structure(details: dict):
         logging.error(f"Error during project structure creation: {str(e)}")
         raise FileOpsError(f"Error during project structure creation: {str(e)}") from e
 
-def create_frontend_structure(frontend: str):
+def create_frontend_structure(frontend: str, project_dir: str):
     """
     Creates the directory structure for the selected frontend technology.
 
@@ -68,23 +74,27 @@ def create_frontend_structure(frontend: str):
         FileOpsError: If directory creation fails.
     """
     try:
-        if frontend == 'React':
-            os.makedirs(os.path.join('frontend', 'src'), exist_ok=True)
-            os.makedirs(os.path.join('frontend', 'public'), exist_ok=True)
-            logging.info("Created React project structure.")
+        frontend_dir = os.path.join(project_dir, 'frontend')
+        frontend_lower = frontend.lower()
+        if frontend.lower() == 'react':
+            # Clean or use the existing frontend directory
+            if os.path.exists(frontend_dir) and os.listdir(frontend_dir):
+                logging.info(f"Cleaning existing React frontend directory: {frontend_dir}")
+                shutil.rmtree(frontend_dir)
+                os.makedirs(frontend_dir)
 
-        elif frontend == 'Angular':
-            os.makedirs(os.path.join('frontend', 'src', 'app'), exist_ok=True)
-            os.makedirs(os.path.join('frontend', 'src', 'environments'), exist_ok=True)
+        elif frontend_lower == 'angular':
+            os.makedirs(os.path.join(project_dir, 'frontend', 'src', 'app'), exist_ok=True)
+            os.makedirs(os.path.join(project_dir, 'frontend', 'src', 'environments'), exist_ok=True)
             logging.info("Created Angular project structure.")
 
-        elif frontend == 'Vue':
-            os.makedirs(os.path.join('frontend', 'src'), exist_ok=True)
-            os.makedirs(os.path.join('frontend', 'public'), exist_ok=True)
+        elif frontend_lower == 'vue':
+            os.makedirs(os.path.join(project_dir, 'frontend', 'src'), exist_ok=True)
+            os.makedirs(os.path.join(project_dir, 'frontend', 'public'), exist_ok=True)
             logging.info("Created Vue project structure.")
         
-        elif frontend == 'Base':
-            os.makedirs('frontend', exist_ok=True)
+        elif frontend_lower == 'base':
+            os.makedirs(os.path.join(project_dir, 'frontend'), exist_ok=True)
             logging.info("Created Base frontend structure.")
         
         else:
@@ -94,7 +104,7 @@ def create_frontend_structure(frontend: str):
         logging.error(f"Error creating frontend structure for {frontend}: {str(e)}")
         raise FileOpsError(f"Error creating frontend structure for {frontend}.") from e
 
-def create_backend_structure(backend: str, project_name: str):
+def create_backend_structure(backend: str, project_dir: str):
     """
     Creates the directory structure for the selected backend technology.
 
@@ -106,32 +116,33 @@ def create_backend_structure(backend: str, project_name: str):
         FileOpsError: If directory creation fails.
     """
     try:
-        if backend == 'Django':
-            os.makedirs(os.path.join('backend', project_name), exist_ok=True)
-            os.makedirs(os.path.join('backend', 'templates'), exist_ok=True)
-            os.makedirs(os.path.join('backend', 'static'), exist_ok=True)
+        backend_lower = backend.lower()
+        backend_dir = os.path.join(project_dir, 'backend')
+        if backend_lower == 'django':
+            os.makedirs(os.path.join(backend_dir, 'templates'), exist_ok=True)
+            os.makedirs(os.path.join(backend_dir, 'static'), exist_ok=True)
             logging.info("Created Django project structure.")
         
-        elif backend == 'Flask':
-            os.makedirs(os.path.join('backend', 'app'), exist_ok=True)
-            os.makedirs(os.path.join('backend', 'templates'), exist_ok=True)
-            os.makedirs(os.path.join('backend', 'static'), exist_ok=True)
+        elif backend_lower == 'flask':
+            os.makedirs(os.path.join(backend_dir, 'app'), exist_ok=True)
+            os.makedirs(os.path.join(backend_dir, 'templates'), exist_ok=True)
+            os.makedirs(os.path.join(backend_dir, 'static'), exist_ok=True)
             logging.info("Created Flask project structure.")
         
-        elif backend == 'Express':
-            os.makedirs(os.path.join('backend', 'routes'), exist_ok=True)
-            os.makedirs(os.path.join('backend', 'models'), exist_ok=True)
-            os.makedirs(os.path.join('backend', 'controllers'), exist_ok=True)
+        elif backend_lower == 'express':
+            os.makedirs(os.path.join(backend_dir, 'routes'), exist_ok=True)
+            os.makedirs(os.path.join(backend_dir, 'models'), exist_ok=True)
+            os.makedirs(os.path.join(backend_dir, 'controllers'), exist_ok=True)
             logging.info("Created Express project structure.")
         
-        elif backend == 'Spring':
-            os.makedirs(os.path.join('backend', 'src', 'main', 'java'), exist_ok=True)
-            os.makedirs(os.path.join('backend', 'src', 'main', 'resources'), exist_ok=True)
+        elif backend_lower == 'spring':
+            os.makedirs(os.path.join(backend_dir, 'src', 'main', 'java'), exist_ok=True)
+            os.makedirs(os.path.join(backend_dir, 'src', 'main', 'resources'), exist_ok=True)
             logging.info("Created Spring Boot project structure.")
         
-        elif backend == 'PHP':
-            os.makedirs(os.path.join('backend', 'src'), exist_ok=True)
-            os.makedirs(os.path.join('backend', 'public'), exist_ok=True)
+        elif backend_lower == 'php':
+            os.makedirs(os.path.join(backend_dir, 'public'), exist_ok=True)
+            os.makedirs(os.path.join(backend_dir, 'src'), exist_ok=True)
             logging.info("Created PHP project structure.")
         
         else:
@@ -141,12 +152,13 @@ def create_backend_structure(backend: str, project_name: str):
         logging.error(f"Error creating backend structure for {backend}: {str(e)}")
         raise FileOpsError(f"Error creating backend structure for {backend}.") from e
 
-def create_database_structure(database: str):
+def create_database_structure(database: str, project_dir: str):
     """
     Sets up the database configuration file within the backend directory.
 
     Args:
         database (str): The selected database technology.
+        project_dir (str): The base project directory.
     
     Raises:
         FileOpsError: If configuration file creation fails.
@@ -154,25 +166,28 @@ def create_database_structure(database: str):
     logging.info(f"Setting up database configuration for {database}...")
     
     try:
-        if database == "PostgreSQL":
-            with open(os.path.join('backend', 'database_config.py'), 'w') as db_file:
+        backend_dir = os.path.join(project_dir, 'backend')
+        os.makedirs(backend_dir, exist_ok=True)
+
+        if database.lower() == "postgresql":
+            with open(os.path.join(backend_dir, 'database_config.py'), 'w') as db_file:
                 db_file.write("# PostgreSQL configuration\n")
             logging.info("Created PostgreSQL database configuration.")
         
-        elif database == "MySQL":
-            with open(os.path.join('backend', 'database_config.py'), 'w') as db_file:
+        elif database.lower() == "mysql":
+            with open(os.path.join(backend_dir, 'database_config.py'), 'w') as db_file:
                 db_file.write("# MySQL configuration\n")
             logging.info("Created MySQL database configuration.")
         
-        elif database == "SQLite":
-            with open(os.path.join('backend', 'database_config.py'), 'w') as db_file:
+        elif database.lower() == "sqlite":
+            with open(os.path.join(backend_dir, 'database_config.py'), 'w') as db_file:
                 db_file.write("# SQLite configuration\n")
             logging.info("Created SQLite database configuration.")
         
-        elif database == "MongoDB":
-            with open(os.path.join('backend', 'database_config.py'), 'w') as db_file:
+        elif database.lower() == "mongodb":
+            with open(os.path.join(backend_dir, 'database_config.py'), 'w') as db_file:
                 db_file.write("# MongoDB configuration\n")
-            with open(os.path.join('backend', 'connection.js'), 'w') as connection_file:
+            with open(os.path.join(backend_dir, 'connection.js'), 'w') as connection_file:
                 connection_file.write("// MongoDB connection script\n")
             logging.info("Created MongoDB database configuration.")
         
@@ -183,87 +198,110 @@ def create_database_structure(database: str):
         logging.error(f"Failed to set up database configuration for {database}: {str(e)}")
         raise FileOpsError(f"Failed to set up database configuration for {database}.") from e
 
-def link_frontend_backend(frontend: str, backend: str):
-    """
-    Links the frontend and backend directories in a meaningful way, depending on the chosen technologies.
+# def link_frontend_backend(frontend: str, backend: str, project_dir: str):
+#     """
+#     Links the frontend and backend directories in a meaningful way, depending on the chosen technologies.
     
-    Args:
-        frontend (str): The selected frontend technology.
-        backend (str): The selected backend technology.
+#     Args:
+#         frontend (str): The selected frontend technology.
+#         backend (str): The selected backend technology.
     
-    Raises:
-        FileOpsError: If linking fails.
-    """
-    logging.info(f"Linking frontend '{frontend}' with backend '{backend}'...")
+#     Raises:
+#         FileOpsError: If linking fails.
+#     """
+#     logging.info(f"Linking frontend '{frontend}' with backend '{backend}'...")
     
+#     try:
+#         frontend_path=os.path.join(project_dir, 'frontend')
+#         backend_path=os.path.join(project_dir, 'backend')
+
+#         if frontend.lower() == 'react' and backend.lower() == 'django':
+#             react_config_path = os.path.join(frontend_path, 'src', 'config.js')
+#             with open(react_config_path, 'a') as config_file:
+#                 config_file.write(f'\nexport const API_URL = "http://localhost:8000";\n')
+#             logging.info("Linked React frontend with Django backend.")
+        
+#         elif frontend.lower() == 'angular' and backend.lower() == 'flask':
+#             angular_config_path = os.path.join(frontend_path, 'src', 'environments', 'environment.ts')
+#             with open(angular_config_path, 'a') as config_file:
+#                 config_file.write(f'\nexport const API_URL = "http://localhost:5000";\n')
+#             logging.info("Linked Angular frontend with Flask backend.")
+        
+#         elif frontend.lower() == 'vue' and backend.lower() == 'express':
+#             vue_config_path = os.path.join(frontend_path, 'src', 'config.js')
+#             with open(vue_config_path, 'a') as config_file:
+#                 config_file.write(f'\nexport const API_URL = "http://localhost:3000";\n')
+#             logging.info("Linked Vue frontend with Express backend.")
+
+#         # Linking Vue with Django
+#         elif frontend.lower() == 'vue' and backend.lower() == 'django':
+#             vue_config_path = os.path.join(frontend_path, 'src', 'config.js')
+#             with open(vue_config_path, 'a') as config_file:
+#                 config_file.write(f'\nexport const API_URL = "http://localhost:8000";\n')
+#             logging.info("Linked Vue frontend with Django backend.")
+        
+#         # Linking React with Flask
+#         elif frontend.lower() == 'react' and backend.lower() == 'flask':
+#             react_config_path = os.path.join(frontend_path, 'src', 'config.js')
+#             with open(react_config_path, 'a') as config_file:
+#                 config_file.write(f'\nexport const API_URL = "http://localhost:5000";\n')
+#             logging.info("Linked React frontend with Flask backend.")
+        
+#         # Linking Angular with Express
+#         elif frontend.lower() == 'angular' and backend.lower() == 'express':
+#             angular_config_path = os.path.join(frontend_path, 'src', 'environments', 'environment.ts')
+#             with open(angular_config_path, 'a') as config_file:
+#                 config_file.write(f'\nexport const API_URL = "http://localhost:3000";\n')
+#             logging.info("Linked Angular frontend with Express backend.")
+        
+#         # Linking Base with Django
+#         elif frontend.lower() == 'base' and backend.lower() == 'django':
+#             logging.info("No special linking required for Base frontend with Django backend.")
+        
+#         # Linking Base with Flask
+#         elif frontend.lower() == 'base' and backend.lower() == 'flask':
+#             logging.info("No special linking required for Base frontend with Flask backend.")
+        
+#         # Linking Base with Express
+#         elif frontend.lower() == 'base' and backend.lower() == 'express':
+#             logging.info("No special linking required for Base frontend with Express backend.")
+        
+#         # Linking Base with Spring Boot
+#         elif frontend.lower() == 'base' and backend.lower() == 'spring':
+#             logging.info("No special linking required for Base frontend with Spring backend.")
+        
+#         # Linking Base with PHP
+#         elif frontend.lower() == 'base' and backend.lower() == 'php':
+#             logging.info("No special linking required for Base frontend with PHP backend.")
+
+#         # Add more combinations as needed
+#         else:
+#             logging.warning(f"Linking for {frontend} frontend with {backend} backend is not implemented.")
+#             raise FileOpsError(f"Linking for {frontend} frontend with {backend} backend is not implemented.")
+    
+#     except Exception as e:
+#         logging.error(f"Failed to link frontend '{frontend}' with backend '{backend}': {str(e)}")
+#         raise FileOpsError(f"Failed to link frontend '{frontend}' with backend '{backend}'.") from e
+def link_frontend_backend(frontend: str, backend: str, project_name: str):
+    """Links the frontend with the backend for the given project."""
     try:
-        if frontend.lower() == 'react' and backend.lower() == 'django':
-            react_config_path = os.path.join('frontend', 'src', 'config.js')
-            with open(react_config_path, 'a') as config_file:
-                config_file.write(f'\nexport const API_URL = "http://localhost:8000";\n')
-            logging.info("Linked React frontend with Django backend.")
-        
-        elif frontend.lower() == 'angular' and backend.lower() == 'flask':
-            angular_config_path = os.path.join('frontend', 'src', 'environments', 'environment.ts')
-            with open(angular_config_path, 'a') as config_file:
-                config_file.write(f'\nexport const API_URL = "http://localhost:5000";\n')
-            logging.info("Linked Angular frontend with Flask backend.")
-        
-        elif frontend.lower() == 'vue' and backend.lower() == 'express':
-            vue_config_path = os.path.join('frontend', 'src', 'config.js')
-            with open(vue_config_path, 'a') as config_file:
-                config_file.write(f'\nexport const API_URL = "http://localhost:3000";\n')
-            logging.info("Linked Vue frontend with Express backend.")
-
-        # Linking Vue with Django
-        elif frontend.lower() == 'vue' and backend.lower() == 'django':
-            vue_config_path = os.path.join('frontend', 'src', 'config.js')
-            with open(vue_config_path, 'a') as config_file:
-                config_file.write(f'\nexport const API_URL = "http://localhost:8000";\n')
-            logging.info("Linked Vue frontend with Django backend.")
-        
-        # Linking React with Flask
-        elif frontend.lower() == 'react' and backend.lower() == 'flask':
-            react_config_path = os.path.join('frontend', 'src', 'config.js')
-            with open(react_config_path, 'a') as config_file:
-                config_file.write(f'\nexport const API_URL = "http://localhost:5000";\n')
-            logging.info("Linked React frontend with Flask backend.")
-        
-        # Linking Angular with Express
-        elif frontend.lower() == 'angular' and backend.lower() == 'express':
-            angular_config_path = os.path.join('frontend', 'src', 'environments', 'environment.ts')
-            with open(angular_config_path, 'a') as config_file:
-                config_file.write(f'\nexport const API_URL = "http://localhost:3000";\n')
-            logging.info("Linked Angular frontend with Express backend.")
-        
-        # Linking Base with Django
-        elif frontend.lower() == 'base' and backend.lower() == 'django':
-            logging.info("No special linking required for Base frontend with Django backend.")
-        
-        # Linking Base with Flask
-        elif frontend.lower() == 'base' and backend.lower() == 'flask':
-            logging.info("No special linking required for Base frontend with Flask backend.")
-        
-        # Linking Base with Express
-        elif frontend.lower() == 'base' and backend.lower() == 'express':
-            logging.info("No special linking required for Base frontend with Express backend.")
-        
-        # Linking Base with Spring Boot
-        elif frontend.lower() == 'base' and backend.lower() == 'spring':
-            logging.info("No special linking required for Base frontend with Spring backend.")
-        
-        # Linking Base with PHP
-        elif frontend.lower() == 'base' and backend.lower() == 'php':
-            logging.info("No special linking required for Base frontend with PHP backend.")
-
-        # Add more combinations as needed
+        if frontend.lower() == "angular":
+            link_angular(backend, project_name)
+        elif frontend.lower() == "react":
+            link_react(backend, project_name)
+        elif frontend.lower() == "vue":
+            link_vue(backend, project_name)
+        elif frontend.lower() == "base":
+            link_base(backend, project_name)
         else:
-            logging.warning(f"Linking for {frontend} frontend with {backend} backend is not implemented.")
-            raise FileOpsError(f"Linking for {frontend} frontend with {backend} backend is not implemented.")
+            raise FileOpsError(f"Linking for frontend '{frontend}' is not implemented.")
+        
+        logging.info(f"Linked {frontend} frontend with {backend} backend for project '{project_name}'.")
     
     except Exception as e:
         logging.error(f"Failed to link frontend '{frontend}' with backend '{backend}': {str(e)}")
         raise FileOpsError(f"Failed to link frontend '{frontend}' with backend '{backend}'.") from e
+    
 
 # Utility functions
 def safe_copy_file(src, dest):
@@ -309,4 +347,5 @@ if __name__ == "__main__":
         'database': 'PostgreSQL'
     }
     create_project_structure(details)
-    link_frontend_backend(details['frontend'], details['backend'])
+    link_frontend_backend(details['frontend'], details['backend'], details['project_name'])
+    
