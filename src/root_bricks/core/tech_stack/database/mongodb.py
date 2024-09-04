@@ -18,7 +18,7 @@ class MongoDBSetupError(Exception):
     """Custom exception for errors during MongoDB setup."""
     pass
 
-def setup():
+def setup(details: dict):
     """
     Sets up a MongoDB instance by ensuring MongoDB is installed and
     creates a basic MongoDB configuration file.
@@ -33,7 +33,7 @@ def setup():
         _check_mongodb_installed()
 
         # Step 2: Create a basic MongoDB configuration file
-        _create_mongodb_configuration()
+        _create_mongodb_configuration(details)
 
         logging.info("MongoDB setup completed successfully.")
     except Exception as e:
@@ -50,7 +50,7 @@ def _check_mongodb_installed():
         logging.error("MongoDB is not installed.")
         raise MongoDBSetupError("MongoDB is not installed. Please install MongoDB.") from e
 
-def _create_mongodb_configuration():
+def _create_mongodb_configuration(details: dict):
     """Creates a basic MongoDB configuration file."""
     try:
         logging.info("Creating MongoDB configuration file...")
@@ -117,4 +117,10 @@ CMD ["mongod"]
 """
 
 if __name__ == "__main__":
-    setup()
+    details = {
+        'project_name': 'myproject',
+        'database_name': 'default_db',
+        'database_host': 'localhost',
+        'database_port': '27017'
+    }
+    setup(details)

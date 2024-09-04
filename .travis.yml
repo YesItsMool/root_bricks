@@ -2,14 +2,33 @@
 
 language: python
 python:
+  - 3.11
+  - 3.10
+  - 3.9
   - 3.8
   - 3.7
   - 3.6
 
-# Command to install dependencies, e.g. pip install -r requirements.txt --use-mirrors
-install: pip install -U tox-travis
+# Install dependencies
+install:
+  - pip install -U pip
+  - pip install -U tox-travis
 
-# Command to run tests, e.g. python setup.py test
-script: tox
+# Run tests
+script:
+  - tox
 
+# Cache pip downloads to improve build speed
+cache:
+  pip: true
 
+# Add deploy step to publish to PyPI on tags
+deploy:
+  provider: pypi
+  username: "__token__"  # Use PyPI token for security
+  password:
+    secure: $PYPI_PASSWORD  # Encrypted PyPI password stored in Travis settings
+  on:
+    tags: true
+    repo: YesItsMool/root_bricks
+    python: 3.8

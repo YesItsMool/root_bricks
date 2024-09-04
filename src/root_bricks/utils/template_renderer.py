@@ -115,44 +115,95 @@ def render_template(env: Environment, template_name: str, context: dict, output_
         raise TemplateRenderingError(f"Failed to render template '{template_name}'.") from e
 
 def render_frontend_templates(env: Environment, details: dict, base_output_dir: str):
-    """Renders frontend-specific templates."""
+    """
+    Renders frontend-specific templates based on the selected frontend technology and backend type.
+    
+    Args:
+        env (Environment): The Jinja2 environment for rendering templates.
+        details (dict): A dictionary containing project details such as project name, frontend, backend, and other configurations.
+        base_output_dir (str): The base output directory for the rendered files.
+    
+    Raises:
+        TemplateRenderingError: If rendering of any template fails.
+    """
     try:
         frontend = details['frontend'].lower()
-        output_dir = os.path.join(base_output_dir, 'frontend')
 
-        if frontend == 'react':
+        if frontend == 'base':
+            render_base_frontend_templates(env, details)
+        elif frontend == 'react':
+            # React templates are typically placed in a 'frontend' folder
+            output_dir = os.path.join(base_output_dir, 'frontend')
             render_template(env, 'frontend/react/config.js.j2', details, os.path.join(output_dir, 'src/config.js'))
             render_template(env, 'frontend/react/index.html.j2', details, os.path.join(output_dir, 'public/index.html'))
             render_template(env, 'frontend/react/index.js.j2', details, os.path.join(output_dir, 'src/index.js'))
             render_template(env, 'frontend/react/app.js.j2', details, os.path.join(output_dir, 'src/app.js'))
             render_template(env, 'frontend/react/package.json.j2', details, os.path.join(output_dir, 'package.json'))
-        elif frontend == 'base':
-            render_template(env, 'frontend/base/base.html.j2', details, os.path.join(output_dir, 'base.html'))
-            render_template(env, 'frontend/base/main.css.j2', details, os.path.join(output_dir, 'main.css'))
-            render_template(env, 'frontend/base/main.js.j2', details, os.path.join(output_dir, 'main.js'))
+
         elif frontend == 'angular':
+            output_dir = os.path.join(base_output_dir, 'frontend')
             render_template(env, 'frontend/angular/angular.json.j2', details, os.path.join(output_dir, 'angular.json'))
-            render_template(env, 'frontend/angular/app.component.css.j2', details, os.path.join(output_dir, 'src/app.component.css'))
-            render_template(env, 'frontend/angular/app.component.ts.j2', details, os.path.join(output_dir, 'src/app.component.ts'))
-            render_template(env, 'frontend/angular/app.module.ts.j2', details, os.path.join(output_dir, 'src/app.module.ts'))
+            render_template(env, 'frontend/angular/app.component.css.j2', details, os.path.join(output_dir, 'src/app/app.component.css'))
+            render_template(env, 'frontend/angular/app.component.ts.j2', details, os.path.join(output_dir, 'src/app/app.component.ts'))
+            render_template(env, 'frontend/angular/app.module.ts.j2', details, os.path.join(output_dir, 'src/app/app.module.ts'))
             render_template(env, 'frontend/angular/index.html.j2', details, os.path.join(output_dir, 'src/index.html'))
             render_template(env, 'frontend/angular/main.ts.j2', details, os.path.join(output_dir, 'src/main.ts'))
-            render_template(env, 'frontend/angular/package.json.j2', details, os.path.join(output_dir, 'src/package.json'))
+            render_template(env, 'frontend/angular/package.json.j2', details, os.path.join(output_dir, 'package.json'))
             render_template(env, 'frontend/angular/styles.css.j2', details, os.path.join(output_dir, 'src/styles.css'))
+
         elif frontend == 'vue':
+            output_dir = os.path.join(base_output_dir, 'frontend')
             render_template(env, 'frontend/vue/vue.config.js.j2', details, os.path.join(output_dir, 'vue.config.js'))
             render_template(env, 'frontend/vue/main.js.j2', details, os.path.join(output_dir, 'src/main.js'))
             render_template(env, 'frontend/vue/App.vue.j2', details, os.path.join(output_dir, 'src/App.vue'))
             render_template(env, 'frontend/vue/index.html.j2', details, os.path.join(output_dir, 'public/index.html'))
-            render_template(env, 'frontend/vue/package.json.j2', details, os.path.join(output_dir, 'public/package.json'))
-            render_template(env, 'frontend/vue/router.js.j2', details, os.path.join(output_dir, 'public/router.js'))
-            render_template(env, 'frontend/vue/store.js.j2', details, os.path.join(output_dir, 'public/store.js'))
+            render_template(env, 'frontend/vue/package.json.j2', details, os.path.join(output_dir, 'package.json'))
+            render_template(env, 'frontend/vue/router.js.j2', details, os.path.join(output_dir, 'src/router.js'))
+            render_template(env, 'frontend/vue/store.js.j2', details, os.path.join(output_dir, 'src/store.js'))
+
         else:
-            logging.warning(f"Unknown frontend: {details['frontend']}")
-            raise TemplateRenderingError(f"Unknown frontend: {details['frontend']}")
+            logging.warning(f"Unknown frontend: {frontend}")
+            raise TemplateRenderingError(f"Unknown frontend: {frontend}")
+
     except Exception as e:
-        logging.error(f"Failed to render frontend templates for {details['frontend']}: {str(e)}")
-        raise TemplateRenderingError(f"Failed to render frontend templates for {details['frontend']}.") from e
+        logging.error(f"Failed to render frontend templates for {frontend}: {str(e)}")
+        raise TemplateRenderingError(f"Failed to render frontend templates for {frontend}.") from e
+
+def render_base_frontend_templates(env: Environment, details: dict):
+    """Renders Base frontend-specific templates based on backend type."""
+    project_dir = details['project_name']
+    backend = details['backend'].lower()
+
+    # Determine the correct directories based on the backend
+    if backend == 'django':
+        base_output_dir = os.path.join(project_dir, 'backend', 'templates')
+        css_dir = os.path.join(project_dir, 'backend', 'static', 'css')
+        js_dir = os.path.join(project_dir, 'backend', 'static', 'js')
+    elif backend == 'flask':
+        base_output_dir = os.path.join(project_dir, 'backend', 'app', 'templates')
+        css_dir = os.path.join(project_dir, 'backend', 'app', 'static', 'css')
+        js_dir = os.path.join(project_dir, 'backend', 'app', 'static', 'js')
+    elif backend == 'express':
+        base_output_dir = os.path.join(project_dir, 'frontend')
+        css_dir = os.path.join(project_dir, 'frontend', 'css')
+        js_dir = os.path.join(project_dir, 'frontend', 'js')
+    elif backend == 'spring':
+        base_output_dir = os.path.join(project_dir, 'src', 'main', 'resources', 'templates')
+        css_dir = os.path.join(project_dir, 'src', 'main', 'resources', 'static', 'css')
+        js_dir = os.path.join(project_dir, 'src', 'main', 'resources', 'static', 'js')
+    elif backend == 'php':
+        base_output_dir = os.path.join(project_dir, 'public')
+        css_dir = os.path.join(project_dir, 'public', 'css')
+        js_dir = os.path.join(project_dir, 'public', 'js')
+    else:
+        raise TemplateRenderingError(f"Unsupported backend '{backend}' for Base frontend template rendering.")
+
+    # Render the templates
+    render_template(env, 'frontend/base/base.html.j2', details, os.path.join(base_output_dir, 'index.html'))
+    render_template(env, 'frontend/base/main.css.j2', details, os.path.join(css_dir, 'styles.css'))
+    render_template(env, 'frontend/base/main.js.j2', details, os.path.join(js_dir, 'scripts.js'))
+
+    logging.info("Base frontend-specific templates rendered successfully to correct locations.")
 
 def render_backend_templates(env: Environment, details: dict, base_output_dir: str):
     """Renders backend-specific templates."""
@@ -164,8 +215,9 @@ def render_backend_templates(env: Environment, details: dict, base_output_dir: s
             render_template(env, 'backend/django/settings.py.j2', details, os.path.join(output_dir, 'settings.py'))
             render_template(env, 'backend/django/urls.py.j2', details, os.path.join(output_dir, 'urls.py'))
         elif backend == 'flask':
-            render_template(env, 'backend/flask/app.py.j2', details, os.path.join(output_dir, 'app.py'))
-            render_template(env, 'backend/flask/config.py.j2', details, os.path.join(output_dir, 'config.py'))
+            app_dir = os.path.join(output_dir, 'app')
+            render_template(env, 'backend/flask/app.py.j2', details, os.path.join(app_dir, 'app.py'))
+            render_template(env, 'backend/flask/config.py.j2', details, os.path.join(app_dir, 'config.py'))
             render_template(env, 'backend/flask/requirements.txt.j2', details, os.path.join(output_dir, 'requirements.txt'))
             render_template(env, 'backend/flask/run.py.j2', details, os.path.join(output_dir, 'run.py'))
         elif backend == 'express':

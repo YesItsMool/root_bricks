@@ -1,7 +1,7 @@
 import sys
 import os
 import logging
-
+import subprocess
 # Add the project root directory to sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../../..')))
 
@@ -39,8 +39,46 @@ def interactive_setup():
         database_choice = _get_user_choice("Database Options", database_choices)
         environment_choice = _get_user_choice("Environment Options", environment_choices)
 
+        # Debug mode is set to True by default
+        debug_choice = True
+
         # Determine backend language based on backend choice
         backend_language = determine_backend_language(backend_choice)
+
+        # Set default database configuration details
+        default_db_settings = {
+            'PostgreSQL': {
+                'database_name': 'default_db',
+                'database_user': 'default_user',
+                'database_password': 'default_pass',
+                'database_host': 'localhost',
+                'database_port': '5432'
+            },
+            'MySQL': {
+                'database_name': 'default_db',
+                'database_user': 'default_user',
+                'database_password': 'default_pass',
+                'database_host': 'localhost',
+                'database_port': '3306'
+            },
+            'SQLite': {
+                'database_name': 'db.sqlite3',
+                'database_user': '',
+                'database_password': '',
+                'database_host': '',
+                'database_port': ''
+            },
+            'MongoDB': {
+                'database_name': 'default_db',
+                'database_user': '',
+                'database_password': '',
+                'database_host': 'localhost',
+                'database_port': '27017'
+            }
+        }
+
+        # Use default values for database configuration
+        db_details = default_db_settings[database_choice]
 
         # Prepare project details dictionary
         details = {
@@ -48,8 +86,14 @@ def interactive_setup():
             'frontend': frontend_choice,
             'backend': backend_choice,
             'database': database_choice,
+            'debug': debug_choice,
             'environment': environment_choice,
-            'backend_language': backend_language  # Include backend language in details
+            'backend_language': backend_language,
+            'database_name': db_details['database_name'],
+            'database_user': db_details['database_user'],
+            'database_password': db_details['database_password'],
+            'database_host': db_details['database_host'],
+            'database_port': db_details['database_port']
         }
 
         logging.debug(f"Project details gathered: {details}")

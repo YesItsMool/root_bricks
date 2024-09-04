@@ -39,7 +39,7 @@ def create_project_structure(details: dict):
          # Create frontend structure
         if details['frontend'] and details['frontend'].lower() != 'none':
             base_directories.append(os.path.join(project_dir, 'frontend'))
-            create_frontend_structure(details['frontend'], project_dir)
+            create_frontend_structure(details['frontend'], project_dir,details['backend'])
 
         # Create backend structure
         if details['backend'] and details['backend'].lower() != 'none':
@@ -63,7 +63,7 @@ def create_project_structure(details: dict):
         logging.error(f"Error during project structure creation: {str(e)}")
         raise FileOpsError(f"Error during project structure creation: {str(e)}") from e
 
-def create_frontend_structure(frontend: str, project_dir: str):
+def create_frontend_structure(frontend: str, project_dir: str,backend: str):
     """
     Creates the directory structure for the selected frontend technology.
 
@@ -76,6 +76,7 @@ def create_frontend_structure(frontend: str, project_dir: str):
     try:
         frontend_dir = os.path.join(project_dir, 'frontend')
         frontend_lower = frontend.lower()
+        backend_lower = backend.lower()
         if frontend.lower() == 'react':
             # Clean or use the existing frontend directory
             if os.path.exists(frontend_dir) and os.listdir(frontend_dir):
@@ -94,9 +95,36 @@ def create_frontend_structure(frontend: str, project_dir: str):
             logging.info("Created Vue project structure.")
         
         elif frontend_lower == 'base':
-            os.makedirs(os.path.join(project_dir, 'frontend'), exist_ok=True)
-            logging.info("Created Base frontend structure.")
-        
+            # Determine the correct location for Base frontend files based on backend
+            if backend_lower == 'django':
+                base_output_dir = os.path.join(project_dir, 'backend', 'templates')
+                css_dir = os.path.join(project_dir, 'backend', 'static', 'css')
+                js_dir = os.path.join(project_dir, 'backend', 'static', 'js')
+            elif backend_lower == 'flask':
+                base_output_dir = os.path.join(project_dir, 'backend', 'app', 'templates')
+                css_dir = os.path.join(project_dir, 'backend', 'app', 'static', 'css')
+                js_dir = os.path.join(project_dir, 'backend', 'app', 'static', 'js')
+            elif backend_lower == 'express':
+                base_output_dir = os.path.join(project_dir, 'frontend')
+                css_dir = os.path.join(project_dir, 'frontend', 'css')
+                js_dir = os.path.join(project_dir, 'frontend', 'js')
+            elif backend_lower == 'spring':
+                base_output_dir = os.path.join(project_dir, 'src', 'main', 'resources', 'templates')
+                css_dir = os.path.join(project_dir, 'src', 'main', 'resources', 'static', 'css')
+                js_dir = os.path.join(project_dir, 'src', 'main', 'resources', 'static', 'js')
+            elif backend_lower == 'php':
+                base_output_dir = os.path.join(project_dir, 'public')
+                css_dir = os.path.join(project_dir, 'public', 'css')
+                js_dir = os.path.join(project_dir, 'public', 'js')
+            else:
+                raise FileOpsError(f"Unsupported backend '{backend}' for Base frontend setup.")
+
+            # Create directories for HTML, CSS, and JS
+            os.makedirs(base_output_dir, exist_ok=True)
+            os.makedirs(css_dir, exist_ok=True)
+            os.makedirs(js_dir, exist_ok=True)
+
+            logging.info("Created Base frontend structure in the correct location based on backend.")
         else:
             logging.warning(f"Unknown frontend: {frontend}")
             raise FileOpsError(f"Unknown frontend: {frontend}")
@@ -124,26 +152,51 @@ def create_backend_structure(backend: str, project_dir: str):
             logging.info("Created Django project structure.")
         
         elif backend_lower == 'flask':
-            os.makedirs(os.path.join(backend_dir, 'app'), exist_ok=True)
-            os.makedirs(os.path.join(backend_dir, 'templates'), exist_ok=True)
-            os.makedirs(os.path.join(backend_dir, 'static'), exist_ok=True)
-            logging.info("Created Flask project structure.")
-        
+            os.makedirs(os.path.join(backend_dir, 'app', 'routes'), exist_ok=True)
+            os.makedirs(os.path.join(backend_dir, 'app', 'models'), exist_ok=True)
+            os.makedirs(os.path.join(backend_dir, 'app', 'middleware'), exist_ok=True)
+            os.makedirs(os.path.join(backend_dir, 'app', 'services'), exist_ok=True)
+            os.makedirs(os.path.join(backend_dir, 'app', 'templates'), exist_ok=True)
+            os.makedirs(os.path.join(backend_dir, 'app', 'static', 'css'), exist_ok=True)
+            os.makedirs(os.path.join(backend_dir, 'app', 'static', 'js'), exist_ok=True)
+            os.makedirs(os.path.join(backend_dir, 'app', 'static', 'images'), exist_ok=True)
+            os.makedirs(os.path.join(backend_dir, 'migrations', 'versions'), exist_ok=True)
+            os.makedirs(os.path.join(backend_dir, 'tests'), exist_ok=True)
+            # create_flask_files(backend_dir)
+            logging.info("Created Flask project structure.")        
         elif backend_lower == 'express':
-            os.makedirs(os.path.join(backend_dir, 'routes'), exist_ok=True)
-            os.makedirs(os.path.join(backend_dir, 'models'), exist_ok=True)
+            os.makedirs(os.path.join(backend_dir, 'config'), exist_ok=True)
             os.makedirs(os.path.join(backend_dir, 'controllers'), exist_ok=True)
-            logging.info("Created Express project structure.")
-        
+            os.makedirs(os.path.join(backend_dir, 'models'), exist_ok=True)
+            os.makedirs(os.path.join(backend_dir, 'routes'), exist_ok=True)
+            os.makedirs(os.path.join(backend_dir, 'middlewares'), exist_ok=True)
+            os.makedirs(os.path.join(backend_dir, 'utils'), exist_ok=True)
+            os.makedirs(os.path.join(backend_dir, 'tests'), exist_ok=True)
+            os.makedirs(os.path.join(backend_dir, 'logs'), exist_ok=True)
+            # create_express_files(backend_dir)
+            logging.info("Created Express project structure.")        
         elif backend_lower == 'spring':
-            os.makedirs(os.path.join(backend_dir, 'src', 'main', 'java'), exist_ok=True)
+            os.makedirs(os.path.join(backend_dir, 'src', 'main', 'java', 'com', 'example', 'yourapplication', 'config'), exist_ok=True)
+            os.makedirs(os.path.join(backend_dir, 'src', 'main', 'java', 'com', 'example', 'yourapplication', 'feature1'), exist_ok=True)
+            os.makedirs(os.path.join(backend_dir, 'src', 'main', 'java', 'com', 'example', 'yourapplication', 'feature2'), exist_ok=True)
             os.makedirs(os.path.join(backend_dir, 'src', 'main', 'resources'), exist_ok=True)
+            os.makedirs(os.path.join(backend_dir, 'src', 'test', 'java', 'com', 'example', 'yourapplication', 'feature1'), exist_ok=True)
+            os.makedirs(os.path.join(backend_dir, 'src', 'test', 'java', 'com', 'example', 'yourapplication', 'feature2'), exist_ok=True)
+            os.makedirs(os.path.join(backend_dir, 'src', 'test', 'resources'), exist_ok=True)
+            os.makedirs(os.path.join(backend_dir, 'logs'), exist_ok=True)
+            # create_spring_boot_files(backend_dir)
             logging.info("Created Spring Boot project structure.")
         
         elif backend_lower == 'php':
-            os.makedirs(os.path.join(backend_dir, 'public'), exist_ok=True)
-            os.makedirs(os.path.join(backend_dir, 'src'), exist_ok=True)
-            logging.info("Created PHP project structure.")
+             
+             os.makedirs(os.path.join(backend_dir, 'public'), exist_ok=True)
+             os.makedirs(os.path.join(backend_dir, 'src', 'config'), exist_ok=True)
+             os.makedirs(os.path.join(backend_dir, 'src', 'controllers'), exist_ok=True)
+             os.makedirs(os.path.join(backend_dir, 'src', 'models'), exist_ok=True)
+             os.makedirs(os.path.join(backend_dir, 'src', 'views'), exist_ok=True)
+             os.makedirs(os.path.join(backend_dir, 'logs'), exist_ok=True)
+            #  create_php_files(backend_dir)
+             logging.info("Created PHP project structure.")
         
         else:
             logging.warning(f"Unknown backend: {backend}")

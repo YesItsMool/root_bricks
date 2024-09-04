@@ -62,7 +62,7 @@ def _create_flask_project(project_name: str):
     """Creates the Flask project structure."""
     try:
         logging.info(f"Creating Flask project structure for: {project_name}")
-        os.makedirs(os.path.join(project_name, 'app'), exist_ok=True)
+        os.makedirs(os.path.join(project_name, 'backend', 'app'), exist_ok=True)
         logging.info(f"Flask project structure for '{project_name}' created successfully.")
     except OSError as e:
         logging.error(f"Failed to create Flask project structure '{project_name}': {str(e)}")
@@ -72,29 +72,31 @@ def _render_flask_templates(details: dict):
     """Renders Flask-specific templates using the provided project details."""
     try:
         logging.info("Rendering Flask-specific templates...")
+        backend_app_dir = os.path.join(details['project_name'], 'backend', 'app')
+        backend_dir = os.path.join(details['project_name'], 'backend')        
         render_template(
             env=_get_jinja_env(),
             template_name='backend/flask/app.py.j2',
             context=details,
-            output_path=f"{details['project_name']}/app/app.py"
+            output_path=os.path.join(backend_app_dir, 'app.py')
         )
         render_template(
             env=_get_jinja_env(),
             template_name='backend/flask/config.py.j2',
             context=details,
-            output_path=f"{details['project_name']}/app/config.py"
+            output_path=os.path.join(backend_app_dir, 'config.py')
         )
         render_template(
             env=_get_jinja_env(),
             template_name='backend/flask/run.py.j2',
             context=details,
-            output_path=f"{details['project_name']}/run.py"
+            output_path=os.path.join(backend_dir, 'run.py')
         )
         render_template(
             env=_get_jinja_env(),
             template_name='backend/flask/requirements.txt.j2',
             context=details,
-            output_path=f"{details['project_name']}/requirements.txt"
+            output_path=os.path.join(backend_dir, 'requirements.txt')
         )
         logging.info("Flask-specific templates rendered successfully.")
     except Exception as e:

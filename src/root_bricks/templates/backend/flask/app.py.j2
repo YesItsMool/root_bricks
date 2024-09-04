@@ -3,17 +3,21 @@
 from flask import Flask
 from config import Config
 
+# Initialize Flask app
 app = Flask(__name__)
 app.config.from_object(Config)
 
+# Import and register blueprints
 {% for blueprint in blueprints %}
-from {{ blueprint }} import bp as {{ blueprint }}_bp
-app.register_blueprint({{ blueprint }}_bp)
+from {{ blueprint }} import bp as {{ blueprint.split('.')[-1] }}_bp
+app.register_blueprint({{ blueprint.split('.')[-1] }}_bp)
 {% endfor %}
 
 @app.route('/')
 def index():
+    """Default route returning a simple greeting."""
     return "Hello, World!"
 
 if __name__ == "__main__":
-    app.run(debug={{ debug }})
+    # Run the app in debug mode if specified
+    app.run(debug={{ debug | tojson }})

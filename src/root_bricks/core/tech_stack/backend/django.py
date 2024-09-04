@@ -3,6 +3,7 @@ import os
 import shutil
 import logging
 from jinja2 import Environment, FileSystemLoader, TemplateError
+from src.root_bricks.core.tech_stack.frontend import base
 
 # Setup logging configuration
 logging.basicConfig(
@@ -91,6 +92,7 @@ def _create_django_project(details: dict):
         os.makedirs(backend_dir, exist_ok=True)
         logging.info(f"Creating Django project in: {backend_dir}")
 
+        # Run Django startproject command in the context of the virtual environment
         subprocess.run(['.venv/bin/django-admin', 'startproject', details['project_name'], backend_dir], check=True)
         logging.info(f"Django project '{details['project_name']}' created successfully in: {backend_dir}.")
     except subprocess.CalledProcessError as e:
@@ -100,29 +102,38 @@ def _create_django_project(details: dict):
 def _apply_migrations(project_name: str):
     """Applies initial migrations for the Django project."""
     try:
-        backend_dir = os.path.join(project_name, 'backend', project_name)
-        os.chdir(backend_dir)
+        backend_dir = os.path.join(project_name, 'backend')
+        manage_py_path = os.path.join(backend_dir, 'manage.py')
+        
+        # Ensure the manage.py path exists
+        if not os.path.isfile(manage_py_path):
+            raise FileNotFoundError(f"manage.py not found in {backend_dir}")
+
+        os.chdir(backend_dir)  # Change directory to the backend folder
         logging.info("Applying initial migrations...")
         subprocess.run(['../../.venv/bin/python', 'manage.py', 'migrate'], check=True)
         logging.info("Initial migrations applied successfully.")
+    except FileNotFoundError as e:
+        logging.error(f"File not found: {e}")
+        raise DjangoSetupError(f"Failed to apply migrations: {str(e)}") from e
     except subprocess.CalledProcessError as e:
         logging.error(f"Failed to apply migrations for Django project '{project_name}': {str(e)}")
         raise DjangoSetupError(f"Failed to apply migrations for Django project '{project_name}'.") from e
     finally:
-        os.chdir(os.path.join('..', '..', '..'))
-
+        os.chdir('../../..')  # Ensure we go back to the original directory after running the migrations
 def _render_django_templates(details: dict):
     """Renders Django-specific templates using the provided project details."""
     try:
         logging.info("Rendering Django-specific templates...")
+        env = _get_jinja_env()
         render_template(
-            env=_get_jinja_env(),
+            env=env,
             template_name='backend/django/settings.py.j2',
             context=details,
             output_path=os.path.join(details['project_name'], 'backend', details['project_name'], 'settings.py')
         )
         render_template(
-            env=_get_jinja_env(),
+            env=env,
             template_name='backend/django/urls.py.j2',
             context=details,
             output_path=os.path.join(details['project_name'], 'backend', details['project_name'], 'urls.py')
@@ -141,6 +152,11 @@ def _create_docker_configuration(details: dict):
         logging.info("Creating Docker configuration for Django project...")
 
         debug_mode = details.get('debug', False)
+
+        # Ensure the frontend directory exists
+        if not os.path.exists(frontend_dir):
+            logging.info(f"Creating directory: {frontend_dir}")
+            os.makedirs(frontend_dir, exist_ok=True)
 
         # Dockerfile for Django backend
         dockerfile_content_backend = f"""
@@ -165,28 +181,17 @@ CMD ["python3", "manage.py", "runserver", "0.0.0.0:8000"]
             dockerfile.write(dockerfile_content_backend)
         logging.info("Dockerfile for Django backend created successfully.")
 
-        # Dockerfile for React frontend
-        dockerfile_content_frontend = f"""
-# Use the official Node.js image as the base image
-FROM node:14
+        # Check if docker_configuration attribute exists in the base module
+        if hasattr(base, 'docker_configuration'):
+            # Dockerfile for React frontend
+            dockerfile_content_frontend = base.docker_configuration()  # Assuming this returns the content of Dockerfile
 
-WORKDIR /app
-
-COPY package.json /app/
-RUN npm install
-
-COPY . /app/
-
-RUN npm run build
-
-CMD ["npm", "start"]
-EXPOSE 3000
-"""
-
-        dockerfile_path_frontend = os.path.join(frontend_dir, 'Dockerfile')
-        with open(dockerfile_path_frontend, 'w') as dockerfile:
-            dockerfile.write(dockerfile_content_frontend)
-        logging.info("Dockerfile for React frontend created successfully.")
+            dockerfile_path_frontend = os.path.join(frontend_dir, 'Dockerfile')
+            with open(dockerfile_path_frontend, 'w') as dockerfile:
+                dockerfile.write(dockerfile_content_frontend)
+            logging.info("Dockerfile for React frontend created successfully.")
+        else:
+            logging.warning("No Docker configuration found for the selected frontend. Skipping Dockerfile creation for frontend.")
 
         # Docker Compose for both React and Django
         docker_compose_content = f"""
@@ -227,7 +232,6 @@ services:
     except Exception as e:
         logging.error(f"Failed to create Docker configuration: {str(e)}")
         raise DockerConfigurationError("Failed to create Docker configuration.") from e
-
 def _get_jinja_env():
     """Returns a configured Jinja2 environment for rendering templates."""
     from jinja2 import Environment, FileSystemLoader
