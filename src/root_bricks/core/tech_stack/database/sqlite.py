@@ -16,7 +16,7 @@ class SQLiteSetupError(Exception):
     """Custom exception for errors during SQLite setup."""
     pass
 
-def setup(details: dict):
+def setup(details):
     """
     Sets up an SQLite instance by ensuring the database file and configuration are correctly set up.
 
@@ -29,8 +29,11 @@ def setup(details: dict):
     try:
         logging.info("Starting SQLite setup...")
         # Extract project details
-        project_name = details['project_name']
-        db_path = os.path.join(project_name, 'backend', f"{project_name}.db")
+        if isinstance(details, str):
+            db_path = details
+        else:
+            project_name = details['project_name']
+            db_path = os.path.join(project_name, 'backend', f"{project_name}.db")
 
         # Step 1: Create an SQLite database file if it doesn't exist
         _create_sqlite_database(db_path)
@@ -54,6 +57,18 @@ def _create_sqlite_database(db_path):
     except Exception as e:
         logging.error(f"Failed to create SQLite database file: {str(e)}")
         raise SQLiteSetupError("Failed to create SQLite database file.") from e
+
+def docker_configuration(database_name: str) -> str:
+    """Return Dockerfile content for an SQLite setup."""
+    logging.info("Creating Dockerfile content for SQLite...")
+    return f"""
+FROM python:3.10-slim
+WORKDIR /app
+COPY . /app
+EXPOSE 8000
+COPY {database_name} /app/{database_name}
+CMD [\"python\", \"app.py\"]
+"""
 
 if __name__ == "__main__":
     # Example usage for testing the SQLite setup
