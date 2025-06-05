@@ -17,7 +17,7 @@ class MySQLSetupError(Exception):
     """Custom exception for errors during MySQL setup."""
     pass
 
-def setup(details: dict):
+def setup(details: dict | None = None):
     """
     Sets up a MySQL instance by ensuring MySQL is installed and
     creates a basic MySQL configuration file.
@@ -35,7 +35,9 @@ def setup(details: dict):
         _check_mysql_installed()
 
         # Step 2: Create a basic MySQL configuration file
-        _create_mysql_configuration(details)  # Pass 'details' to use its project information
+        if details is None:
+            details = {"project_name": "default"}
+        _create_mysql_configuration(details)
 
         logging.info("MySQL setup completed successfully.")
     except Exception as e:
@@ -92,6 +94,15 @@ sql_mode        = NO_ENGINE_SUBSTITUTION,STRICT_TRANS_TABLES
     except Exception as e:
         logging.error(f"Failed to create MySQL configuration file: {str(e)}")
         raise MySQLSetupError("Failed to create MySQL configuration file.") from e
+
+def docker_configuration():
+    """Return Dockerfile content for MySQL."""
+    logging.info("Creating Dockerfile content for MySQL...")
+    return """
+FROM mysql:latest
+EXPOSE 3306
+CMD [\"mysqld\"]
+"""
 
 if __name__ == "__main__":
     # Example usage for testing the MySQL setup
