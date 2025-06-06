@@ -35,7 +35,7 @@ setup(
     python_requires='>=3.8',
     entry_points={
         'console_scripts': [
-            'root-bricks=src.root_bricks.cli:main',  # Adjust based on your CLI entry point
+            'root-bricks=root_bricks.cli:main',
         ],
     },
 )
