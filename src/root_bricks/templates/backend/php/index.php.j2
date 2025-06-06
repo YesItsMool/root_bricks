@@ -8,8 +8,10 @@ use Slim\Factory\AppFactory;
 
 $app = AppFactory::create();
 
+{% if routes %}
 {% for route in routes %}
 require __DIR__ . '/routes/{{ route }}.php';
 {% endfor %}
+{% endif %}
 
 $app->run();
