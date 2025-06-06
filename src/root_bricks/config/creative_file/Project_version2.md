@@ -122,7 +122,7 @@ structure
 │   │   ├── global_config.py
 │   │   ├── Flask.md
 │   │   ├── django.md
-│   │   ├── Creative file
+│   │   ├── creative_file
 │   │   │   ├── Project_version2.md
 │   │   │   ├── ProjectWorking.md
 │   │   ├── datascience.md
