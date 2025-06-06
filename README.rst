@@ -16,7 +16,7 @@ root_bricks
 
 
 
-A package to initalise project directory with custom error handling logging and database integration all in one place
+A package to initialise project directory with custom error handling logging and database integration all in one place
 
 
 * Free software: GNU General Public License v3
