@@ -63,6 +63,11 @@ class Template:
             context = args[0]
         else:
             context = kwargs
+        # Inject context variables into the template's global namespace so that
+        # stubbed control flow statements like ``if`` and ``for`` can access
+        # them.  This mimics the behaviour of real Jinja2 templates where
+        # context variables are available directly in the template scope.
+        self._render.__globals__.update(context)
         return self._render(context)
 
 TOKEN_RE = re.compile(r"({{.*?}}|{%.*?%})", re.DOTALL)
@@ -72,6 +77,13 @@ def _handle_expr(expr):
     if "| tojson" in expr:
         expr = expr.replace("| tojson", "")
         expr = f"json.dumps({expr})"
+    if "| lower" in expr:
+        expr = expr.replace("| lower", "")
+        expr = f"str({expr}).lower()"
+    if "| default(" in expr:
+        default_value = expr.split("| default(", 1)[1].rsplit(")", 1)[0]
+        expr = expr.split("|", 1)[0].strip()
+        expr = f"({expr} if {expr} else {default_value})"
     return expr
 
 def compile_template(source):
@@ -94,6 +106,10 @@ def compile_template(source):
             if stmt.startswith("for ") or stmt.startswith("if "):
                 code_lines.append("    " + "    " * indent + stmt + ":")
                 indent += 1
+            elif stmt.startswith("elif "):
+                code_lines.append("    " + "    " * (indent - 1) + stmt + ":")
+            elif stmt == "else":
+                code_lines.append("    " + "    " * (indent - 1) + "else:")
             elif stmt.startswith("endfor") or stmt.startswith("endif"):
                 indent -= 1
             else:

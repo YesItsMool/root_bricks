@@ -17,30 +17,32 @@ from src.root_bricks.utils.file_ops import (
 
 class TestFileOps(unittest.TestCase):
 
+    @patch('shutil.rmtree')
+    @patch('os.listdir', return_value=['dummy'])
+    @patch('os.path.exists', return_value=True)
     @patch('os.makedirs')
-    def test_create_frontend_structure_react(self, mock_makedirs):
-        create_frontend_structure('React')
-        mock_makedirs.assert_any_call(os.path.join('frontend', 'src'), exist_ok=True)
-        mock_makedirs.assert_any_call(os.path.join('frontend', 'public'), exist_ok=True)
+    def test_create_frontend_structure_react(self, mock_makedirs, mock_exists, mock_listdir, mock_rmtree):
+        create_frontend_structure('React', 'MyProject', 'Django')
+        mock_rmtree.assert_called_once_with(os.path.join('MyProject', 'frontend'))
+        mock_makedirs.assert_called_once_with(os.path.join('MyProject', 'frontend'))
 
     @patch('os.makedirs')
     def test_create_backend_structure_django(self, mock_makedirs):
         create_backend_structure('Django', 'MyProject')
-        mock_makedirs.assert_any_call(os.path.join('backend', 'MyProject'), exist_ok=True)
-        mock_makedirs.assert_any_call(os.path.join('backend', 'templates'), exist_ok=True)
-        mock_makedirs.assert_any_call(os.path.join('backend', 'static'), exist_ok=True)
+        mock_makedirs.assert_any_call(os.path.join('MyProject', 'backend', 'templates'), exist_ok=True)
+        mock_makedirs.assert_any_call(os.path.join('MyProject', 'backend', 'static'), exist_ok=True)
 
     @patch('builtins.open', new_callable=mock_open)
     def test_create_database_structure_postgresql(self, mock_open):
-        create_database_structure('PostgreSQL')
-        mock_open.assert_called_with(os.path.join('backend', 'database_config.py'), 'w')
+        create_database_structure('PostgreSQL', 'MyProject')
+        mock_open.assert_called_with(os.path.join('MyProject', 'backend', 'database_config.py'), 'w')
         mock_open().write.assert_called_with("# PostgreSQL configuration\n")
 
     @patch('builtins.open', new_callable=mock_open)
-    @patch('os.path.join', return_value='frontend/src/config.js')
+    @patch('os.path.join', return_value='MyProject/frontend/src/config.js')
     def test_link_frontend_backend_react_django(self, mock_join, mock_open):
-        link_frontend_backend('React', 'Django')
-        mock_open.assert_called_with('frontend/src/config.js', 'a')
+        link_frontend_backend('React', 'Django', 'MyProject')
+        mock_open.assert_called_with('MyProject/frontend/src/config.js', 'a')
         mock_open().write.assert_called_with('\nexport const API_URL = "http://localhost:8000";\n')
 
     @patch('shutil.copy2')

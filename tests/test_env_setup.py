@@ -24,23 +24,26 @@ class TestEnvSetup(unittest.TestCase):
     @patch('subprocess.run')
     def test_activate_virtual_env(self, mock_subprocess):
         activate_virtual_env('test_env')
-        expected_call = call(['test_env/bin/activate'], shell=True, check=True)
+        expected_call = call('source test_env/bin/activate', shell=True, check=True, executable='/bin/bash')
         self.assertIn(expected_call, mock_subprocess.call_args_list)
 
     @patch('src.root_bricks.utils.env_setup.postgresql.setup')
     def test_setup_database_postgresql(self, mock_postgresql_setup):
-        setup_database('PostgreSQL')
-        mock_postgresql_setup.assert_called_once()
+        details = {'database': 'PostgreSQL'}
+        setup_database(details)
+        mock_postgresql_setup.assert_called_once_with(details)
 
     @patch('src.root_bricks.utils.env_setup.react.setup')
     def test_setup_frontend_react(self, mock_react_setup):
-        setup_frontend('React')
-        mock_react_setup.assert_called_once()
+        details = {'project_name': 'myapp'}
+        setup_frontend('React', details)
+        mock_react_setup.assert_called_once_with(details)
 
     @patch('src.root_bricks.utils.env_setup.django.setup')
     def test_setup_backend_django(self, mock_django_setup):
-        setup_backend('Django')
-        mock_django_setup.assert_called_once()
+        details = {'project_name': 'myapp'}
+        setup_backend('Django', details)
+        mock_django_setup.assert_called_once_with(details)
 
     @patch('subprocess.run')
     def test_check_docker_installed(self, mock_subprocess):
@@ -67,16 +70,19 @@ class TestEnvSetup(unittest.TestCase):
     @patch('src.root_bricks.utils.env_setup.create_dockerfile')
     def test_setup_environment_success(self, mock_create_dockerfile, mock_check_docker, mock_setup_backend, mock_setup_frontend, mock_setup_database, mock_activate_env, mock_create_env):
         details = {
+            'project_name': 'myapp',
             'frontend': 'React',
             'backend': 'Django',
-            'database': 'PostgreSQL'
+            'database': 'PostgreSQL',
+            'environment': 'development'
         }
         setup_environment(details)
-        mock_create_env.assert_called_once_with('.venv')
-        mock_activate_env.assert_called_once_with('.venv')
-        mock_setup_database.assert_called_once_with('PostgreSQL')
-        mock_setup_frontend.assert_called_once_with('React')
-        mock_setup_backend.assert_called_once_with('Django')
+        env_path = 'myapp/.venv'
+        mock_create_env.assert_called_once_with(env_path)
+        mock_activate_env.assert_called_once_with(env_path)
+        mock_setup_database.assert_called_once_with(details)
+        mock_setup_frontend.assert_called_once_with('React', details)
+        mock_setup_backend.assert_called_once_with('Django', details)
         mock_check_docker.assert_called_once()
         mock_create_dockerfile.assert_called_once_with(details)
 
