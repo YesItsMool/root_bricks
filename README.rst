@@ -28,6 +28,22 @@ Features
 
 * TODO
 
+
+Command line interface
+----------------------
+
+After installing ``root_bricks`` you will have access to the ``root-bricks``
+command.
+
+Run the interactive wizard::
+
+    root-bricks interactive
+
+Or provide all options on the command line::
+
+    root-bricks run --project_name MyApp --frontend React \
+        --backend Django --database PostgreSQL --environment production
+
 Credits
 -------
 
