@@ -18,6 +18,7 @@ from src.root_bricks.utils.file_ops import (
 class TestFileOps(unittest.TestCase):
 
     @patch('shutil.rmtree')
+
     @patch('os.listdir', return_value=['dummy'])
     @patch('os.path.exists', return_value=True)
     @patch('os.makedirs')
@@ -32,13 +33,17 @@ class TestFileOps(unittest.TestCase):
         mock_makedirs.assert_any_call(os.path.join('MyProject', 'backend', 'templates'), exist_ok=True)
         mock_makedirs.assert_any_call(os.path.join('MyProject', 'backend', 'static'), exist_ok=True)
 
+    @patch('os.makedirs')
     @patch('builtins.open', new_callable=mock_open)
+
     def test_create_database_structure_postgresql(self, mock_open):
         create_database_structure('PostgreSQL', 'MyProject')
         mock_open.assert_called_with(os.path.join('MyProject', 'backend', 'database_config.py'), 'w')
         mock_open().write.assert_called_with("# PostgreSQL configuration\n")
 
+    @patch('json.dump')
     @patch('builtins.open', new_callable=mock_open)
+
     @patch('os.path.join', return_value='MyProject/frontend/src/config.js')
     def test_link_frontend_backend_react_django(self, mock_join, mock_open):
         link_frontend_backend('React', 'Django', 'MyProject')
