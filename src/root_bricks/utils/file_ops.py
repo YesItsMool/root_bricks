@@ -65,7 +65,9 @@ def create_frontend_structure(frontend: str, project_dir: str,backend: str):
 
     Args:
         frontend (str): The selected frontend technology.
-    
+        project_dir (str): Path to the root directory for the project files.
+        backend (str): Backend technology used to determine folder locations.
+
     Raises:
         FileOpsError: If directory creation fails.
     """
