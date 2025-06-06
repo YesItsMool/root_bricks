@@ -38,6 +38,9 @@ class Environment:
 
     def __init__(self, loader):
         self.loader = loader
+        # Provide a ``globals`` attribute similar to the real Jinja2
+        # implementation so tests can register helper functions.
+        self.globals = {}
 
     def get_template(self, name):
         source = self.loader.load(name)
@@ -63,12 +66,16 @@ class Template:
             context = args[0]
         else:
             context = kwargs
+        # Merge environment globals with the provided context. This mirrors the
+        # behaviour of the real Jinja2 ``Environment`` where ``env.globals`` are
+        # always available to templates.
+        full_context = {**self.env.globals, **context}
         # Inject context variables into the template's global namespace so that
         # stubbed control flow statements like ``if`` and ``for`` can access
         # them.  This mimics the behaviour of real Jinja2 templates where
         # context variables are available directly in the template scope.
-        self._render.__globals__.update(context)
-        return self._render(context)
+        self._render.__globals__.update(full_context)
+        return self._render(full_context)
 
 TOKEN_RE = re.compile(r"({{.*?}}|{%.*?%})", re.DOTALL)
 
@@ -98,8 +105,11 @@ def compile_template(source):
         token = match.group(0)
         if token.startswith("{{"):
             expr = _handle_expr(token[2:-2])
+            # Inject the expression directly into the generated function so that
+            # loop variables and any values from ``env.globals`` are resolved
+            # using normal Python name lookup rules.
             code_lines.append(
-                "    " + "    " * indent + f"_append(str(eval({expr!r}, {{'json': json}}, context)))"
+                "    " + "    " * indent + f"_append(str({expr}))"
             )
         else:
             stmt = token[2:-2].strip()
