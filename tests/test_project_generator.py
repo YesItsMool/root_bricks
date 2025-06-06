@@ -24,7 +24,7 @@ class TestProjectGenerator(unittest.TestCase):
         mock_create.assert_called_once_with(details)
         mock_setup.assert_called_once_with(details)
         mock_render.assert_called_once_with(details)
-        mock_link.assert_called_once_with(details['frontend'], details['backend'])
+        mock_link.assert_called_once_with(details['frontend'], details['backend'], details['project_name'])
 
     def test_generate_project_missing_details(self):
         details = {

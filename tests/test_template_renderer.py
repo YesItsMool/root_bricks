@@ -26,40 +26,40 @@ class TestTemplateRenderer(unittest.TestCase):
         render_project_templates(details)
         
         # Assert common templates are rendered
-        mock_render_template.assert_any_call(mock_env.return_value, 'common/README.md.j2', details, 'README.md')
-        mock_render_template.assert_any_call(mock_env.return_value, 'common/.gitignore.j2', details, '.gitignore')
+        mock_render_template.assert_any_call(mock_env.return_value, 'common/README.md.j2', details, 'MyProject/README.md')
+        mock_render_template.assert_any_call(mock_env.return_value, 'common/.gitignore.j2', details, 'MyProject/.gitignore')
         
         # Assert frontend templates are rendered
-        mock_render_template.assert_any_call(mock_env.return_value, 'frontend/react/config.js.j2', details, 'frontend/config.js')
-        mock_render_template.assert_any_call(mock_env.return_value, 'frontend/react/index.html.j2', details, 'frontend/index.html')
+        mock_render_template.assert_any_call(mock_env.return_value, 'frontend/react/config.js.j2', details, 'MyProject/frontend/src/config.js')
+        mock_render_template.assert_any_call(mock_env.return_value, 'frontend/react/index.html.j2', details, 'MyProject/frontend/public/index.html')
         
         # Assert backend templates are rendered
-        mock_render_template.assert_any_call(mock_env.return_value, 'backend/django/settings.py.j2', details, 'backend/settings.py')
-        mock_render_template.assert_any_call(mock_env.return_value, 'backend/django/urls.py.j2', details, 'backend/urls.py')
+        mock_render_template.assert_any_call(mock_env.return_value, 'backend/django/settings.py.j2', details, 'MyProject/backend/settings.py')
+        mock_render_template.assert_any_call(mock_env.return_value, 'backend/django/urls.py.j2', details, 'MyProject/backend/urls.py')
         
         # Assert database templates are rendered
-        mock_render_template.assert_any_call(mock_env.return_value, 'database/postgresql/config.py.j2', details, 'backend/database_config.py')
+        mock_render_template.assert_any_call(mock_env.return_value, 'database/postgresql/config.py.j2', details, 'MyProject/backend/database_config.py')
 
     @patch('src.root_bricks.utils.template_renderer.render_template')
     def test_render_frontend_templates_react(self, mock_render_template):
         env = MagicMock()
-        details = {'frontend': 'React'}
-        render_frontend_templates(env, details)
-        mock_render_template.assert_any_call(env, 'frontend/react/config.js.j2', details, 'frontend/config.js')
+        details = {'project_name': 'MyProject', 'frontend': 'React', 'backend': 'Django'}
+        render_frontend_templates(env, details, 'MyProject')
+        mock_render_template.assert_any_call(env, 'frontend/react/config.js.j2', details, 'MyProject/frontend/src/config.js')
 
     @patch('src.root_bricks.utils.template_renderer.render_template')
     def test_render_backend_templates_django(self, mock_render_template):
         env = MagicMock()
-        details = {'backend': 'Django'}
-        render_backend_templates(env, details)
-        mock_render_template.assert_any_call(env, 'backend/django/settings.py.j2', details, 'backend/settings.py')
+        details = {'project_name': 'MyProject', 'backend': 'Django'}
+        render_backend_templates(env, details, 'MyProject')
+        mock_render_template.assert_any_call(env, 'backend/django/settings.py.j2', details, 'MyProject/backend/settings.py')
 
     @patch('src.root_bricks.utils.template_renderer.render_template')
     def test_render_database_templates_postgresql(self, mock_render_template):
         env = MagicMock()
-        details = {'database': 'PostgreSQL'}
-        render_database_templates(env, details)
-        mock_render_template.assert_any_call(env, 'database/postgresql/config.py.j2', details, 'backend/database_config.py')
+        details = {'project_name': 'MyProject', 'database': 'PostgreSQL', 'backend_language': 'python'}
+        render_database_templates(env, details, 'MyProject')
+        mock_render_template.assert_any_call(env, 'database/postgresql/postgres-config.py.j2', details, 'MyProject/backend/postgres-config.py')
 
     @patch('builtins.open', new_callable=MagicMock)
     @patch('os.makedirs', return_value=None)
