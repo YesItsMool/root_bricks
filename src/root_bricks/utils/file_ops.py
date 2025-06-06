@@ -3,10 +3,6 @@
 import os
 import shutil
 import logging
-from .linking.angular_linking import link_angular
-from .linking.react_linking import link_react
-from .linking.vue_linking import link_vue
-from .linking.base_linking import link_base
 logging.basicConfig(
     level=logging.DEBUG,  # Set to DEBUG to capture detailed logs
     format='%(asctime)s - %(levelname)s - %(message)s',
@@ -337,6 +333,10 @@ def create_database_structure(database: str, project_dir: str):
 #         raise FileOpsError(f"Failed to link frontend '{frontend}' with backend '{backend}'.") from e
 def link_frontend_backend(frontend: str, backend: str, project_name: str):
     """Links the frontend with the backend for the given project."""
+    from .linking.angular_linking import link_angular
+    from .linking.react_linking import link_react
+    from .linking.vue_linking import link_vue
+    from .linking.base_linking import link_base
     try:
         if frontend.lower() == "angular":
             link_angular(backend, project_name)
