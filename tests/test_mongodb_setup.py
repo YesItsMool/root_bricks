@@ -21,7 +21,7 @@ class TestMongoDBSetup(unittest.TestCase):
     @patch('os.makedirs')
     @patch('builtins.open', new_callable=mock_open)
     def test_create_mongodb_configuration(self, mock_file, mock_makedirs):
-        _create_mongodb_configuration()
+        _create_mongodb_configuration({'project_name': 'myapp'})
         mock_makedirs.assert_called_once_with('/etc/mongod', exist_ok=True)
         mock_file.assert_called_once_with('/etc/mongod/mongod.conf', 'w')
         mock_file().write.assert_called()
@@ -36,7 +36,7 @@ class TestMongoDBSetup(unittest.TestCase):
     def test_setup(self, mock_create_config, mock_check_installed):
         setup()
         mock_check_installed.assert_called_once()
-        mock_create_config.assert_called_once()
+        mock_create_config.assert_called_once_with({'project_name': 'default'})
 
     @patch('subprocess.run', side_effect=subprocess.CalledProcessError(1, 'cmd'))
     def test_check_mongodb_installed_failure(self, mock_subprocess):
@@ -46,7 +46,7 @@ class TestMongoDBSetup(unittest.TestCase):
     @patch('os.makedirs', side_effect=OSError("Test error"))
     def test_create_mongodb_configuration_failure(self, mock_makedirs):
         with self.assertRaises(MongoDBSetupError):
-            _create_mongodb_configuration()
+            _create_mongodb_configuration({'project_name': 'myapp'})
 
 if __name__ == '__main__':
     unittest.main()

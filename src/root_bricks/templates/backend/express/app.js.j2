@@ -14,10 +14,12 @@ app.use(express.urlencoded({ extended: false }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 // Routes
+{% if additional_routes %}
 {% for route in additional_routes %}
 const {{ route }} = require('./routes/{{ route }}');
 app.use('/{{ route }}', {{ route }});
 {% endfor %}
+{% endif %}
 
 // Catch 404 and forward to error handler
 app.use((req, res, next) => {

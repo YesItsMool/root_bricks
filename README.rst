@@ -16,7 +16,7 @@ root_bricks
 
 
 
-A package to initalise project directory with custom error handling logging and database integration all in one place
+A package to initialise project directory with custom error handling logging and database integration all in one place
 
 
 * Free software: GNU General Public License v3
@@ -27,6 +27,22 @@ Features
 --------
 
 * TODO
+
+
+Command line interface
+----------------------
+
+After installing ``root_bricks`` you will have access to the ``root-bricks``
+command.
+
+Run the interactive wizard::
+
+    root-bricks interactive
+
+Or provide all options on the command line::
+
+    root-bricks run --project_name MyApp --frontend React \
+        --backend Django --database PostgreSQL --environment production
 
 Credits
 -------

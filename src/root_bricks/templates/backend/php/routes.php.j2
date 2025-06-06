@@ -6,6 +6,7 @@ use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 use Slim\Routing\RouteCollectorProxy;
 
+{% if routes %}
 {% for route in routes %}
 $app->group('/{{ route }}', function (RouteCollectorProxy $group) {
     $group->get('', function (Request $request, Response $response) {
@@ -18,3 +19,4 @@ $app->group('/{{ route }}', function (RouteCollectorProxy $group) {
     });
 });
 {% endfor %}
+{% endif %}

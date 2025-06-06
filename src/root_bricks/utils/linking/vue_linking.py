@@ -4,6 +4,7 @@ import os
 import json
 import logging
 from .utils import add_cors_settings, configure_proxy
+from src.root_bricks.utils.file_ops import FileOpsError
 
 def link_vue(backend: str, project_name: str):
     """Link Vue frontend with the specified backend."""

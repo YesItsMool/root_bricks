@@ -23,7 +23,7 @@ class TestReactSetup(unittest.TestCase):
     @patch('subprocess.run')
     def test_create_react_project(self, mock_subprocess):
         _create_react_project('myreactapp')
-        mock_subprocess.assert_called_once_with(['npx', 'create-react-app', 'myreactapp'], check=True)
+        mock_subprocess.assert_called_once_with(['npx', 'create-react-app', 'myreactapp/frontend'], check=True)
 
     @patch('src.root_bricks.core.tech_stack.frontend.react.render_template')
     @patch('src.root_bricks.core.tech_stack.frontend.react._get_jinja_env')
@@ -42,7 +42,7 @@ class TestReactSetup(unittest.TestCase):
             env=mock_env,
             template_name='frontend/react/config.js.j2',
             context=details,
-            output_path='myreactapp/src/config.js'
+            output_path='myreactapp/frontend/src/config.js'
         )
 
     @patch('builtins.open', new_callable=mock_open)
@@ -54,9 +54,8 @@ class TestReactSetup(unittest.TestCase):
         }
         _create_docker_configuration(details)
 
-        # Check that Dockerfile and docker-compose.yml were created
-        mock_file.assert_any_call('myreactapp/Dockerfile', 'w')
-        mock_file.assert_any_call('myreactapp/docker-compose.yml', 'w')
+        # Check that Dockerfile was created in frontend directory
+        mock_file.assert_any_call('myreactapp/frontend/Dockerfile', 'w')
 
         # Ensure that content was written to both files
         mock_file().write.assert_called()

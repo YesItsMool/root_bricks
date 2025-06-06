@@ -8,10 +8,12 @@ app = Flask(__name__)
 app.config.from_object(Config)
 
 # Import and register blueprints
+{% if blueprints %}
 {% for blueprint in blueprints %}
 from {{ blueprint }} import bp as {{ blueprint.split('.')[-1] }}_bp
 app.register_blueprint({{ blueprint.split('.')[-1] }}_bp)
 {% endfor %}
+{% endif %}
 
 @app.route('/')
 def index():

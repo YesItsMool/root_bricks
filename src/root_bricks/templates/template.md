@@ -212,13 +212,17 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     # Third-party apps
+    {% if third_party_apps %}
     {% for app in third_party_apps %}
     '{{ app }}',
     {% endfor %}
+    {% endif %}
     # Your apps here
+    {% if custom_apps %}
     {% for app in custom_apps %}
     '{{ app }}',
     {% endfor %}
+    {% endif %}
 ]
 
 MIDDLEWARE = [
@@ -327,10 +331,12 @@ app.use(express.urlencoded({ extended: false }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 // Routes
+{% if additional_routes %}
 {% for route in additional_routes %}
 const {{ route }} = require('./routes/{{ route }}');
 app.use('/{{ route }}', {{ route }});
 {% endfor %}
+{% endif %}
 
 // Catch 404 and forward to error handler
 app.use((req, res, next) => {
@@ -403,10 +409,12 @@ from config import Config
 app = Flask(__name__)
 app.config.from_object(Config)
 
+{% if blueprints %}
 {% for blueprint in blueprints %}
 from {{ blueprint }} import bp as {{ blueprint }}_bp
 app.register_blueprint({{ blueprint }}_bp)
 {% endfor %}
+{% endif %}
 
 @app.route('/')
 def index():
@@ -505,9 +513,11 @@ use Slim\Factory\AppFactory;
 
 $app = AppFactory::create();
 
+{% if routes %}
 {% for route in routes %}
 require __DIR__ . '/routes/{{ route }}.php';
 {% endfor %}
+{% endif %}
 
 $app->run();
 
@@ -519,6 +529,7 @@ use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 use Slim\Routing\RouteCollectorProxy;
 
+{% if routes %}
 {% for route in routes %}
 $app->group('/{{ route }}', function (RouteCollectorProxy $group) {
     $group->get('', function (Request $request, Response $response) {
@@ -531,6 +542,7 @@ $app->group('/{{ route }}', function (RouteCollectorProxy $group) {
     });
 });
 {% endfor %}
+{% endif %}
 
 # templates/backend/spring/application.properties.j2
 

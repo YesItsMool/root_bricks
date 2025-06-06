@@ -15,7 +15,7 @@ setup(
     classifiers=[
         'Development Status :: 3 - Alpha',
         'Intended Audience :: Developers',
-        'License :: OSI Approved :: MIT License',
+        'License :: OSI Approved :: GNU General Public License v3 (GPLv3)',
         'Programming Language :: Python :: 3.8',
         'Programming Language :: Python :: 3.9',
         'Programming Language :: Python :: 3.10',
@@ -35,7 +35,7 @@ setup(
     python_requires='>=3.8',
     entry_points={
         'console_scripts': [
-            'root-bricks=src.root_bricks.cli:main',  # Adjust based on your CLI entry point
+            'root-bricks=root_bricks.cli:main',
         ],
     },
 )
