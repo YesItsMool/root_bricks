@@ -84,7 +84,10 @@ def render_template(env: Environment, template_name: str, context: dict, output_
     Args:
         env (Environment): The Jinja2 environment.
         template_name (str): The name of the template file.
-        context (dict): The context to render the template with.
+        context (dict): The context to render the template with. Optional keys
+            such as ``blueprints``, ``third_party_apps``, ``routes`` and
+            ``additional_routes`` are automatically initialised to empty lists
+            if not supplied.
         output_path (str): The output file path.
     
     Raises:
@@ -92,8 +95,15 @@ def render_template(env: Environment, template_name: str, context: dict, output_
     """
     try:
         # Ensure context variables are defined
+        # Provide sane defaults for commonly used optional values so that
+        # templates can safely iterate over them without raising errors.
         context.setdefault('allowed_hosts', ['localhost'])  # Default to localhost if not set
         context.setdefault('backend_language', '')
+        context.setdefault('blueprints', [])
+        context.setdefault('third_party_apps', [])
+        context.setdefault('custom_apps', [])
+        context.setdefault('routes', [])
+        context.setdefault('additional_routes', [])
 
         template = env.get_template(template_name)
         rendered_content = template.render(context)
