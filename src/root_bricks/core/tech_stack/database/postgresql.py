@@ -45,9 +45,12 @@ def _check_postgresql_installed():
         logging.info("Checking if PostgreSQL is installed...")
         subprocess.run(['psql', '--version'], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         logging.info("PostgreSQL is installed.")
-    except subprocess.CalledProcessError as e:
-        logging.error("PostgreSQL is not installed.")
-        raise PostgreSQLSetupError("PostgreSQL is not installed. Please install PostgreSQL.") from e
+    except (subprocess.CalledProcessError, FileNotFoundError) as e:
+        logging.error("PostgreSQL is not installed or not found in PATH.")
+        raise PostgreSQLSetupError(
+            "PostgreSQL is not installed or not found in PATH. "
+            "See https://www.postgresql.org/download/ for installation instructions."
+        ) from e
 
 def _create_postgresql_configuration():
     """Creates a basic PostgreSQL configuration file."""

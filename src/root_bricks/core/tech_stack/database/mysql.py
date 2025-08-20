@@ -50,9 +50,12 @@ def _check_mysql_installed():
         logging.info("Checking if MySQL is installed...")
         subprocess.run(['mysql', '--version'], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         logging.info("MySQL is installed.")
-    except subprocess.CalledProcessError as e:
-        logging.error("MySQL is not installed.")
-        raise MySQLSetupError("MySQL is not installed. Please install MySQL.") from e
+    except (subprocess.CalledProcessError, FileNotFoundError) as e:
+        logging.error("MySQL is not installed or not found in PATH.")
+        raise MySQLSetupError(
+            "MySQL is not installed or not found in PATH. "
+            "See https://dev.mysql.com/doc/ for installation instructions."
+        ) from e
 
 def _create_mysql_configuration(details):
     """Creates a basic MySQL configuration file."""

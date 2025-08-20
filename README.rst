@@ -41,8 +41,22 @@ Run the interactive wizard::
 
 Or provide all options on the command line::
 
+
     root-bricks run --project_name MyApp --frontend React \
         --backend Django --database PostgreSQL --environment production
+
+Database requirements
+---------------------
+
+Ensure the chosen database engine (PostgreSQL, MySQL, SQLite or MongoDB) is
+installed and accessible in your ``PATH``. If ``root_bricks`` cannot locate the
+command line tools for a database it will exit with a clear error message.
+For example on Debian/Ubuntu you can install PostgreSQL with::
+
+    sudo apt-get install postgresql
+
+Refer to each database's official documentation for platform specific
+installation instructions.
 
 Credits
 -------

@@ -7,6 +7,10 @@ import platform
 from src.root_bricks.core.tech_stack.frontend import react, angular, vue, base
 from src.root_bricks.core.tech_stack.backend import django, flask, express, spring, php
 from src.root_bricks.core.tech_stack.database import postgresql, mysql, sqlite, mongodb
+from src.root_bricks.core.tech_stack.database.postgresql import PostgreSQLSetupError
+from src.root_bricks.core.tech_stack.database.mysql import MySQLSetupError
+from src.root_bricks.core.tech_stack.database.mongodb import MongoDBSetupError
+from src.root_bricks.core.tech_stack.database.sqlite import SQLiteSetupError
 
 # Setup logging configuration
 logging.basicConfig(
@@ -102,6 +106,9 @@ def setup_database(details: dict):
         else:
             logging.warning(f"Unknown database: {database}")
             raise EnvironmentSetupError(f"Unknown database: {database}")
+    except (PostgreSQLSetupError, MySQLSetupError, SQLiteSetupError, MongoDBSetupError) as e:
+        logging.error(str(e))
+        raise EnvironmentSetupError(str(e)) from e
     except EnvironmentSetupError as e:
         logging.error(f"Failed to set up database {database}: {str(e)}")
         raise

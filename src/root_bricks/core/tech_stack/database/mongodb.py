@@ -46,9 +46,12 @@ def _check_mongodb_installed():
         logging.info("Checking if MongoDB is installed...")
         subprocess.run(['mongod', '--version'], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         logging.info("MongoDB is installed.")
-    except subprocess.CalledProcessError as e:
-        logging.error("MongoDB is not installed.")
-        raise MongoDBSetupError("MongoDB is not installed. Please install MongoDB.") from e
+    except (subprocess.CalledProcessError, FileNotFoundError) as e:
+        logging.error("MongoDB is not installed or not found in PATH.")
+        raise MongoDBSetupError(
+            "MongoDB is not installed or not found in PATH. "
+            "See https://www.mongodb.com/docs/manual/installation/ for installation instructions."
+        ) from e
 
 def _create_mongodb_configuration(details: dict):
     """Creates a basic MongoDB configuration file."""
