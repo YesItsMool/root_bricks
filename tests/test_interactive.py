@@ -2,12 +2,12 @@
 
 import unittest
 from unittest.mock import patch, MagicMock
-from src.root_bricks.cli.interactive import interactive_setup, _get_user_input, _get_user_choice
+from root_bricks.cli.interactive import interactive_setup, _get_user_input, _get_user_choice
 
 class TestInteractiveSetup(unittest.TestCase):
 
     @patch('builtins.input', side_effect=['MyProject', '1', '1', '1', '1'])
-    @patch('src.root_bricks.cli.interactive.generate_project')
+    @patch('root_bricks.cli.interactive.generate_project')
     def test_interactive_setup_success(self, mock_generate_project, mock_input):
         interactive_setup()
         mock_generate_project.assert_called_once_with({
@@ -15,7 +15,14 @@ class TestInteractiveSetup(unittest.TestCase):
             'frontend': 'React',
             'backend': 'Django',
             'database': 'PostgreSQL',
-            'environment': 'development'
+            'debug': True,
+            'environment': 'development',
+            'backend_language': 'python',
+            'database_name': 'default_db',
+            'database_user': 'default_user',
+            'database_password': 'default_pass',
+            'database_host': 'localhost',
+            'database_port': '5432'
         })
 
     @patch('builtins.input', side_effect=['', 'MyProject'])
@@ -35,7 +42,7 @@ class TestInteractiveSetup(unittest.TestCase):
         result = _get_user_choice("Frontend Options", choices)
         self.assertEqual(result, 'Angular')
 
-    @patch('src.root_bricks.cli.interactive.generate_project', side_effect=Exception("Unexpected error"))
+    @patch('root_bricks.cli.interactive.generate_project', side_effect=Exception("Unexpected error"))
     @patch('builtins.input', side_effect=['MyProject', '1', '1', '1', '1'])
     def test_interactive_setup_unexpected_error(self, mock_input, mock_generate_project):
         with self.assertRaises(SystemExit) as cm:

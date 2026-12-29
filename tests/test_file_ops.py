@@ -3,7 +3,7 @@
 import os
 import unittest
 from unittest.mock import patch, mock_open, call
-from src.root_bricks.utils.file_ops import (
+from root_bricks.utils.file_ops import (
     create_project_structure,
     create_frontend_structure,
     create_backend_structure,
@@ -36,19 +36,19 @@ class TestFileOps(unittest.TestCase):
     @patch('os.makedirs')
     @patch('builtins.open', new_callable=mock_open)
 
-    def test_create_database_structure_postgresql(self, mock_open):
+    def test_create_database_structure_postgresql(self, mock_open, mock_makedirs):
         create_database_structure('PostgreSQL', 'MyProject')
         mock_open.assert_called_with(os.path.join('MyProject', 'backend', 'database_config.py'), 'w')
         mock_open().write.assert_called_with("# PostgreSQL configuration\n")
 
-    @patch('json.dump')
-    @patch('builtins.open', new_callable=mock_open)
-
-    @patch('os.path.join', return_value='MyProject/frontend/src/config.js')
-    def test_link_frontend_backend_react_django(self, mock_join, mock_open):
+    @patch('root_bricks.utils.linking.react_linking.configure_proxy')
+    @patch('root_bricks.utils.linking.react_linking.add_cors_settings')
+    def test_link_frontend_backend_react_django(self, mock_cors, mock_proxy):
         link_frontend_backend('React', 'Django', 'MyProject')
-        mock_open.assert_called_with('MyProject/frontend/src/config.js', 'a')
-        mock_open().write.assert_called_with('\nexport const API_URL = "http://localhost:8000";\n')
+        mock_cors.assert_called_once_with(
+            os.path.join('MyProject', 'backend', 'settings.py'), 'django')
+        mock_proxy.assert_called_once_with(
+            'MyProject', 'react', 'http://localhost:8000')
 
     @patch('shutil.copy2')
     @patch('shutil.move')

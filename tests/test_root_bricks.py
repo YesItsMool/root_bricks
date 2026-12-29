@@ -7,7 +7,7 @@ import unittest
 
 # from root_bricks import root_bricks
 
-from src.root_bricks import root_bricks
+from root_bricks import root_bricks
 
 class TestRoot_bricks(unittest.TestCase):
     """Tests for `root_bricks` package."""

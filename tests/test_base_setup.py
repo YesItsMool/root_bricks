@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import patch, MagicMock, mock_open
 import os
-from src.root_bricks.core.tech_stack.frontend.base import (
+from root_bricks.core.tech_stack.frontend.base import (
     setup,
     _create_base_project,
     _render_base_templates,
@@ -15,15 +15,17 @@ class TestBaseSetup(unittest.TestCase):
 
     @patch('os.makedirs')
     def test_create_base_project(self, mock_makedirs):
-        _create_base_project('mybaseapp')
-        mock_makedirs.assert_any_call('mybaseapp/css', exist_ok=True)
-        mock_makedirs.assert_any_call('mybaseapp/js', exist_ok=True)
+        _create_base_project({'project_name': 'mybaseapp', 'backend': 'Flask'})
+        mock_makedirs.assert_any_call(os.path.join('mybaseapp', 'backend', 'app', 'templates'), exist_ok=True)
+        mock_makedirs.assert_any_call(os.path.join('mybaseapp', 'backend', 'app', 'static', 'css'), exist_ok=True)
+        mock_makedirs.assert_any_call(os.path.join('mybaseapp', 'backend', 'app', 'static', 'js'), exist_ok=True)
 
-    @patch('src.root_bricks.core.tech_stack.frontend.base.render_template')
-    @patch('src.root_bricks.core.tech_stack.frontend.base._get_jinja_env')
+    @patch('root_bricks.core.tech_stack.frontend.base.render_template')
+    @patch('root_bricks.core.tech_stack.frontend.base._get_jinja_env')
     def test_render_base_templates(self, mock_get_env, mock_render_template):
         details = {
             'project_name': 'mybaseapp',
+            'backend': 'Flask',
             'environment': 'development'
         }
         mock_env = MagicMock()
@@ -33,21 +35,21 @@ class TestBaseSetup(unittest.TestCase):
 
         mock_render_template.assert_any_call(
             env=mock_env,
-            template_name='frontend/base/index.html.j2',
+            template_name='frontend/base/base.html.j2',
             context=details,
-            output_path='mybaseapp/index.html'
+            output_path=os.path.join('mybaseapp', 'backend', 'app', 'templates', 'index.html')
         )
         mock_render_template.assert_any_call(
             env=mock_env,
-            template_name='frontend/base/css/styles.css.j2',
+            template_name='frontend/base/main.css.j2',
             context=details,
-            output_path='mybaseapp/css/styles.css'
+            output_path=os.path.join('mybaseapp', 'backend', 'app', 'static', 'css', 'styles.css')
         )
         mock_render_template.assert_any_call(
             env=mock_env,
-            template_name='frontend/base/js/scripts.js.j2',
+            template_name='frontend/base/main.js.j2',
             context=details,
-            output_path='mybaseapp/js/scripts.js'
+            output_path=os.path.join('mybaseapp', 'backend', 'app', 'static', 'js', 'scripts.js')
         )
 
     @patch('builtins.open', new_callable=mock_open)
@@ -65,23 +67,23 @@ class TestBaseSetup(unittest.TestCase):
         # Ensure that content was written to both files
         mock_file().write.assert_called()
 
-    @patch('src.root_bricks.core.tech_stack.frontend.base._create_base_project')
-    @patch('src.root_bricks.core.tech_stack.frontend.base._render_base_templates')
-    @patch('src.root_bricks.core.tech_stack.frontend.base._create_docker_configuration')
+    @patch('root_bricks.core.tech_stack.frontend.base._create_base_project')
+    @patch('root_bricks.core.tech_stack.frontend.base._render_base_templates')
+    @patch('root_bricks.core.tech_stack.frontend.base._create_docker_configuration')
     def test_setup(self, mock_create_docker, mock_render, mock_create):
         details = {
             'project_name': 'mybaseapp',
             'environment': 'development'
         }
         setup(details)
-        mock_create.assert_called_once_with('mybaseapp')
+        mock_create.assert_called_once_with(details)
         mock_render.assert_called_once_with(details)
         mock_create_docker.assert_called_once_with(details)
 
     @patch('os.makedirs', side_effect=OSError("Test error"))
     def test_create_base_project_failure(self, mock_makedirs):
         with self.assertRaises(BaseSetupError):
-            _create_base_project('mybaseapp')
+            _create_base_project({'project_name': 'mybaseapp', 'backend': 'Flask'})
 
 if __name__ == '__main__':
     unittest.main()

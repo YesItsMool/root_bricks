@@ -2,7 +2,7 @@
 import subprocess
 import unittest
 from unittest.mock import patch, MagicMock, call
-from src.root_bricks.utils.env_setup import (
+from root_bricks.utils.env_setup import (
     setup_environment, 
     create_virtual_env, 
     activate_virtual_env, 
@@ -27,19 +27,19 @@ class TestEnvSetup(unittest.TestCase):
         expected_call = call('source test_env/bin/activate', shell=True, check=True, executable='/bin/bash')
         self.assertIn(expected_call, mock_subprocess.call_args_list)
 
-    @patch('src.root_bricks.utils.env_setup.postgresql.setup')
+    @patch('root_bricks.utils.env_setup.postgresql.setup')
     def test_setup_database_postgresql(self, mock_postgresql_setup):
         details = {'database': 'PostgreSQL'}
         setup_database(details)
         mock_postgresql_setup.assert_called_once_with(details)
 
-    @patch('src.root_bricks.utils.env_setup.react.setup')
+    @patch('root_bricks.utils.env_setup.react.setup')
     def test_setup_frontend_react(self, mock_react_setup):
         details = {'project_name': 'myapp'}
         setup_frontend('React', details)
         mock_react_setup.assert_called_once_with(details)
 
-    @patch('src.root_bricks.utils.env_setup.django.setup')
+    @patch('root_bricks.utils.env_setup.django.setup')
     def test_setup_backend_django(self, mock_django_setup):
         details = {'project_name': 'myapp'}
         setup_backend('Django', details)
@@ -50,8 +50,8 @@ class TestEnvSetup(unittest.TestCase):
         check_docker_installed()
         mock_subprocess.assert_called_once_with(['docker', '--version'], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
-    @patch('src.root_bricks.utils.env_setup.setup_frontend_docker', return_value='FROM node:14-alpine\n')
-    @patch('src.root_bricks.utils.env_setup.setup_backend_docker', return_value='FROM python:3.10-slim\n')
+    @patch('root_bricks.utils.env_setup.setup_frontend_docker', return_value='FROM node:14-alpine\n')
+    @patch('root_bricks.utils.env_setup.setup_backend_docker', return_value='FROM python:3.10-slim\n')
     def test_create_dockerfile(self, mock_setup_backend_docker, mock_setup_frontend_docker):
         details = {
             'frontend': 'React',
@@ -61,13 +61,13 @@ class TestEnvSetup(unittest.TestCase):
         mock_setup_frontend_docker.assert_called_once_with('React')
         mock_setup_backend_docker.assert_called_once_with('Django')
 
-    @patch('src.root_bricks.utils.env_setup.create_virtual_env')
-    @patch('src.root_bricks.utils.env_setup.activate_virtual_env')
-    @patch('src.root_bricks.utils.env_setup.setup_database')
-    @patch('src.root_bricks.utils.env_setup.setup_frontend')
-    @patch('src.root_bricks.utils.env_setup.setup_backend')
-    @patch('src.root_bricks.utils.env_setup.check_docker_installed')
-    @patch('src.root_bricks.utils.env_setup.create_dockerfile')
+    @patch('root_bricks.utils.env_setup.create_virtual_env')
+    @patch('root_bricks.utils.env_setup.activate_virtual_env')
+    @patch('root_bricks.utils.env_setup.setup_database')
+    @patch('root_bricks.utils.env_setup.setup_frontend')
+    @patch('root_bricks.utils.env_setup.setup_backend')
+    @patch('root_bricks.utils.env_setup.check_docker_installed')
+    @patch('root_bricks.utils.env_setup.create_dockerfile')
     def test_setup_environment_success(self, mock_create_dockerfile, mock_check_docker, mock_setup_backend, mock_setup_frontend, mock_setup_database, mock_activate_env, mock_create_env):
         details = {
             'project_name': 'myapp',

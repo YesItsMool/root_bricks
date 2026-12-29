@@ -2,14 +2,14 @@
 
 import unittest
 from unittest.mock import patch, MagicMock
-from src.root_bricks.core.project_generator import generate_project, ProjectGenerationError
+from root_bricks.core.project_generator import generate_project, ProjectGenerationError
 
 class TestProjectGenerator(unittest.TestCase):
 
-    @patch('src.root_bricks.core.project_generator.create_project_structure')
-    @patch('src.root_bricks.core.project_generator.setup_environment')
-    @patch('src.root_bricks.core.project_generator.render_project_templates')
-    @patch('src.root_bricks.core.project_generator.link_frontend_backend')
+    @patch('root_bricks.core.project_generator.create_project_structure')
+    @patch('root_bricks.core.project_generator.setup_environment')
+    @patch('root_bricks.core.project_generator.render_project_templates')
+    @patch('root_bricks.core.project_generator.link_frontend_backend')
     def test_generate_project_success(self, mock_link, mock_render, mock_setup, mock_create):
         details = {
             'project_name': 'MyPlatformIndependentProject',
@@ -40,7 +40,7 @@ class TestProjectGenerator(unittest.TestCase):
 
         self.assertTrue('Project name cannot be empty.' in str(context.exception))
 
-    @patch('src.root_bricks.core.project_generator.create_project_structure')
+    @patch('root_bricks.core.project_generator.create_project_structure')
     def test_generate_project_unexpected_exception(self, mock_create):
         mock_create.side_effect = Exception("Unexpected error")
         

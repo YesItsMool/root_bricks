@@ -3,7 +3,7 @@
 import os
 import subprocess
 import logging
-from src.root_bricks.utils.template_renderer import render_template
+from root_bricks.utils.template_renderer import render_template
 
 logging.basicConfig(
     level=logging.DEBUG,

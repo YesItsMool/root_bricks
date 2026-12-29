@@ -3,7 +3,7 @@ import os
 import shutil
 import logging
 from jinja2 import Environment, FileSystemLoader, TemplateError
-from src.root_bricks.core.tech_stack.frontend import base
+from root_bricks.core.tech_stack.frontend import base
 
 # Setup logging configuration
 logging.basicConfig(
@@ -101,6 +101,7 @@ def _create_django_project(details: dict):
 
 def _apply_migrations(project_name: str):
     """Applies initial migrations for the Django project."""
+    original_dir = os.getcwd()
     try:
         backend_dir = os.path.join(project_name, 'backend')
         manage_py_path = os.path.join(backend_dir, 'manage.py')
@@ -120,7 +121,7 @@ def _apply_migrations(project_name: str):
         logging.error(f"Failed to apply migrations for Django project '{project_name}': {str(e)}")
         raise DjangoSetupError(f"Failed to apply migrations for Django project '{project_name}'.") from e
     finally:
-        os.chdir('../../..')  # Ensure we go back to the original directory after running the migrations
+        os.chdir(original_dir)  # restore cwd even if manage.py was missing
 def _render_django_templates(details: dict):
     """Renders Django-specific templates using the provided project details."""
     try:
@@ -153,6 +154,7 @@ def _create_docker_configuration(details: dict):
 
         debug_mode = details.get('debug', False)
 
+        os.makedirs(backend_dir, exist_ok=True)
         # Ensure the frontend directory exists
         if not os.path.exists(frontend_dir):
             logging.info(f"Creating directory: {frontend_dir}")

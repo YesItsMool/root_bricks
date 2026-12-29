@@ -4,9 +4,9 @@ import os
 import subprocess
 import logging
 import platform
-from src.root_bricks.core.tech_stack.frontend import react, angular, vue, base
-from src.root_bricks.core.tech_stack.backend import django, flask, express, spring, php
-from src.root_bricks.core.tech_stack.database import postgresql, mysql, sqlite, mongodb
+from root_bricks.core.tech_stack.frontend import react, angular, vue, base
+from root_bricks.core.tech_stack.backend import django, flask, express, spring, php
+from root_bricks.core.tech_stack.database import postgresql, mysql, sqlite, mongodb
 
 # Setup logging configuration
 logging.basicConfig(

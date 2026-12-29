@@ -18,7 +18,7 @@ class MongoDBSetupError(Exception):
     """Custom exception for errors during MongoDB setup."""
     pass
 
-def setup(details: dict):
+def setup(details: dict | None = None):
     """
     Sets up a MongoDB instance by ensuring MongoDB is installed and
     creates a basic MongoDB configuration file.
@@ -33,6 +33,8 @@ def setup(details: dict):
         _check_mongodb_installed()
 
         # Step 2: Create a basic MongoDB configuration file
+        if details is None:
+            details = {"project_name": "default"}
         _create_mongodb_configuration(details)
 
         logging.info("MongoDB setup completed successfully.")

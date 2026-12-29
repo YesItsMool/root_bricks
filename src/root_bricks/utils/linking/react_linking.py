@@ -4,7 +4,7 @@ import os
 import json
 import logging
 from .utils import add_cors_settings, configure_proxy
-from src.root_bricks.utils.file_ops import FileOpsError
+from root_bricks.utils.file_ops import FileOpsError
 
 def link_react(backend: str, project_name: str):
     """Link React frontend with the specified backend."""

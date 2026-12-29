@@ -19,7 +19,7 @@ class TestMasterTemplate(unittest.TestCase):
             print(rendered_content)
 
             # Adjust the regex pattern to correctly match the rendered content
-            self.assertRegex(rendered_content, r"mongoose\.connect\('mongodb://localhost:27017/mydb',\s*\{")
+            self.assertRegex(rendered_content, r"const mongoURI = 'mongodb://localhost:27017/mydb';\s+mongoose\.connect\(mongoURI,\s*\{")
 
         except TemplateNotFound:
             self.fail("Template 'master_template.j2' not found.")
@@ -40,7 +40,8 @@ class TestMasterTemplate(unittest.TestCase):
             print(rendered_content)
 
             # Adjust the regex pattern to correctly match the rendered content
-            self.assertRegex(rendered_content, r'DriverManager\.getConnection\("jdbc:postgresql://localhost/mydb",\s*"postgres",\s*"password"\)')
+            self.assertIn('String URL = "jdbc:postgresql://localhost/mydb";', rendered_content)
+            self.assertRegex(rendered_content, r'DriverManager\.getConnection\(URL,\s*USER,\s*PASSWORD\)')
 
         except TemplateNotFound:
             self.fail("Template 'master_template.j2' not found.")
@@ -57,7 +58,7 @@ class TestMasterTemplate(unittest.TestCase):
             print(rendered_content)
 
             # Adjust the regex pattern to correctly match the rendered content
-            self.assertRegex(rendered_content, r"new sqlite3\.Database\(path\.resolve\(__dirname, 'mydb\.sqlite'\)\)")
+            self.assertRegex(rendered_content, r"const dbPath = path\.resolve\(__dirname, 'mydb\.sqlite'\);\s+const db = new sqlite3\.Database\(dbPath,")
 
         except TemplateNotFound:
             self.fail("Template 'master_template.j2' not found.")

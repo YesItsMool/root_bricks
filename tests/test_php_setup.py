@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import patch, MagicMock, mock_open
 import subprocess
-from src.root_bricks.core.tech_stack.backend.php import (
+from root_bricks.core.tech_stack.backend.php import (
     setup,
     _check_php_composer_installed,
     _create_php_project,
@@ -28,8 +28,8 @@ class TestPHPSetup(unittest.TestCase):
         mock_file.assert_called_once_with('myphpapp/index.php', 'w')
         mock_file().write.assert_called_once_with("<?php\n\necho 'Hello, World!';\n\n?>")
 
-    @patch('src.root_bricks.core.tech_stack.backend.php.render_template')
-    @patch('src.root_bricks.core.tech_stack.backend.php._get_jinja_env')
+    @patch('root_bricks.core.tech_stack.backend.php.render_template')
+    @patch('root_bricks.core.tech_stack.backend.php._get_jinja_env')
     def test_render_php_templates(self, mock_get_env, mock_render_template):
         details = {
             'project_name': 'myphpapp',
@@ -64,10 +64,10 @@ class TestPHPSetup(unittest.TestCase):
         # Ensure that content was written to both files
         mock_file().write.assert_called()
 
-    @patch('src.root_bricks.core.tech_stack.backend.php._check_php_composer_installed')
-    @patch('src.root_bricks.core.tech_stack.backend.php._create_php_project')
-    @patch('src.root_bricks.core.tech_stack.backend.php._render_php_templates')
-    @patch('src.root_bricks.core.tech_stack.backend.php._create_docker_configuration')
+    @patch('root_bricks.core.tech_stack.backend.php._check_php_composer_installed')
+    @patch('root_bricks.core.tech_stack.backend.php._create_php_project')
+    @patch('root_bricks.core.tech_stack.backend.php._render_php_templates')
+    @patch('root_bricks.core.tech_stack.backend.php._create_docker_configuration')
     def test_setup(self, mock_create_docker, mock_render, mock_create, mock_check_php):
         details = {
             'project_name': 'myphpapp',

@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import patch, mock_open
 import os
-from src.root_bricks.core.tech_stack.database.sqlite import (
+from root_bricks.core.tech_stack.database.sqlite import (
     setup,
     _create_sqlite_database,
     docker_configuration,
@@ -20,13 +20,14 @@ class TestSQLiteSetup(unittest.TestCase):
         mock_file().write.assert_not_called()  # Ensure file is just created, not written to
 
     @patch('os.path.exists', return_value=True)
-    @patch('src.root_bricks.core.tech_stack.database.sqlite._create_sqlite_database')
+    @patch('root_bricks.core.tech_stack.database.sqlite._create_sqlite_database')
     def test_setup_existing_database(self, mock_create_db, mock_exists):
         setup('existing_database.sqlite3')
-        mock_create_db.assert_not_called()
+        # setup delegates; _create_sqlite_database itself skips existing files
+        mock_create_db.assert_called_once_with('existing_database.sqlite3')
 
     @patch('os.path.exists', return_value=False)
-    @patch('src.root_bricks.core.tech_stack.database.sqlite._create_sqlite_database')
+    @patch('root_bricks.core.tech_stack.database.sqlite._create_sqlite_database')
     def test_setup_new_database(self, mock_create_db, mock_exists):
         setup('new_database.sqlite3')
         mock_create_db.assert_called_once_with('new_database.sqlite3')

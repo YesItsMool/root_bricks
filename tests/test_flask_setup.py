@@ -3,7 +3,7 @@
 import unittest
 import subprocess
 from unittest.mock import patch, MagicMock
-from src.root_bricks.core.tech_stack.backend.flask import (
+from root_bricks.core.tech_stack.backend.flask import (
     setup,
     _install_flask,
     _create_flask_project,
@@ -22,10 +22,10 @@ class TestFlaskSetup(unittest.TestCase):
     @patch('os.makedirs', return_value=None)
     def test_create_flask_project(self, mock_makedirs):
         _create_flask_project('myflaskapp')
-        mock_makedirs.assert_called_once_with('myflaskapp/app', exist_ok=True)
+        mock_makedirs.assert_called_once_with('myflaskapp/backend/app', exist_ok=True)
 
-    @patch('src.root_bricks.core.tech_stack.backend.flask.render_template')
-    @patch('src.root_bricks.core.tech_stack.backend.flask._get_jinja_env')
+    @patch('root_bricks.core.tech_stack.backend.flask.render_template')
+    @patch('root_bricks.core.tech_stack.backend.flask._get_jinja_env')
     def test_render_flask_templates(self, mock_get_env, mock_render_template):
         details = {
             'project_name': 'myflaskapp',
@@ -41,25 +41,25 @@ class TestFlaskSetup(unittest.TestCase):
             env=mock_env,
             template_name='backend/flask/app.py.j2',
             context=details,
-            output_path='myflaskapp/app/app.py'
+            output_path='myflaskapp/backend/app/app.py'
         )
         mock_render_template.assert_any_call(
             env=mock_env,
             template_name='backend/flask/config.py.j2',
             context=details,
-            output_path='myflaskapp/app/config.py'
+            output_path='myflaskapp/backend/app/config.py'
         )
         mock_render_template.assert_any_call(
             env=mock_env,
             template_name='backend/flask/run.py.j2',
             context=details,
-            output_path='myflaskapp/run.py'
+            output_path='myflaskapp/backend/run.py'
         )
         mock_render_template.assert_any_call(
             env=mock_env,
             template_name='backend/flask/requirements.txt.j2',
             context=details,
-            output_path='myflaskapp/requirements.txt'
+            output_path='myflaskapp/backend/requirements.txt'
         )
 
     @patch('builtins.open', new_callable=MagicMock)
@@ -82,10 +82,10 @@ class TestFlaskSetup(unittest.TestCase):
         docker_compose_handle = mock_open.return_value.__enter__.return_value
         docker_compose_handle.write.assert_called()
 
-    @patch('src.root_bricks.core.tech_stack.backend.flask._install_flask')
-    @patch('src.root_bricks.core.tech_stack.backend.flask._create_flask_project')
-    @patch('src.root_bricks.core.tech_stack.backend.flask._render_flask_templates')
-    @patch('src.root_bricks.core.tech_stack.backend.flask._create_docker_configuration')
+    @patch('root_bricks.core.tech_stack.backend.flask._install_flask')
+    @patch('root_bricks.core.tech_stack.backend.flask._create_flask_project')
+    @patch('root_bricks.core.tech_stack.backend.flask._render_flask_templates')
+    @patch('root_bricks.core.tech_stack.backend.flask._create_docker_configuration')
     def test_setup(self, mock_create_docker, mock_render, mock_create, mock_install):
         details = {
             'project_name': 'myflaskapp',

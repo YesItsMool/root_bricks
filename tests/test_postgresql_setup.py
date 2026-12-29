@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import patch, mock_open
 import subprocess
-from src.root_bricks.core.tech_stack.database.postgresql import (
+from root_bricks.core.tech_stack.database.postgresql import (
     setup,
     _check_postgresql_installed,
     _create_postgresql_configuration,
@@ -21,9 +21,12 @@ class TestPostgreSQLSetup(unittest.TestCase):
     @patch('os.makedirs')
     @patch('builtins.open', new_callable=mock_open)
     def test_create_postgresql_configuration(self, mock_file, mock_makedirs):
+        import os
         _create_postgresql_configuration()
-        mock_makedirs.assert_called_once_with('/etc/postgresql/conf.d', exist_ok=True)
-        mock_file.assert_called_once_with('/etc/postgresql/conf.d/postgresql.conf', 'w')
+        # config is written to a user-level dir, not /etc
+        user_conf_dir = os.path.join(os.path.expanduser("~"), "postgresql_conf")
+        mock_makedirs.assert_called_once_with(user_conf_dir, exist_ok=True)
+        mock_file.assert_called_once_with(os.path.join(user_conf_dir, "postgresql.conf"), 'w')
         mock_file().write.assert_called()
 
     def test_docker_configuration(self):
@@ -31,8 +34,8 @@ class TestPostgreSQLSetup(unittest.TestCase):
         self.assertIn('FROM postgres:latest', dockerfile_content)
         self.assertIn('EXPOSE 5432', dockerfile_content)
 
-    @patch('src.root_bricks.core.tech_stack.database.postgresql._check_postgresql_installed')
-    @patch('src.root_bricks.core.tech_stack.database.postgresql._create_postgresql_configuration')
+    @patch('root_bricks.core.tech_stack.database.postgresql._check_postgresql_installed')
+    @patch('root_bricks.core.tech_stack.database.postgresql._create_postgresql_configuration')
     def test_setup(self, mock_create_config, mock_check_installed):
         setup()
         mock_check_installed.assert_called_once()

@@ -94,6 +94,7 @@ def render_template(env: Environment, template_name: str, context: dict, output_
         TemplateRenderingError: If the template cannot be rendered.
     """
     try:
+        context = dict(context)  # don't mutate the caller's dict with defaults
         # Ensure context variables are defined
         # Provide sane defaults for commonly used optional values so that
         # templates can safely iterate over them without raising errors.
@@ -255,7 +256,14 @@ def render_backend_templates(env: Environment, details: dict, base_output_dir: s
 def render_database_templates(env: Environment, details: dict, base_output_dir: str):
     """Renders database-specific templates based on backend language and database choice."""
     try:
-        backend_language = details.get('backend_language', '').lower()
+        backend_language = (details.get('backend_language') or '').lower()
+        if not backend_language:
+            # CLI details carry the backend framework, not its language;
+            # derive it (same mapping as cli.interactive.determine_backend_language).
+            backend_language = {
+                'django': 'python', 'flask': 'python',
+                'express': 'javascript', 'spring': 'java', 'php': 'php',
+            }.get((details.get('backend') or '').lower(), '')
         database = details.get('database', '').lower()
         output_dir = os.path.join(base_output_dir, 'backend')
 
@@ -324,8 +332,8 @@ def render_database_templates(env: Environment, details: dict, base_output_dir: 
         logging.info(f"Rendered database templates for {database} with {backend_language} backend.")
         
     except Exception as e:
-        logging.error(f"Failed to render database templates for {details['database']} with {details['backend_language']} backend: {str(e)}")
-        raise TemplateRenderingError(f"Failed to render database templates for {details['database']} with {details['backend_language']} backend.") from e
+        logging.error(f"Failed to render database templates for {details.get('database')} with {details.get('backend_language')} backend: {str(e)}")
+        raise TemplateRenderingError(f"Failed to render database templates for {details.get('database')} with {details.get('backend_language')} backend.") from e
 
 
 if __name__ == "__main__":

@@ -21,11 +21,11 @@ class TestMasterTemplate(unittest.TestCase):
 
         # Updated regex pattern to match the specific rendered content
         expected_pattern = r"""
-            mongoose\.connect\(
-                \s*['"]mongodb://localhost:27017/mydb['"]\s*,\s*\{\s*
-                useNewUrlParser:\s*true,\s*
-                useUnifiedTopology:\s*true\s*
-            \}
+            const\s+mongoURI\s*=\s*['"]mongodb://localhost:27017/mydb['"];\s*
+            mongoose\.connect\(mongoURI,\s*\{\s*
+            useNewUrlParser:\s*true,\s*
+            useUnifiedTopology:\s*true,?\s*
+            \}\)
         """
         self.assertRegex(rendered_content, re.compile(expected_pattern, re.VERBOSE))
 
@@ -45,11 +45,12 @@ class TestMasterTemplate(unittest.TestCase):
 
         # Updated regex pattern to match the specific rendered content
         expected_pattern = r"""
-            DriverManager\.getConnection\(
-                \s*"jdbc:postgresql://localhost/mydb"\s*,\s*"postgres"\s*,\s*"password"\s*
-            \)
+            String\s+URL\s*=\s*"jdbc:postgresql://localhost/mydb";.*?
+            String\s+USER\s*=\s*"postgres";.*?
+            String\s+PASSWORD\s*=\s*"password";.*?
+            DriverManager\.getConnection\(URL,\s*USER,\s*PASSWORD\)
         """
-        self.assertRegex(rendered_content, re.compile(expected_pattern, re.VERBOSE))
+        self.assertRegex(rendered_content, re.compile(expected_pattern, re.VERBOSE | re.DOTALL))
 
     def test_master_template_sqlite_js(self):
         context = {
@@ -63,11 +64,8 @@ class TestMasterTemplate(unittest.TestCase):
 
         # Updated regex pattern to match the specific rendered content
         expected_pattern = r"""
-            new\s+sqlite3\.Database\(
-                path\.resolve\(
-                    __dirname,\s*['"]mydb\.sqlite['"]
-                \)
-            \)
+            const\s+dbPath\s*=\s*path\.resolve\(__dirname,\s*['"]mydb\.sqlite['"]\);\s*
+            const\s+db\s*=\s*new\s+sqlite3\.Database\(dbPath,
         """
         self.assertRegex(rendered_content, re.compile(expected_pattern, re.VERBOSE))
 

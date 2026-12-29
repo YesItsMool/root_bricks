@@ -82,6 +82,7 @@ sql_mode        = NO_ENGINE_SUBSTITUTION,STRICT_TRANS_TABLES
             config_path = os.path.join(user_config_dir, 'mysql.cnf')
             logging.warning(f"No root privileges. Using user directory for MySQL configuration: {config_path}")
         else:
+            os.makedirs('/etc/mysql/conf.d', exist_ok=True)
             config_path = '/etc/mysql/conf.d/mysql.cnf'
 
         with open(config_path, 'w') as config_file:

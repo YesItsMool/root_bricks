@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import patch, mock_open
 import subprocess
-from src.root_bricks.core.tech_stack.database.mongodb import (
+from root_bricks.core.tech_stack.database.mongodb import (
     setup,
     _check_mongodb_installed,
     _create_mongodb_configuration,
@@ -18,9 +18,10 @@ class TestMongoDBSetup(unittest.TestCase):
         _check_mongodb_installed()
         mock_subprocess.assert_called_once_with(['mongod', '--version'], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
+    @patch('os.geteuid', return_value=0)
     @patch('os.makedirs')
     @patch('builtins.open', new_callable=mock_open)
-    def test_create_mongodb_configuration(self, mock_file, mock_makedirs):
+    def test_create_mongodb_configuration(self, mock_file, mock_makedirs, mock_geteuid):
         _create_mongodb_configuration({'project_name': 'myapp'})
         mock_makedirs.assert_called_once_with('/etc/mongod', exist_ok=True)
         mock_file.assert_called_once_with('/etc/mongod/mongod.conf', 'w')
@@ -31,8 +32,8 @@ class TestMongoDBSetup(unittest.TestCase):
         self.assertIn('FROM mongo:latest', dockerfile_content)
         self.assertIn('EXPOSE 27017', dockerfile_content)
 
-    @patch('src.root_bricks.core.tech_stack.database.mongodb._check_mongodb_installed')
-    @patch('src.root_bricks.core.tech_stack.database.mongodb._create_mongodb_configuration')
+    @patch('root_bricks.core.tech_stack.database.mongodb._check_mongodb_installed')
+    @patch('root_bricks.core.tech_stack.database.mongodb._create_mongodb_configuration')
     def test_setup(self, mock_create_config, mock_check_installed):
         setup()
         mock_check_installed.assert_called_once()

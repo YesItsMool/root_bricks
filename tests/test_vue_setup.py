@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import patch, MagicMock, mock_open
 import subprocess
-from src.root_bricks.core.tech_stack.frontend.vue import (
+from root_bricks.core.tech_stack.frontend.vue import (
     setup,
     _check_required_tools,
     _create_vue_project,
@@ -25,8 +25,8 @@ class TestVueSetup(unittest.TestCase):
         _create_vue_project('myvueapp')
         mock_subprocess.assert_called_once_with(['npx', '@vue/cli', 'create', 'myvueapp', '--default'], check=True)
 
-    @patch('src.root_bricks.core.tech_stack.frontend.vue.render_template')
-    @patch('src.root_bricks.core.tech_stack.frontend.vue._get_jinja_env')
+    @patch('root_bricks.core.tech_stack.frontend.vue.render_template')
+    @patch('root_bricks.core.tech_stack.frontend.vue._get_jinja_env')
     def test_render_vue_templates(self, mock_get_env, mock_render_template):
         details = {
             'project_name': 'myvueapp',
@@ -73,10 +73,10 @@ class TestVueSetup(unittest.TestCase):
         # Ensure that content was written to both files
         mock_file().write.assert_called()
 
-    @patch('src.root_bricks.core.tech_stack.frontend.vue._check_required_tools')
-    @patch('src.root_bricks.core.tech_stack.frontend.vue._create_vue_project')
-    @patch('src.root_bricks.core.tech_stack.frontend.vue._render_vue_templates')
-    @patch('src.root_bricks.core.tech_stack.frontend.vue._create_docker_configuration')
+    @patch('root_bricks.core.tech_stack.frontend.vue._check_required_tools')
+    @patch('root_bricks.core.tech_stack.frontend.vue._create_vue_project')
+    @patch('root_bricks.core.tech_stack.frontend.vue._render_vue_templates')
+    @patch('root_bricks.core.tech_stack.frontend.vue._create_docker_configuration')
     def test_setup(self, mock_create_docker, mock_render, mock_create, mock_check_tools):
         details = {
             'project_name': 'myvueapp',

@@ -1,7 +1,7 @@
 import subprocess
 import os
 import logging
-from src.root_bricks.utils.template_renderer import render_template
+from root_bricks.utils.template_renderer import render_template
 
 logging.basicConfig(
     level=logging.DEBUG,
@@ -141,6 +141,7 @@ CMD ["node", "app.js"]
 EXPOSE 3000
 """
 
+        os.makedirs(backend_dir, exist_ok=True)
         dockerfile_path = os.path.join(backend_dir, 'Dockerfile')
         with open(dockerfile_path, 'w') as dockerfile:
             dockerfile.write(dockerfile_content)

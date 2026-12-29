@@ -1,9 +1,9 @@
 # src/root_bricks/core/project_generator.py
 
 import logging
-from src.root_bricks.utils.env_setup import EnvironmentSetupError, setup_environment
-from src.root_bricks.utils.template_renderer import render_project_templates
-from src.root_bricks.utils.file_ops import create_project_structure, link_frontend_backend
+from root_bricks.utils.env_setup import EnvironmentSetupError, setup_environment
+from root_bricks.utils.template_renderer import render_project_templates
+from root_bricks.utils.file_ops import create_project_structure, link_frontend_backend
 
 # Setup logging configuration
 logging.basicConfig(
@@ -33,6 +33,7 @@ def generate_project(details: dict):
 
         # Step 1: Validate the provided details
         _validate_details(details)
+        _apply_defaults(details)
 
         # Step 2: Create the project directory structure based on the selected stack
         create_project_structure(details)
@@ -57,6 +58,34 @@ def generate_project(details: dict):
     except Exception as e:
         logging.exception("An unexpected error occurred during project generation.")
         raise
+
+def _apply_defaults(details):
+    """Fill in defaults downstream steps require but the CLI doesn't ask for.
+
+    The non-interactive CLI only collects project_name/frontend/backend/
+    database/environment, while template rendering and backend setup also
+    need backend_language, debug and database_* settings (the interactive
+    flow supplies its own values, which setdefault preserves).
+    """
+    backend_language = {
+        'django': 'python', 'flask': 'python',
+        'express': 'javascript', 'spring': 'java', 'php': 'php',
+    }.get((details.get('backend') or '').lower(), '')
+    details.setdefault('backend_language', backend_language)
+    details.setdefault('debug', details.get('environment') != 'production')
+    details.setdefault('secret_key', 'change-me-in-production')
+    details.setdefault('allowed_hosts', ['localhost', '127.0.0.1'])
+    db_defaults = {
+        'PostgreSQL': ('default_db', 'default_user', 'default_pass', 'localhost', '5432'),
+        'MySQL': ('default_db', 'default_user', 'default_pass', 'localhost', '3306'),
+        'SQLite': ('db.sqlite3', '', '', '', ''),
+        'MongoDB': ('default_db', '', '', 'localhost', '27017'),
+    }.get(details.get('database'), ('default_db', '', '', 'localhost', ''))
+    for key, value in zip(
+        ('database_name', 'database_user', 'database_password',
+         'database_host', 'database_port'), db_defaults):
+        details.setdefault(key, value)
+
 
 def _validate_details(details):
     """

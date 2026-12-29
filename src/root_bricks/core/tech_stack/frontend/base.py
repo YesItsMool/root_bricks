@@ -1,7 +1,7 @@
 import os
 import logging
 from jinja2 import Environment, FileSystemLoader
-from src.root_bricks.utils.template_renderer import render_template, static_url
+from root_bricks.utils.template_renderer import render_template, static_url
 
 logging.basicConfig(
     level=logging.DEBUG,
@@ -47,7 +47,7 @@ def _create_base_project(details: dict):
     """Creates the basic web project structure based on backend type."""
     try:
         project_name = details['project_name']
-        backend = details['backend'].lower()
+        backend = (details.get('backend') or '').lower()
 
         logging.info(f"Creating Base frontend project structure for: {project_name} with backend: {backend}")
 
@@ -88,7 +88,7 @@ def _render_base_templates(details: dict):
         env.globals['static_url'] = static_url
         
         project_name = details['project_name']
-        backend = details['backend'].lower()
+        backend = (details.get('backend') or '').lower()
 
         # Determine the correct directories based on the backend
         if backend == 'django':

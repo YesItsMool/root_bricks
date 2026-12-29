@@ -2,7 +2,7 @@
 import subprocess
 import unittest
 from unittest.mock import patch, MagicMock
-from src.root_bricks.core.tech_stack.backend.express import (
+from root_bricks.core.tech_stack.backend.express import (
     setup,
     _check_node_npm_installed,
     _create_express_project,
@@ -23,15 +23,17 @@ class TestExpressSetup(unittest.TestCase):
     @patch('os.makedirs', return_value=None)
     @patch('os.chdir')
     def test_create_express_project(self, mock_chdir, mock_makedirs, mock_subprocess):
+        import os
         _create_express_project('myexpressapp')
-        mock_makedirs.assert_called_once_with('myexpressapp', exist_ok=True)
-        mock_chdir.assert_any_call('myexpressapp')
-        mock_chdir.assert_any_call('..')
+        project_path = os.path.join(os.getcwd(), 'myexpressapp', 'backend')
+        mock_makedirs.assert_called_once_with(project_path, exist_ok=True)
+        mock_chdir.assert_any_call(project_path)
+        mock_chdir.assert_any_call(os.getcwd())
         mock_subprocess.assert_any_call(['npm', 'init', '-y'], check=True)
         mock_subprocess.assert_any_call(['npm', 'install', 'express'], check=True)
 
-    @patch('src.root_bricks.core.tech_stack.backend.express.render_template')
-    @patch('src.root_bricks.core.tech_stack.backend.express._get_jinja_env')
+    @patch('root_bricks.core.tech_stack.backend.express.render_template')
+    @patch('root_bricks.core.tech_stack.backend.express._get_jinja_env')
     def test_render_express_templates(self, mock_get_env, mock_render_template):
         details = {
             'project_name': 'myexpressapp',
@@ -47,29 +49,30 @@ class TestExpressSetup(unittest.TestCase):
             env=mock_env,
             template_name='backend/express/app.js.j2',
             context=details,
-            output_path='myexpressapp/app.js'
+            output_path='myexpressapp/backend/app.js'
         )
         mock_render_template.assert_any_call(
             env=mock_env,
             template_name='backend/express/config.js.j2',
             context=details,
-            output_path='myexpressapp/config.js'
+            output_path='myexpressapp/backend/config.js'
         )
         mock_render_template.assert_any_call(
             env=mock_env,
             template_name='backend/express/routes.js.j2',
             context=details,
-            output_path='myexpressapp/routes.js'
+            output_path='myexpressapp/backend/routes.js'
         )
         mock_render_template.assert_any_call(
             env=mock_env,
             template_name='backend/express/package.json.j2',
             context=details,
-            output_path='myexpressapp/package.json'
+            output_path='myexpressapp/backend/package.json'
         )
 
+    @patch('os.makedirs')
     @patch('builtins.open', new_callable=MagicMock)
-    def test_create_docker_configuration(self, mock_open):
+    def test_create_docker_configuration(self, mock_open, mock_makedirs):
         details = {
             'project_name': 'myexpressapp',
             'environment': 'development',
@@ -78,8 +81,8 @@ class TestExpressSetup(unittest.TestCase):
         _create_docker_configuration(details)
 
         # Check that Dockerfile and docker-compose.yml were created
-        mock_open.assert_any_call('myexpressapp/Dockerfile', 'w')
-        mock_open.assert_any_call('myexpressapp/docker-compose.yml', 'w')
+        mock_open.assert_any_call('myexpressapp/backend/Dockerfile', 'w')
+        mock_open.assert_any_call('myexpressapp/backend/docker-compose.yml', 'w')
 
         # Ensure that content was written to both files
         dockerfile_handle = mock_open.return_value.__enter__.return_value
@@ -88,10 +91,10 @@ class TestExpressSetup(unittest.TestCase):
         docker_compose_handle = mock_open.return_value.__enter__.return_value
         docker_compose_handle.write.assert_called()
 
-    @patch('src.root_bricks.core.tech_stack.backend.express._check_node_npm_installed')
-    @patch('src.root_bricks.core.tech_stack.backend.express._create_express_project')
-    @patch('src.root_bricks.core.tech_stack.backend.express._render_express_templates')
-    @patch('src.root_bricks.core.tech_stack.backend.express._create_docker_configuration')
+    @patch('root_bricks.core.tech_stack.backend.express._check_node_npm_installed')
+    @patch('root_bricks.core.tech_stack.backend.express._create_express_project')
+    @patch('root_bricks.core.tech_stack.backend.express._render_express_templates')
+    @patch('root_bricks.core.tech_stack.backend.express._create_docker_configuration')
     def test_setup(self, mock_create_docker, mock_render, mock_create, mock_check_node):
         details = {
             'project_name': 'myexpressapp',

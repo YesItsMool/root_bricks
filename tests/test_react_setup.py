@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import patch, MagicMock, mock_open
 import subprocess
-from src.root_bricks.core.tech_stack.frontend.react import (
+from root_bricks.core.tech_stack.frontend.react import (
     setup,
     _check_required_tools,
     _create_react_project,
@@ -25,8 +25,8 @@ class TestReactSetup(unittest.TestCase):
         _create_react_project('myreactapp')
         mock_subprocess.assert_called_once_with(['npx', 'create-react-app', 'myreactapp/frontend'], check=True)
 
-    @patch('src.root_bricks.core.tech_stack.frontend.react.render_template')
-    @patch('src.root_bricks.core.tech_stack.frontend.react._get_jinja_env')
+    @patch('root_bricks.core.tech_stack.frontend.react.render_template')
+    @patch('root_bricks.core.tech_stack.frontend.react._get_jinja_env')
     def test_render_react_templates(self, mock_get_env, mock_render_template):
         details = {
             'project_name': 'myreactapp',
@@ -60,10 +60,10 @@ class TestReactSetup(unittest.TestCase):
         # Ensure that content was written to both files
         mock_file().write.assert_called()
 
-    @patch('src.root_bricks.core.tech_stack.frontend.react._check_required_tools')
-    @patch('src.root_bricks.core.tech_stack.frontend.react._create_react_project')
-    @patch('src.root_bricks.core.tech_stack.frontend.react._render_react_templates')
-    @patch('src.root_bricks.core.tech_stack.frontend.react._create_docker_configuration')
+    @patch('root_bricks.core.tech_stack.frontend.react._check_required_tools')
+    @patch('root_bricks.core.tech_stack.frontend.react._create_react_project')
+    @patch('root_bricks.core.tech_stack.frontend.react._render_react_templates')
+    @patch('root_bricks.core.tech_stack.frontend.react._create_docker_configuration')
     def test_setup(self, mock_create_docker, mock_render, mock_create, mock_check_tools):
         details = {
             'project_name': 'myreactapp',

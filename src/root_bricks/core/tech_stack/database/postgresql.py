@@ -17,7 +17,7 @@ class PostgreSQLSetupError(Exception):
     """Custom exception for errors during PostgreSQL setup."""
     pass
 
-def setup(details: dict):
+def setup(details: dict | None = None):
     """
     Sets up a PostgreSQL instance by ensuring PostgreSQL is installed and
     creates a basic PostgreSQL configuration file.

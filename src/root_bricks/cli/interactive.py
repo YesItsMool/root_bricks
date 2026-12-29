@@ -2,10 +2,7 @@ import sys
 import os
 import logging
 import subprocess
-# Add the project root directory to sys.path
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../../..')))
-
-from src.root_bricks.core.project_generator import generate_project, ProjectGenerationError
+from root_bricks.core.project_generator import generate_project, ProjectGenerationError
 
 # Setup logging configuration
 logging.basicConfig(

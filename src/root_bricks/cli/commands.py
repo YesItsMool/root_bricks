@@ -3,10 +3,7 @@ import logging
 import sys
 import os
 
-# Add the project root directory to sys.path
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../../..')))
-
-from src.root_bricks.core.project_generator import generate_project, ProjectGenerationError
+from root_bricks.core.project_generator import generate_project, ProjectGenerationError
 
 # Setup logging configuration
 logging.basicConfig(
@@ -46,6 +43,7 @@ def main():
 
         # Generate the project based on the parsed arguments
         generate_project(details)
+        print("Project created successfully.")
 
     except ProjectGenerationError as e:
         logging.error(f"Project generation failed: {e}")

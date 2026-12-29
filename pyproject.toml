@@ -4,9 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "root_bricks"
-version = "0.1.0"  # Consider updating version following semantic versioning
-description = "A package to initialize project directory with custom error handling, logging, and database integration all in one place."
-readme = "README.rst"
+version = "0.1.0"
+description = "Initialise a full-stack project directory (frontend + backend + database) with templates, environment setup, logging and error handling in one place."
+readme = "README.md"
+requires-python = ">=3.9"
+keywords = ["scaffolding", "project-generator", "full-stack", "templates", "cli", "cookiecutter-alternative"]
 authors = [
   {name = "Mulchand Chandravanshi", email = "mulchandchandravanshi17@gmail.com"},
   {name = "Harshit Sahu", email = "harshitsahu.hs66@gmail.com"}
@@ -19,19 +21,17 @@ classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
     "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
-    "Programming Language :: Python :: 3.6",
-    "Programming Language :: Python :: 3.7",
-    "Programming Language :: Python :: 3.8",
+    "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Code Generators",
 ]
 license = {text = "GNU General Public License v3"}
 dependencies = [
   "jinja2>=3.0.0",
-  "requests>=2.25.1",  # Add actual dependencies here
-  # More dependencies as needed
-]
+  ]
 
 [project.optional-dependencies]
 dev = [
@@ -41,9 +41,12 @@ dev = [
     "ruff",
 ]
 
+[project.scripts]
+root-bricks = "root_bricks.cli:main"
+
 [project.urls]
 bugs = "https://github.com/YesItsMool/root_bricks/issues"
-changelog = "https://github.com/YesItsMool/root_bricks/blob/master/HISTORY.rst"
+changelog = "https://github.com/YesItsMool/root_bricks/blob/main/HISTORY.rst"
 homepage = "https://github.com/YesItsMool/root_bricks"
 
 [tool.setuptools]
@@ -62,3 +65,7 @@ warn_no_return = true
 module = "tests.*"
 allow_untyped_defs = true
 disable_error_code = "attr-defined"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

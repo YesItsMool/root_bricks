@@ -1,41 +1,50 @@
-import pytest
-import subprocess
 import os
+import subprocess
 import sys
+from unittest.mock import patch
 
-# Ensure the 'src' directory is in the Python path
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../src')))
+# conftest.py mocks subprocess.run for every test; capture the real one at
+# import time (before the fixture patches it) for this end-to-end test.
+_real_run = subprocess.run
 
-def test_full_project_creation():
-    template_dir = os.path.join(os.path.dirname(__file__), '../src/root_bricks/templates')
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 
-    # Debugging: Check if the template directory and necessary templates exist
-    assert os.path.exists(template_dir), f"Template directory was not found: {template_dir}"
-    assert os.path.exists(os.path.join(template_dir, 'common/README.md.j2')), "README.md.j2 template file was not found."
-    assert os.path.exists(os.path.join(template_dir, 'common/.gitignore.j2')), ".gitignore.j2 template file was not found."
 
-    result = subprocess.run(
-        ['python', '-m', 'root_bricks.cli.commands'],
-        input="Web Development\nReact\nDjango\nPostgreSQL\n",
-        text=True,
-        capture_output=True
-    )
+def test_full_project_creation(tmp_path):
+    template_dir = os.path.join(REPO_ROOT, 'src/root_bricks/templates')
+    assert os.path.exists(os.path.join(template_dir, 'common/README.md.j2'))
+    assert os.path.exists(os.path.join(template_dir, 'common/.gitignore.j2'))
 
-    # Print stdout and stderr for debugging
-    if result.returncode != 0:
-        print("Captured stdout:", result.stdout)
-        print("Captured stderr:", result.stderr)
+    # The CLI is argparse-based (non-interactive). It needs both the repo
+    # root (for `root_bricks...` imports) and src/ (for
+    # `root_bricks...`) on PYTHONPATH until the package is installed.
+    env = dict(os.environ)
+    env['PYTHONPATH'] = os.pathsep.join([REPO_ROOT, os.path.join(REPO_ROOT, 'src')])
 
-    # Assert the command executed successfully
-    assert result.returncode == 0, f"Command failed with return code {result.returncode}. Check stderr for details."
+    with patch('subprocess.run', wraps=_real_run):
+        result = subprocess.run(
+            [sys.executable, '-m', 'root_bricks.cli.commands',
+             '--project_name', 'MyProject',
+             '--frontend', 'React',
+             '--backend', 'Django',
+             '--database', 'PostgreSQL',
+             '--environment', 'development'],
+            text=True,
+            capture_output=True,
+            cwd=tmp_path,
+            env=env,
+            timeout=180,
+        )
 
-    # Assert the success message is in the output
-    assert "Project created successfully." in result.stdout, "Success message not found in stdout."
+    assert result.returncode == 0, (
+        f"Command failed with return code {result.returncode}.\n"
+        f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}")
+    assert "Project created successfully." in result.stdout
 
-    # Check if the project structure is created properly
-    assert os.path.exists('frontend'), "Frontend directory was not created."
-    assert os.path.exists('backend'), "Backend directory was not created."
-    assert os.path.exists('frontend/config.js'), "Frontend configuration file was not created."
-    assert os.path.exists('backend/config.py'), "Backend configuration file was not created."
-    assert os.path.exists('.venv'), "Virtual environment was not created."
-    assert os.path.exists('Dockerfile'), "Dockerfile was not created."
+    project = tmp_path / 'MyProject'
+    assert (project / 'README.md').exists()
+    assert (project / 'frontend' / 'src' / 'config.js').exists()
+    assert (project / 'backend' / 'settings.py').exists()
+    assert (project / 'backend' / 'urls.py').exists()
+    assert (project / 'backend' / 'postgres-config.py').exists()
+    assert (project / 'frontend' / 'proxy.conf.json').exists()

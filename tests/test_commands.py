@@ -3,11 +3,11 @@
 import unittest
 from unittest.mock import patch, MagicMock
 import sys
-from src.root_bricks.cli.commands import main
+from root_bricks.cli.commands import main
 
 class TestCommands(unittest.TestCase):
 
-    @patch('src.root_bricks.cli.commands.generate_project')
+    @patch('root_bricks.cli.commands.generate_project')
     def test_main_success(self, mock_generate_project):
         test_args = ['commands.py', '--project_name', 'MyProject', '--frontend', 'React', '--backend', 'Django', '--database', 'PostgreSQL', '--environment', 'production']
         with patch.object(sys, 'argv', test_args):
@@ -20,7 +20,7 @@ class TestCommands(unittest.TestCase):
                 'environment': 'production'
             })
 
-    @patch('src.root_bricks.cli.commands.generate_project', side_effect=Exception("Unexpected error"))
+    @patch('root_bricks.cli.commands.generate_project', side_effect=Exception("Unexpected error"))
     def test_main_unexpected_error(self, mock_generate_project):
         test_args = ['commands.py', '--project_name', 'MyProject', '--frontend', 'React', '--backend', 'Django', '--database', 'PostgreSQL', '--environment', 'production']
         with patch.object(sys, 'argv', test_args):

@@ -50,6 +50,9 @@ def _create_sqlite_database(db_path):
 
         # Check if the database file exists, create if it doesn't
         if not os.path.exists(db_path):
+            parent_dir = os.path.dirname(db_path)
+            if parent_dir:
+                os.makedirs(parent_dir, exist_ok=True)
             open(db_path, 'w').close()
             logging.info(f"Created SQLite database file at {db_path}.")
         else:

@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import patch, MagicMock, mock_open
 import subprocess
-from src.root_bricks.core.tech_stack.backend.spring import (
+from root_bricks.core.tech_stack.backend.spring import (
     setup,
     _check_required_tools,
     _create_spring_project,
@@ -32,8 +32,8 @@ class TestSpringSetup(unittest.TestCase):
         mock_subprocess.assert_any_call(['unzip', 'myspringapp.zip'], check=True)
         mock_chdir.assert_called_once_with('myspringapp')
 
-    @patch('src.root_bricks.core.tech_stack.backend.spring.render_template')
-    @patch('src.root_bricks.core.tech_stack.backend.spring._get_jinja_env')
+    @patch('root_bricks.core.tech_stack.backend.spring.render_template')
+    @patch('root_bricks.core.tech_stack.backend.spring._get_jinja_env')
     def test_render_spring_templates(self, mock_get_env, mock_render_template):
         details = {
             'project_name': 'myspringapp',
@@ -72,10 +72,10 @@ class TestSpringSetup(unittest.TestCase):
         # Ensure that content was written to both files
         mock_file().write.assert_called()
 
-    @patch('src.root_bricks.core.tech_stack.backend.spring._check_required_tools')
-    @patch('src.root_bricks.core.tech_stack.backend.spring._create_spring_project')
-    @patch('src.root_bricks.core.tech_stack.backend.spring._render_spring_templates')
-    @patch('src.root_bricks.core.tech_stack.backend.spring._create_docker_configuration')
+    @patch('root_bricks.core.tech_stack.backend.spring._check_required_tools')
+    @patch('root_bricks.core.tech_stack.backend.spring._create_spring_project')
+    @patch('root_bricks.core.tech_stack.backend.spring._render_spring_templates')
+    @patch('root_bricks.core.tech_stack.backend.spring._create_docker_configuration')
     def test_setup(self, mock_create_docker, mock_render, mock_create, mock_check_tools):
         details = {
             'project_name': 'myspringapp',

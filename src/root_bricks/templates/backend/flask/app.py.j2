@@ -22,4 +22,4 @@ def index():
 
 if __name__ == "__main__":
     # Run the app in debug mode if specified
-    app.run(debug={{ debug | tojson }})
+    app.run(debug={{ debug | default(false) }})
