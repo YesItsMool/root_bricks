@@ -49,7 +49,7 @@ def main():
         logging.error(f"Project generation failed: {e}")
         raise SystemExit(1)  # Exit with error code 1
 
-    except Exception as e:
+    except Exception:
         logging.exception("An unexpected error occurred during command execution.")
         raise SystemExit(1)  # Exit with error code 1
 

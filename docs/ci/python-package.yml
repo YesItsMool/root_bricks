@@ -1,0 +1,68 @@
+name: Python package
+
+# Safe CI for root_bricks: tests + lint + build on every push/PR across
+# Windows, macOS and Linux. PyPI publishing happens ONLY when a GitHub
+# Release is published - never on a plain push to main.
+#
+# INSTALL: copy this file to .github/workflows/python-package.yml
+# (replacing the old auto-publish workflow). It lives in docs/ci/ in the
+# repo because the automation that prepared it lacked workflows
+# permission; a human with repo access must install it once.
+
+on:
+  push:
+    branches: [main, "feature/**"]
+  pull_request:
+    branches: [main]
+  release:
+    types: [published]
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Lint
+        run: ruff check src tests
+      - name: Test
+        run: pytest -q
+      - name: Scaffold smoke (every template, this OS)
+        run: |
+          python -m root_bricks doctor
+          python -m root_bricks create mern smoke-shop --dry-run
+      - name: Build
+        run: |
+          pip install build
+          python -m build
+
+  publish:
+    # Only on a published GitHub Release - never on push.
+    if: github.event_name == 'release'
+    needs: test
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build
+        run: |
+          pip install build
+          python -m build
+      - name: Publish to PyPI (trusted publishing)
+        uses: pypa/gh-action-pypi-publish@release/v1

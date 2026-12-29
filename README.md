@@ -1,82 +1,101 @@
 # root_bricks
 
-A Python package to initialise a full-stack project directory — frontend,
-backend and database scaffolding, environment setup, logging and error
-handling — from one command.
+**One command, a complete project - frontend and backend already linked.**
 
-> Status: alpha (0.1.0). Built by Mulchand Chandravanshi. APIs may change.
+`root_bricks` scaffolds ready-to-run projects on **Windows, macOS and
+Linux**. Pick a template, get a working skeleton with README, `.gitignore`,
+licence, `.env.example`, tests and exact run steps - no template hunting,
+no wiring ports and API URLs by hand.
 
-## What it generates
+> Status: beta (0.2.0). Built by Mulchand Chandravanshi.
 
-Pick a frontend, a backend and a database, and `root_bricks` creates the
-project structure and renders starter templates (Jinja2) for that stack:
-
-| Layer    | Options                          |
-|----------|----------------------------------|
-| Frontend | React, Angular, Vue, Base (HTML/CSS/JS) |
-| Backend  | Django, Flask, Express, Spring, PHP    |
-| Database | PostgreSQL, MySQL, SQLite, MongoDB     |
-
-Common files (README, Dockerfile, docker-compose, Makefile, LICENSE,
-`.gitignore`, `.env` template) are generated for every project, and the
-frontend/backend are linked with matching configuration.
-
-## Install
+## Quick start
 
 ```bash
-git clone https://github.com/YesItsMool/root_bricks.git
-cd root_bricks
-pip install -e .
+pip install root-bricks        # or: pipx install root-bricks
+root-bricks list               # see templates
+root-bricks create mern my-shop --git
+cd my-shop
 ```
 
-Requires Python 3.9+. Runtime dependency: Jinja2.
+Windows PowerShell, macOS and Linux are all supported; see
+[docs/USAGE.md](docs/USAGE.md) for per-OS install and run instructions.
 
-## Usage
+## Templates
 
-Non-interactive, all options on the command line:
+| Template | What you get |
+|---|---|
+| `mern` | Linked full-stack: Express API (`/api/health`, CORS) + React/Vite frontend calling it |
+| `python-package` | Installable Python package, src layout, pytest |
+| `fastapi` | FastAPI service, health endpoint, tests |
+| `flask` | Flask app factory, health endpoint, tests |
+| `express` | Express (Node.js) API, health endpoint |
+| `react-vite` | React + Vite frontend |
+| `ml` | ML / data-science layout (data, notebooks, src, models, reports) |
+| `cli-tool` | Python CLI with console entry point |
+| `static-site` | Plain HTML/CSS/JS, no build step |
+
+Every generated project includes an answers file (`.root-bricks.json`)
+recording how it was generated - no secrets, ever.
+
+## Commands
+
+```bash
+root-bricks list                          # built-in templates
+root-bricks create <template> <name>      # non-interactive create
+root-bricks create                        # interactive wizard
+root-bricks create mern shop --dry-run    # preview, write nothing
+root-bricks create fastapi api --author "Mulchand" --license MIT --git
+root-bricks doctor                        # check Python/git/node toolchain
+root-bricks validate ./my-shop            # validate a generated project
+root-bricks --version
+python -m root_bricks list                # same CLI via module
+```
+
+Safety by default: creating into a non-empty directory is refused unless
+you pass `--force`; project names are validated against Windows filename
+rules on every platform; custom templates are **local directories only**
+(`--template-dir`, format in [docs/USAGE.md](docs/USAGE.md)) - root_bricks
+never downloads or executes remote templates or hooks.
+
+Defaults can live in a `root-bricks.json` config file
+(`author`, `license`, `template`, `git`).
+
+## Legacy full-stack generator
+
+The original stack-picker is still available - pick frontend, backend and
+database separately and root_bricks links them:
 
 ```bash
 root-bricks run --project_name MyApp --frontend React \
     --backend Django --database PostgreSQL --environment production
-```
-
-Or start the interactive wizard and answer the prompts:
-
-```bash
 root-bricks interactive
 ```
 
-`--environment` accepts `development` (default) or `production`.
+Frontend: React / Angular / Vue / Base. Backend: Django / Flask /
+Express / Spring / PHP. Database: PostgreSQL / MySQL / SQLite / MongoDB.
+
+## Why not cookiecutter / create-vite / uv?
+
+They are excellent at one layer or at generic templating. root_bricks is
+opinionated full-stack assembly: the value is the seams between layers -
+matching env vars, ports, CORS and API URLs - from one beginner-friendly
+command. Full comparison: [docs/RESEARCH.md](docs/RESEARCH.md).
 
 ## Development
 
 ```bash
+git clone https://github.com/YesItsMool/root_bricks.git
+cd root_bricks
 pip install -e ".[dev]"
 pytest
+ruff check src tests
+python -m build
 ```
 
-The test suite covers the per-stack setup modules, template rendering,
-file operations, environment setup and the CLI. CI runs the suite on
-Python 3.9–3.12 for every push and pull request.
+See [CONTRIBUTING.md](CONTRIBUTING.md), [CHANGELOG.md](CHANGELOG.md) and
+[ROADMAP.md](ROADMAP.md).
 
-## Project layout
+## Licence
 
-```
-src/root_bricks/
-├── cli/            # command-line interface (run + interactive)
-├── config/         # stack configuration notes and defaults
-├── core/           # project generator + per-stack setup modules
-│   └── tech_stack/ # frontend / backend / database setup
-├── templates/      # Jinja2 templates rendered into new projects
-└── utils/          # file ops, template renderer, env setup, logging
-tests/              # pytest suite mirroring the modules above
-```
-
-## License
-
-GNU General Public License v3 — see [LICENSE](LICENSE).
-
-## Credits
-
-Originally scaffolded with Cookiecutter and the
-`audreyr/cookiecutter-pypackage` template.
+GNU General Public License v3 - see [LICENSE](LICENSE).
