@@ -1,0 +1,29 @@
+# {{ project_name }} — run every test suite (PowerShell); stops on failure.
+$ErrorActionPreference = "Stop"
+Set-Location (Join-Path $PSScriptRoot "..")
+
+function Invoke-Step {
+    param([string]$Name, [scriptblock]$Body)
+    Write-Host "==> $Name"
+    & $Body
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
+{% if 'fastapi' in bricks %}
+Invoke-Step "Backend tests (pytest)" {
+    Push-Location backend
+    try { python -m pytest -q } finally { Pop-Location }
+}
+{% endif %}{% if 'express' in bricks %}
+Invoke-Step "Backend tests (node:test)" {
+    Push-Location backend
+    try { npm test } finally { Pop-Location }
+}
+{% endif %}{% if 'react-vite' in bricks %}
+Invoke-Step "Frontend production build" {
+    Push-Location frontend
+    try { npm run build } finally { Pop-Location }
+}
+{% endif %}{% if 'fastapi' not in bricks and 'express' not in bricks and 'react-vite' not in bricks %}
+Write-Host "No test suites in this project composition."
+{% endif %}
+Write-Host "All checks passed."

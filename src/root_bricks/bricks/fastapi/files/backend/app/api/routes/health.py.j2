@@ -1,0 +1,29 @@
+"""Health endpoints for load balancers, Docker and humans."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter
+
+from app import __version__
+from app.core.config import get_settings
+from app.services.items import item_service
+
+router = APIRouter(tags=["health"])
+
+
+@router.get("/health")
+def health() -> dict[str, str]:
+    """Liveness: the process is up and routing requests."""
+    settings = get_settings()
+    return {
+        "status": "ok",
+        "project": settings.project_name,
+        "environment": settings.environment,
+        "version": __version__,
+    }
+
+
+@router.get("/health/ready")
+def readiness() -> dict[str, object]:
+    """Readiness: dependencies the app needs are reachable."""
+    return {"status": "ready", "items": item_service.count()}

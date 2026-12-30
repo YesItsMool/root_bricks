@@ -1,0 +1,46 @@
+"""Items CRUD endpoints. Thin HTTP layer over :class:`ItemService`."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Query, Response, status
+
+from app.schemas.item import ItemCreate, ItemRead, ItemUpdate
+from app.services.items import item_service
+
+router = APIRouter(prefix="/items", tags=["items"])
+
+
+@router.get("", response_model=list[ItemRead])
+def list_items(
+    q: str | None = Query(default=None, description="Search name/description"),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> list[ItemRead]:
+    """List items, newest storage order first by id, with search + paging."""
+    items = item_service.list_items(query=q, limit=limit, offset=offset)
+    return [ItemRead.model_validate(item) for item in items]
+
+
+@router.post("", response_model=ItemRead, status_code=status.HTTP_201_CREATED)
+def create_item(payload: ItemCreate) -> ItemRead:
+    """Create an item. Duplicate names return 409, invalid payloads 422."""
+    return ItemRead.model_validate(item_service.create_item(payload))
+
+
+@router.get("/{item_id}", response_model=ItemRead)
+def get_item(item_id: int) -> ItemRead:
+    """Fetch one item or 404."""
+    return ItemRead.model_validate(item_service.get_item(item_id))
+
+
+@router.patch("/{item_id}", response_model=ItemRead)
+def update_item(item_id: int, payload: ItemUpdate) -> ItemRead:
+    """Partially update an item or 404."""
+    return ItemRead.model_validate(item_service.update_item(item_id, payload))
+
+
+@router.delete("/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_item(item_id: int) -> Response:
+    """Delete an item or 404."""
+    item_service.delete_item(item_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

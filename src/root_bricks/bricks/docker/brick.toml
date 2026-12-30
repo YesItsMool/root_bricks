@@ -1,0 +1,22 @@
+[brick]
+name = "docker"
+version = "1.0.0"
+category = "infra"
+description = "Docker Compose stack and Dockerfiles wiring backend, frontend and database services."
+requires = ["base"]
+conflicts = []
+provides = ["containers"]
+exclusive = []
+tags = ["docker", "compose", "infra"]
+
+[[conditional]]
+path = "backend/Dockerfile"
+when = "'fastapi' in bricks or 'express' in bricks"
+
+[[conditional]]
+path = "frontend/Dockerfile"
+when = "'react-vite' in bricks"
+
+[[conditional]]
+path = "frontend/nginx.conf"
+when = "'react-vite' in bricks"

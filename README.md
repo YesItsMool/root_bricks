@@ -1,101 +1,131 @@
 # root_bricks
 
-**One command, a complete project - frontend and backend already linked.**
+A composable project-assembly platform. Instead of picking one monolithic
+template, you compose **bricks** — backend, frontend, database, docker, CI,
+testing — and root_bricks resolves them through a dependency graph into a
+complete, linked, production-shaped project: ports, CORS, API URL and env
+vars already wired, generated code layered (routes/services/models) and
+tested, plus a manifest + lockfile so the project can be inspected,
+validated, extended and upgraded over its life.
 
-`root_bricks` scaffolds ready-to-run projects on **Windows, macOS and
-Linux**. Pick a template, get a working skeleton with README, `.gitignore`,
-licence, `.env.example`, tests and exact run steps - no template hunting,
-no wiring ports and API URLs by hand.
-
-> Status: beta (0.2.0). Built by Mulchand Chandravanshi.
+> Status: **0.3.0.dev0 — v3 redesign in progress** (Wave 1 foundation +
+> Wave 2 brick library core landed; see [ROADMAP.md](ROADMAP.md)).
+> The v2 template engine and the legacy generator still work; see
+> "Compatibility" below.
 
 ## Quick start
 
 ```bash
-pip install root-bricks        # or: pipx install root-bricks
-root-bricks list               # see templates
-root-bricks create mern my-shop --git
-cd my-shop
+pip install root_bricks   # once 0.3 is released; today: pip install -e .
+
+# Full-stack preset: FastAPI + React-Vite + Postgres + Docker + CI + testing
+root-bricks create my-app --preset fastapi-react-postgres
+
+# MERN: Express + React-Vite + MongoDB + Docker + CI + testing
+root-bricks create shop --preset mern --yes
+
+# Compose your own
+root-bricks create api-only --brick fastapi --brick postgres --brick docker
+
+# Preview before writing anything (plan = file list, diff = unified diff)
+root-bricks plan my-app --preset mern
+root-bricks diff my-app --preset mern
+
+# Explore
+root-bricks list                 # bricks, presets, legacy templates
+root-bricks info fastapi         # variables, requirements, conflicts
+root-bricks doctor               # toolchain + registry health check
+root-bricks validate ./my-app    # manifest + lockfile hash check
 ```
 
-Windows PowerShell, macOS and Linux are all supported; see
-[docs/USAGE.md](docs/USAGE.md) for per-OS install and run instructions.
+`python -m root_bricks` works everywhere `root-bricks` does. Every command
+accepts `--json` for machine-readable output and uses documented exit codes
+(0 ok, 1 runtime/not-found, 2 usage, 3 validation, 4 brick conflict).
 
-## Templates
+## How it works
 
-| Template | What you get |
-|---|---|
-| `mern` | Linked full-stack: Express API (`/api/health`, CORS) + React/Vite frontend calling it |
-| `python-package` | Installable Python package, src layout, pytest |
-| `fastapi` | FastAPI service, health endpoint, tests |
-| `flask` | Flask app factory, health endpoint, tests |
-| `express` | Express (Node.js) API, health endpoint |
-| `react-vite` | React + Vite frontend |
-| `ml` | ML / data-science layout (data, notebooks, src, models, reports) |
-| `cli-tool` | Python CLI with console entry point |
-| `static-site` | Plain HTML/CSS/JS, no build step |
-
-Every generated project includes an answers file (`.root-bricks.json`)
-recording how it was generated - no secrets, ever.
-
-## Commands
-
-```bash
-root-bricks list                          # built-in templates
-root-bricks create <template> <name>      # non-interactive create
-root-bricks create                        # interactive wizard
-root-bricks create mern shop --dry-run    # preview, write nothing
-root-bricks create fastapi api --author "Mulchand" --license MIT --git
-root-bricks doctor                        # check Python/git/node toolchain
-root-bricks validate ./my-shop            # validate a generated project
-root-bricks --version
-python -m root_bricks list                # same CLI via module
+```
+ProjectSpec ──► resolve ──► variables ──► render ──► plan ──► apply
+ (name,        dependency   merge +      Jinja2     file     transactional
+  bricks/       graph,       derived      per brick  actions  write +
+  preset,      conflicts,   wiring       + cond.    + diff   rollback +
+  variables)   cycles                    files               manifest/lock
 ```
 
-Safety by default: creating into a non-empty directory is refused unless
-you pass `--force`; project names are validated against Windows filename
-rules on every platform; custom templates are **local directories only**
-(`--template-dir`, format in [docs/USAGE.md](docs/USAGE.md)) - root_bricks
-never downloads or executes remote templates or hooks.
+- **Bricks** are real directories (`src/root_bricks/bricks/<name>/`) with a
+  `brick.toml` (version, category, `requires`/`conflicts`/`provides`/
+  `exclusive` capabilities, typed variable schema, conditional files, hooks)
+  and a `files/` tree of real template files. No templates-as-strings.
+- **Shared variable contract**: bricks agree on names (`backend_port`,
+  `frontend_port`, `api_base_url`, `cors_origins`, `database_url`,
+  `mongodb_uri`, …) so composition wires itself. Derived values are computed
+  by the engine and can be overridden.
+- **Plan → diff → apply** (Terraform-style): nothing is written until you
+  apply; apply is transactional with rollback; overwriting files you edited
+  is refused unless `--force`; files root_bricks manages (lockfile hash
+  match) can be updated safely — that's what makes `add`/`update` possible.
+- **Registry**: built-in bricks, local directories
+  (`ROOT_BRICKS_BRICK_PATHS`, config `brick_paths`), and installed plugins
+  via the `root_bricks.bricks` entry-point group.
+- **Answers files** (YAML/JSON/TOML) + `--set key=value` + interactive
+  prompts + user config defaults, in that precedence order.
 
-Defaults can live in a `root-bricks.json` config file
-(`author`, `license`, `template`, `git`).
+## Built-in bricks (Wave 2)
 
-## Legacy full-stack generator
+| Brick | Category | What you get |
+|---|---|---|
+| `base` | base | README, LICENSE, .gitignore, .env.example, architecture doc — all conditional on the selected stack |
+| `fastapi` | backend | Layered FastAPI app (routes/services/models/schemas/repositories), pydantic-settings config, CORS from env, items CRUD, TestClient test suite |
+| `express` | backend | ESM Express app (routes/services/middleware), node:test suite, Mongoose wiring when `mongodb` is selected |
+| `react-vite` | frontend | React + Vite app, `/api` proxy to the backend, API client, item list UI with loading/error states |
+| `postgres` | database | init SQL (schema, indexes, seed), `database_url` wiring |
+| `mongodb` | database | init script (collections, indexes, seed), `mongodb_uri` wiring |
+| `docker` | infra | docker-compose with conditional services/healthchecks/volumes, per-stack Dockerfiles, nginx for the frontend |
+| `github-actions-ci` | ci | Conditional CI jobs per selected stack + dependabot |
+| `testing` | testing | Makefile targets, test scripts (sh + PowerShell), testing guide, pre-commit |
 
-The original stack-picker is still available - pick frontend, backend and
-database separately and root_bricks links them:
+Presets: `mern`, `fastapi-react-postgres`, `fastapi-api`, `express-api`.
 
-```bash
-root-bricks run --project_name MyApp --frontend React \
-    --backend Django --database PostgreSQL --environment production
-root-bricks interactive
+Generated apps are verified in this repo's own test suite: the generated
+FastAPI test suite runs under pytest, generated JavaScript passes
+`node --check`, and both full-stack presets are pinned by golden snapshots.
+
+## Python API
+
+```python
+from root_bricks.api import create_project, plan_project, list_bricks
+from root_bricks.core.model import ProjectSpec
+
+spec = ProjectSpec(name="my-app", preset="mern",
+                   variables={"author": "You", "backend_port": 5001})
+plan = plan_project(spec)          # inspect plan.actions / plan.diff(...)
+result = create_project(spec)      # transactional write + manifest/lockfile
 ```
 
-Frontend: React / Angular / Vue / Base. Backend: Django / Flask /
-Express / Spring / PHP. Database: PostgreSQL / MySQL / SQLite / MongoDB.
+## Compatibility
 
-## Why not cookiecutter / create-vite / uv?
-
-They are excellent at one layer or at generic templating. root_bricks is
-opinionated full-stack assembly: the value is the seams between layers -
-matching env vars, ports, CORS and API URLs - from one beginner-friendly
-command. Full comparison: [docs/RESEARCH.md](docs/RESEARCH.md).
+- v2 form still works: `root-bricks create fastapi my-api -o DIR`,
+  `init`/`new` aliases, `--dry-run`, legacy templates in `list`.
+- Legacy full-stack generator: `root-bricks run --project_name ...` and
+  `root-bricks interactive` are unchanged (see [docs/LEGACY.md](docs/LEGACY.md)).
+- Python ≥ 3.10. Windows/macOS/Linux by design (pathlib, LF newlines,
+  Windows-safe names); CI matrix in `docs/ci/` (not yet installed — see
+  ROADMAP; main must not be merged into until the safe workflow replaces
+  the auto-publish one).
 
 ## Development
 
 ```bash
-git clone https://github.com/YesItsMool/root_bricks.git
-cd root_bricks
 pip install -e ".[dev]"
-pytest
+python -m pytest -q        # legacy + v3 suites
 ruff check src tests
-python -m build
+mypy src                   # strict on new code; legacy overrides documented
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md), [CHANGELOG.md](CHANGELOG.md) and
-[ROADMAP.md](ROADMAP.md).
+Architecture and decision records: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Wave plan: [ROADMAP.md](ROADMAP.md). Changelog: [CHANGELOG.md](CHANGELOG.md).
+Contributing: [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Licence
+## License
 
-GNU General Public License v3 - see [LICENSE](LICENSE).
+GPL-3.0 (see [LICENSE](LICENSE)).

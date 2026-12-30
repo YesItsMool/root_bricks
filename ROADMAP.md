@@ -1,31 +1,56 @@
-# Roadmap
+# Roadmap — v3 wave plan
 
-Positioning (see docs/RESEARCH.md): opinionated full-stack assembly -
-one command, frontend + backend + database already linked. Not a generic
-template engine.
+root_bricks is being rebuilt as a composable project-assembly platform
+(bricks + dependency graph + plan/diff/apply + lifecycle tooling) in
+continuous waves. Each wave ends green: tests pass, committed to
+`feature/platform-v3`, draft PR updated, summary reported. The loop does
+not declare itself done — every wave is a real, verified increment.
+Architecture: docs/ARCHITECTURE.md. Research: docs/RESEARCH.md.
 
-## Now (0.2.x)
-- [x] 9 built-in templates, linked MERN, dry-run/force safety, doctor,
-      validate, custom local templates, answers file, config defaults
-- [ ] Install safe CI (docs/ci/) - matrix Windows/macOS/Linux x Python
-      3.10-3.13; publish to PyPI only on release/tag
-- [ ] Real-machine smoke tests on Windows and macOS
-- [ ] Tier the legacy stack matrix: Tier 1 boot-tested and marketed,
-      Tier 2 labelled experimental
+## Wave 1 — Foundation ✅ (0.3.0.dev0)
+- [x] Domain model (ProjectSpec, Brick, Variable schema), dependency/
+      conflict graph with cycle detection
+- [x] Plan -> diff -> apply, transactional writer with rollback,
+      manifest + lockfile
+- [x] Registry (built-in + local dirs + entry-point plugins)
+- [x] Jinja2 renderer (filters, conditional files, filename templating,
+      binary passthrough), lifecycle hooks
+- [x] CLI skeleton with --json + exit codes, public Python API
 
-## Next (0.3.x)
-- [ ] `root-bricks add <layer>` - add a backend/frontend to an existing
-      generated project, wiring env/ports automatically
-- [ ] Update awareness: `check-update` compares answers file with the
-      installed template version and shows a diff before regenerating
-- [ ] Declarative local template packs (multiple templates per directory)
-- [ ] docker-compose in linked templates with healthchecks
+## Wave 2 — Brick library core ✅ core landed, expanding
+- [x] base, fastapi, express, react-vite, postgres, mongodb, docker,
+      github-actions-ci, testing as real directories
+- [x] Linked presets: mern, fastapi-react-postgres, fastapi-api, express-api
+- [ ] More backends (Django, Flask, NestJS, Spring), frontends (Next.js,
+      Vue, Angular), databases (MySQL, SQLite, Redis)
+- [ ] Persistence wiring in generated apps (SQLAlchemy / Mongoose
+      repositories replacing the in-memory seam)
 
-## Later
-- [ ] Template diff/regenerate with conflict prompts (no silent overwrite)
-- [ ] Presets (`--preset saas`, `--preset api-only`) with flag parity
+## Wave 3 — Generated-app depth
+- [ ] Auth bricks (JWT, session, OAuth), observability, lint/format, docs
+- [ ] Generated apps boot + pass own tests in CI for every preset
+- [ ] Docker images actually built in CI (compose up smoke test)
+
+## Wave 4 — Lifecycle
+- [ ] `add` brick into an existing generated project (engine already
+      supports managed re-apply; needs CLI + conflict UX)
+- [ ] `update`/migrate generated projects to newer brick versions
+- [ ] Remote git templates with version pinning + cache
+
+## Wave 5 — Experience
+- [ ] TUI wizard, shell completions, doctor depth
+- [ ] MkDocs docs site, examples gallery
+- [ ] Install safe CI (docs/ci/): Windows/macOS/Linux x Python 3.10-3.13,
+      publish only on release — prerequisite for any merge to main
+
+## Wave 6 — Hardening + release
+- [ ] Security pass (hook trust model, remote-template verification,
+      supply chain), release engineering, PyPI readiness
+
+## Wave 7+ — Keep going
+- [ ] New bricks, deeper generated code, ecosystem. Version keeps rising.
 
 ## Never
-- Remote template downloads or code-executing hooks
 - Silent overwrites, committed secrets, marketing untested combinations
-- Monorepo task-running / config-as-code synthesis (Nx/projen territory)
+- Merging to main while the old workflow auto-publishes to PyPI
+- Declaring the platform "done" while a wave can still add real value

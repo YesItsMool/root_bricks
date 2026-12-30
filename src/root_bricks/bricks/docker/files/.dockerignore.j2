@@ -1,0 +1,13 @@
+# Keep build contexts small and secrets out of images.
+.git
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+{% if 'fastapi' in bricks %}**/__pycache__
+**/.venv
+**/.pytest_cache
+{% endif %}{% if 'express' in bricks or 'react-vite' in bricks %}**/node_modules
+{% endif %}{% if 'react-vite' in bricks %}frontend/dist
+{% endif %}.root-bricks

@@ -1,0 +1,47 @@
+-- {{ project_name }} — PostgreSQL schema for the items resource.
+-- Applied automatically by Docker Compose (docker-entrypoint-initdb.d) on
+-- first database creation, or manually:  psql "$DATABASE_URL" -f init.sql
+-- Safe to re-run: every statement is idempotent.
+
+BEGIN;
+
+CREATE TABLE IF NOT EXISTS items (
+    id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name        VARCHAR(120) NOT NULL CHECK (char_length(btrim(name)) > 0),
+    description TEXT NOT NULL DEFAULT '' CHECK (char_length(description) <= 1000),
+    quantity    INTEGER NOT NULL DEFAULT 0 CHECK (quantity >= 0 AND quantity <= 100000),
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Item names are unique case-insensitively, matching the API's 409 rule.
+CREATE UNIQUE INDEX IF NOT EXISTS items_name_unique_idx
+    ON items (lower(name));
+
+CREATE INDEX IF NOT EXISTS items_created_at_idx
+    ON items (created_at DESC);
+
+-- Keep updated_at honest on every UPDATE.
+CREATE OR REPLACE FUNCTION set_items_updated_at()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    NEW.updated_at := now();
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS items_set_updated_at ON items;
+CREATE TRIGGER items_set_updated_at
+    BEFORE UPDATE ON items
+    FOR EACH ROW
+    EXECUTE FUNCTION set_items_updated_at();
+
+-- Seed rows (same demo data the in-memory repository starts with).
+INSERT INTO items (name, description, quantity) VALUES
+    ('Welcome item', 'Seeded by root_bricks — edit or delete me.', 1),
+    ('Second item', 'Try creating your own item from the frontend form.', 5)
+ON CONFLICT (lower(name)) DO NOTHING;
+
+COMMIT;

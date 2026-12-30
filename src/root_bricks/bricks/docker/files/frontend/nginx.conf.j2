@@ -1,0 +1,33 @@
+# Serves the SPA build and (when a backend is present) proxies /api to it,
+# so the frontend also works with an empty VITE_API_URL.
+server {
+    listen 80;
+    server_name _;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    gzip on;
+    gzip_types text/css application/javascript application/json image/svg+xml;
+
+    location /assets/ {
+        # Vite emits content-hashed asset names: cache them hard.
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        try_files $uri =404;
+    }
+{% if 'fastapi' in bricks or 'express' in bricks %}
+    location /api/ {
+        proxy_pass http://backend:{{ backend_port }};
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+{% endif %}
+    location / {
+        # SPA fallback: unknown paths are client-side routes.
+        try_files $uri $uri/ /index.html;
+    }
+}

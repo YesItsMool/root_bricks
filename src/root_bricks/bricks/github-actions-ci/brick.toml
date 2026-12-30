@@ -1,0 +1,10 @@
+[brick]
+name = "github-actions-ci"
+version = "1.0.0"
+category = "ci"
+description = "GitHub Actions CI with conditional backend/frontend jobs and Dependabot updates."
+requires = ["base"]
+conflicts = []
+provides = ["ci"]
+exclusive = []
+tags = ["ci", "github-actions", "dependabot"]

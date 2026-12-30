@@ -1,0 +1,30 @@
+[brick]
+name = "express"
+version = "1.0.0"
+category = "backend"
+description = "Express (ESM) backend with layered items CRUD, CORS, error handling and node:test tests."
+requires = ["base"]
+conflicts = []
+provides = ["backend", "node", "api"]
+exclusive = ["backend"]
+tags = ["api", "node", "express", "rest"]
+
+[[variables]]
+name = "backend_port"
+type = "int"
+default = 5000
+prompt = "Backend port"
+description = "Port the Express backend listens on."
+minimum = 1
+maximum = 65535
+
+[[variables]]
+name = "node_version"
+type = "str"
+default = "20"
+prompt = "Node.js version"
+description = "Node.js version used in Docker and CI."
+
+[[conditional]]
+path = "backend/src/db/mongo.js"
+when = "'mongodb' in bricks"

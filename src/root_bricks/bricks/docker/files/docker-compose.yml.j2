@@ -1,0 +1,85 @@
+# {{ project_name }} — full stack via Docker Compose.
+# Usage: cp .env.example .env && docker compose up --build
+name: {{ project_slug }}
+
+services:
+{% if 'fastapi' in bricks or 'express' in bricks %}  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    environment:
+      BACKEND_PORT: "{{ backend_port }}"
+      CORS_ORIGINS: "{{ cors_origins | default('http://localhost:5173') }}"
+{% if 'postgres' in bricks %}      DATABASE_URL: "postgresql://app:app@postgres:5432/{{ project_slug }}"
+{% endif %}{% if 'mongodb' in bricks %}      MONGODB_URI: "mongodb://mongodb:27017/{{ project_slug }}"
+{% endif %}    ports:
+      - "{{ backend_port }}:{{ backend_port }}"
+{% if 'postgres' in bricks or 'mongodb' in bricks %}    depends_on:
+{% if 'postgres' in bricks %}      postgres:
+        condition: service_healthy
+{% endif %}{% if 'mongodb' in bricks %}      mongodb:
+        condition: service_healthy
+{% endif %}{% endif %}    healthcheck:
+{% if 'fastapi' in bricks %}      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:{{ backend_port }}/api/health', timeout=3)"]
+{% else %}      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:{{ backend_port }}/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+{% endif %}      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+{% endif %}{% if 'react-vite' in bricks %}  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        # Browser-visible API origin; empty would use the nginx /api proxy.
+        VITE_API_URL: "{{ api_base_url | default('http://localhost:8000') }}"
+    restart: unless-stopped
+    ports:
+      - "{{ frontend_port }}:80"
+{% if 'fastapi' in bricks or 'express' in bricks %}    depends_on:
+      backend:
+        condition: service_healthy
+{% endif %}    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+{% endif %}{% if 'postgres' in bricks %}  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+      POSTGRES_DB: "{{ project_slug }}"
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./db/postgres/init.sql:/docker-entrypoint-initdb.d/001-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d {{ project_slug }}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+{% endif %}{% if 'mongodb' in bricks %}  mongodb:
+    image: mongo:7
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+      - ./db/mongodb/init.js:/docker-entrypoint-initdb.d/001-init.js:ro
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+{% endif %}{% if 'postgres' in bricks or 'mongodb' in bricks %}
+volumes:
+{% if 'postgres' in bricks %}  postgres_data:
+{% endif %}{% if 'mongodb' in bricks %}  mongodb_data:
+{% endif %}{% endif %}

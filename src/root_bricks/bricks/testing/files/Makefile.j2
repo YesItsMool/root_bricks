@@ -1,0 +1,30 @@
+# {{ project_name }} — common developer tasks. Run `make help` for the list.
+.DEFAULT_GOAL := help
+.PHONY: help test lint build{% if 'docker' in bricks %} up down{% endif %}
+
+help: ## Show available targets
+	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
+
+test: ## Run all test suites
+{% if 'fastapi' in bricks %}	cd backend && python -m pytest -q
+{% endif %}{% if 'express' in bricks %}	cd backend && npm test
+{% endif %}{% if 'react-vite' in bricks %}	cd frontend && npm run build
+{% endif %}{% if 'fastapi' not in bricks and 'express' not in bricks and 'react-vite' not in bricks %}	@echo "No test suites in this project composition."
+{% endif %}
+lint: ## Lint and syntax-check everything
+{% if 'fastapi' in bricks %}	cd backend && ruff check app tests
+{% endif %}{% if 'express' in bricks %}	cd backend && find src tests -name '*.js' -print0 | xargs -0 -n1 node --check
+{% endif %}{% if 'react-vite' in bricks %}	cd frontend && node --check vite.config.js && node --check src/api/client.js
+{% endif %}{% if 'fastapi' not in bricks and 'express' not in bricks and 'react-vite' not in bricks %}	@echo "Nothing to lint in this project composition."
+{% endif %}
+build: ## Build production artifacts
+{% if 'react-vite' in bricks %}	cd frontend && npm run build
+{% endif %}{% if 'docker' in bricks %}	docker compose build
+{% endif %}{% if 'react-vite' not in bricks and 'docker' not in bricks %}	@echo "Nothing to build in this project composition."
+{% endif %}{% if 'docker' in bricks %}
+up: ## Start the full stack with Docker Compose
+	docker compose up --build
+
+down: ## Stop the Docker Compose stack
+	docker compose down
+{% endif %}

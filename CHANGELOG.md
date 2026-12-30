@@ -3,6 +3,47 @@
 All notable changes to root_bricks. Format follows
 [Keep a Changelog](https://keepachangelog.com/); versions follow SemVer.
 
+## [0.3.0.dev0] - unreleased (feature/platform-v3, Wave 1 + Wave 2 core)
+
+Complete large-scale redesign: from 9 monolithic templates to a composable
+bricks platform. v2 (PR #15) kept as reference only, unmerged.
+
+### Added
+- Domain model: `ProjectSpec`, `Brick`, typed `Variable` schema
+  (types/choices/regex/bounds/defaults/prompts/secrets), `Preset`.
+- Dependency/conflict graph: transitive `requires`, explicit conflicts,
+  exclusive-capability collisions, cycle detection with path reporting.
+- Plan -> diff -> apply: in-memory rendering, duplicate-path conflict
+  detection, unified diffs, transactional writes with rollback,
+  managed-file updates via lockfile hashes, manifest + lockfile in every
+  generated project (`.root-bricks/`).
+- Registry: built-in bricks, local directories (`ROOT_BRICKS_BRICK_PATHS`,
+  config `brick_paths`), entry-point plugins (`root_bricks.bricks`).
+- Real Jinja2 renderer: StrictUndefined, filters, conditional files with a
+  safe expression evaluator (no eval), filename templating, binary
+  passthrough, lifecycle hooks (`post_apply`).
+- Brick library as real directories of real files: `base`, `fastapi`
+  (layered routes/services/models/schemas, own test suite), `express`,
+  `react-vite`, `postgres`, `mongodb`, `docker`, `github-actions-ci`,
+  `testing`; presets `mern`, `fastapi-react-postgres`, `fastapi-api`,
+  `express-api` with ports/CORS/API-URL/env wired.
+- CLI: `create` (flags + answers file + interactive), `list`, `info`,
+  `plan`, `diff`, `validate`, `doctor`, `config`, `--json` everywhere,
+  documented exit codes, `python -m root_bricks`.
+- Public Python API (`root_bricks.api`).
+- Tests: 261 new (unit + integration + golden snapshots for both
+  full-stack presets + generated-app execution), mypy strict + ruff clean
+  on new code, docs/ARCHITECTURE.md with ADRs, docs/LEGACY.md quarantine.
+
+### Changed
+- Version 0.3.0.dev0; dependencies now jinja2 + pyyaml (+ tomli on <3.11).
+- README/ROADMAP rewritten around the wave plan.
+
+### Kept
+- v2 template form (`create <template> <name>`) and legacy generator
+  (`run`/`interactive`) unchanged; all 222 legacy tests still pass.
+- Nothing published; `main` untouched (old workflow auto-publishes to PyPI).
+
 ## [0.2.0] - unreleased (feature/platform-v2)
 
 ### Added

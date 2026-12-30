@@ -1,0 +1,127 @@
+# {{ project_name }}
+
+{{ description }}
+{% if author %}
+Maintained by {{ author }}.
+{% endif %}
+## Stack
+
+| Layer | Technology |
+| --- | --- |
+{% if 'fastapi' in bricks %}| Backend | FastAPI (Python {{ python_version }}) on port {{ backend_port }} |
+{% endif %}{% if 'express' in bricks %}| Backend | Express (Node.js {{ node_version }}) on port {{ backend_port }} |
+{% endif %}{% if 'react-vite' in bricks %}| Frontend | React + Vite on port {{ frontend_port }} |
+{% endif %}{% if 'postgres' in bricks %}| Database | PostgreSQL |
+{% endif %}{% if 'mongodb' in bricks %}| Database | MongoDB |
+{% endif %}{% if 'docker' in bricks %}| Infrastructure | Docker Compose |
+{% endif %}{% if 'github-actions-ci' in bricks %}| CI | GitHub Actions |
+{% endif %}
+## Quick start
+{% if 'docker' in bricks %}
+### With Docker Compose (recommended)
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+{% if 'react-vite' in bricks %}
+- Frontend: http://localhost:{{ frontend_port }}
+{% endif %}{% if 'fastapi' in bricks or 'express' in bricks %}
+- Backend API: {{ api_base_url | default('http://localhost:8000') }}/api/items
+- Health check: {{ api_base_url | default('http://localhost:8000') }}/api/health
+{% endif %}
+Stop everything with `docker compose down` (add `-v` to also drop database volumes).
+{% endif %}
+### Run locally
+{% if 'postgres' in bricks %}
+Start PostgreSQL first (or point `DATABASE_URL` at an existing server) and
+apply `db/postgres/init.sql`; see `db/postgres/README.md`.
+{% endif %}{% if 'mongodb' in bricks %}
+Start MongoDB first (or point `MONGODB_URI` at an existing server) and run
+`db/mongodb/init.js` with `mongosh`; see `db/mongodb/README.md`.
+{% endif %}{% if 'fastapi' in bricks %}
+Backend (FastAPI):
+
+```bash
+cd backend
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+uvicorn app.main:app --reload --port {{ backend_port }}
+```
+
+Interactive API docs: {{ api_base_url | default('http://localhost:8000') }}/docs
+{% endif %}{% if 'express' in bricks %}
+Backend (Express):
+
+```bash
+cd backend
+npm install
+npm run dev
+```
+
+The API listens on {{ api_base_url | default('http://localhost:8000') }} (`/api/items`, `/api/health`).
+{% endif %}{% if 'react-vite' in bricks %}
+Frontend (React + Vite):
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open http://localhost:{{ frontend_port }}. In development, Vite proxies
+`/api` requests to {{ api_base_url | default('http://localhost:8000') }}, so no CORS setup is needed locally.
+{% endif %}
+## Configuration
+
+Copy `.env.example` to `.env` and adjust. Key variables:
+
+| Variable | Purpose |
+| --- | --- |
+{% if 'fastapi' in bricks or 'express' in bricks %}| `BACKEND_PORT` | Backend listen port (default {{ backend_port }}) |
+| `CORS_ORIGINS` | Comma-separated browser origins allowed to call the API |
+{% endif %}{% if 'react-vite' in bricks %}| `VITE_API_URL` | API base URL baked into the frontend build (empty = same origin) |
+{% endif %}{% if 'postgres' in bricks %}| `DATABASE_URL` | PostgreSQL connection URL |
+{% endif %}{% if 'mongodb' in bricks %}| `MONGODB_URI` | MongoDB connection URI |
+{% endif %}
+## API
+
+The backend exposes a small items resource used by the frontend:
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/api/health` | Liveness check |
+| `GET` | `/api/items` | List items (`?q=search&limit=50&offset=0`) |
+| `POST` | `/api/items` | Create an item (`name`, `description`, `quantity`) |
+| `GET` | `/api/items/{id}` | Fetch one item |
+| `PATCH` | `/api/items/{id}` | Update fields of an item |
+| `DELETE` | `/api/items/{id}` | Delete an item |
+
+## Project layout
+
+```text
+.
+{% if 'fastapi' in bricks or 'express' in bricks %}├── backend/            # API server
+{% endif %}{% if 'react-vite' in bricks %}├── frontend/           # React + Vite app
+{% endif %}{% if 'postgres' in bricks %}├── db/postgres/        # schema + seed SQL
+{% endif %}{% if 'mongodb' in bricks %}├── db/mongodb/         # collection setup + seed
+{% endif %}├── docs/ARCHITECTURE.md
+{% if 'docker' in bricks %}├── docker-compose.yml
+{% endif %}└── .env.example
+```
+{% if 'testing' in bricks %}
+## Testing
+
+```bash
+make test          # or: ./scripts/test.sh
+```
+
+See `docs/TESTING.md` for what runs where.
+{% endif %}
+## License
+
+{% if license == 'proprietary' %}Proprietary — all rights reserved. See `LICENSE`.
+{% else %}Licensed under {{ license }}. See `LICENSE` for the full text.
+{% endif %}
+Scaffolded with root_bricks{% if preset %} (preset: `{{ preset }}`){% endif %}.

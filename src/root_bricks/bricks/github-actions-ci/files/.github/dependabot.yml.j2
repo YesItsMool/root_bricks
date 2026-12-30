@@ -1,0 +1,24 @@
+# {{ project_name }} — weekly dependency updates per ecosystem present.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+{% if 'fastapi' in bricks %}  - package-ecosystem: "pip"
+    directory: "/backend"
+    schedule:
+      interval: "weekly"
+{% endif %}{% if 'express' in bricks %}  - package-ecosystem: "npm"
+    directory: "/backend"
+    schedule:
+      interval: "weekly"
+{% endif %}{% if 'react-vite' in bricks %}  - package-ecosystem: "npm"
+    directory: "/frontend"
+    schedule:
+      interval: "weekly"
+{% endif %}{% if 'docker' in bricks %}  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+{% endif %}

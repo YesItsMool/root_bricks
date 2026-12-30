@@ -1,0 +1,40 @@
+[brick]
+name = "base"
+version = "1.0.0"
+category = "base"
+description = "Project foundation: README, license, gitignore, env example and architecture docs."
+requires = []
+conflicts = []
+provides = ["project"]
+exclusive = []
+tags = ["foundation", "docs"]
+
+[[variables]]
+name = "project_name"
+type = "str"
+required = true
+prompt = "Project name"
+description = "Human-readable project name."
+pattern = ".+"
+
+[[variables]]
+name = "description"
+type = "str"
+default = "A full-stack project scaffolded with root_bricks."
+prompt = "Project description"
+description = "One-line description used in README and package metadata."
+
+[[variables]]
+name = "author"
+type = "str"
+default = ""
+prompt = "Author"
+description = "Author name used in license and package metadata."
+
+[[variables]]
+name = "license"
+type = "choice"
+default = "MIT"
+choices = ["MIT", "Apache-2.0", "GPL-3.0", "proprietary"]
+prompt = "License"
+description = "License for the generated project."

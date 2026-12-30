@@ -1,0 +1,64 @@
+# Testing — {{ project_name }}
+
+## Run everything
+
+```bash
+make test            # Makefile targets
+./scripts/test.sh    # bash
+.\scripts\test.ps1   # PowerShell
+```
+
+Each runner stops at the first failing suite and exits non-zero, which is
+what CI relies on.
+{% if 'fastapi' in bricks %}
+## Backend (FastAPI)
+
+```bash
+cd backend
+pip install -e ".[dev]"
+pytest -q
+ruff check app tests
+```
+
+Tests in `backend/tests/` drive the real app through FastAPI's `TestClient`
+(health, items CRUD, validation, duplicate-name 409s, 404s, search and
+pagination). A fixture resets the in-memory repository before each test, so
+tests are isolated and order-independent. No database or network is needed.
+{% endif %}{% if 'express' in bricks %}
+## Backend (Express)
+
+```bash
+cd backend
+npm install
+npm test
+```
+
+Tests in `backend/tests/` use the built-in `node:test` runner and real
+`fetch` calls against the app mounted on an ephemeral port — no test-only
+dependencies. The item store is reset before each test.
+{% endif %}{% if 'react-vite' in bricks %}
+## Frontend (React + Vite)
+
+```bash
+cd frontend
+npm install
+npm run build
+```
+
+The production build is the frontend gate today: it catches import errors,
+JSX syntax errors and bundling problems. When you add component tests,
+Vitest + Testing Library drop into the same Vite setup; wire them into
+`make test` and CI at that point.
+{% endif %}{% if 'github-actions-ci' in bricks %}
+## CI
+
+GitHub Actions (`.github/workflows/ci.yml`) runs the same suites on every
+push to `main` and on pull requests, one job per layer, so a red job names
+the layer that broke.
+{% endif %}
+## Adding tests
+
+- New API behaviour gets a test next to the existing ones, covering the
+  happy path plus the error mapping (validation, 404, conflicts).
+- Prefer testing through the public surface (HTTP) over internals; drop to
+  service-level tests only for rules that are awkward to reach via HTTP.

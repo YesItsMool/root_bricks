@@ -1,0 +1,157 @@
+// Item business rules over an in-memory store.
+//
+// The store is seeded with two demo items so a fresh project shows real data
+// in the frontend immediately. Swap this module for a database-backed one
+// with the same function surface; routes do not change.
+
+const seedItems = [
+  { name: "Welcome item", description: "Seeded by root_bricks — edit or delete me.", quantity: 1 },
+  { name: "Second item", description: "Try creating your own item from the frontend form.", quantity: 5 },
+];
+
+let items = new Map();
+let nextId = 1;
+
+export class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function nowIso() {
+  return new Date().toISOString();
+}
+
+function insert({ name, description, quantity }) {
+  const timestamp = nowIso();
+  const item = {
+    id: nextId,
+    name,
+    description,
+    quantity,
+    created_at: timestamp,
+    updated_at: timestamp,
+  };
+  items.set(item.id, item);
+  nextId += 1;
+  return item;
+}
+
+export function resetItems({ seed = false } = {}) {
+  items = new Map();
+  nextId = 1;
+  if (seed) {
+    for (const item of seedItems) insert(item);
+  }
+}
+
+resetItems({ seed: true });
+
+function validateName(name) {
+  if (typeof name !== "string" || name.trim() === "") {
+    throw new HttpError(400, "name is required and must not be blank");
+  }
+  const cleaned = name.trim();
+  if (cleaned.length > 120) {
+    throw new HttpError(400, "name must be at most 120 characters");
+  }
+  return cleaned;
+}
+
+function validateDescription(description) {
+  if (description === undefined || description === null) return "";
+  if (typeof description !== "string") {
+    throw new HttpError(400, "description must be a string");
+  }
+  if (description.length > 1000) {
+    throw new HttpError(400, "description must be at most 1000 characters");
+  }
+  return description.trim();
+}
+
+function validateQuantity(quantity) {
+  if (quantity === undefined || quantity === null) return 0;
+  if (!Number.isInteger(quantity) || quantity < 0 || quantity > 100000) {
+    throw new HttpError(400, "quantity must be an integer between 0 and 100000");
+  }
+  return quantity;
+}
+
+function findByName(name) {
+  const needle = name.toLowerCase();
+  for (const item of items.values()) {
+    if (item.name.toLowerCase() === needle) return item;
+  }
+  return null;
+}
+
+export function listItems({ query = "", limit = 50, offset = 0 } = {}) {
+  let result = [...items.values()].sort((a, b) => a.id - b.id);
+  const needle = String(query).trim().toLowerCase();
+  if (needle) {
+    result = result.filter(
+      (item) =>
+        item.name.toLowerCase().includes(needle) ||
+        item.description.toLowerCase().includes(needle),
+    );
+  }
+  return result.slice(offset, offset + limit);
+}
+
+export function getItem(id) {
+  const item = items.get(id);
+  if (!item) {
+    throw new HttpError(404, `item ${id} not found`);
+  }
+  return item;
+}
+
+export function createItem(payload = {}) {
+  const name = validateName(payload.name);
+  if (findByName(name)) {
+    throw new HttpError(409, `an item named '${name}' already exists`);
+  }
+  return insert({
+    name,
+    description: validateDescription(payload.description),
+    quantity: validateQuantity(payload.quantity),
+  });
+}
+
+export function updateItem(id, payload = {}) {
+  const item = getItem(id);
+  const hasField =
+    payload.name !== undefined ||
+    payload.description !== undefined ||
+    payload.quantity !== undefined;
+  if (!hasField) {
+    throw new HttpError(400, "provide at least one field to update");
+  }
+  if (payload.name !== undefined) {
+    const name = validateName(payload.name);
+    const existing = findByName(name);
+    if (existing && existing.id !== item.id) {
+      throw new HttpError(409, `an item named '${name}' already exists`);
+    }
+    item.name = name;
+  }
+  if (payload.description !== undefined) {
+    item.description = validateDescription(payload.description);
+  }
+  if (payload.quantity !== undefined) {
+    item.quantity = validateQuantity(payload.quantity);
+  }
+  item.updated_at = nowIso();
+  return item;
+}
+
+export function deleteItem(id) {
+  if (!items.delete(id)) {
+    throw new HttpError(404, `item ${id} not found`);
+  }
+}
+
+export function countItems() {
+  return items.size;
+}

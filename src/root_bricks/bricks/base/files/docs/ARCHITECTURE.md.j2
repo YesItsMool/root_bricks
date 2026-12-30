@@ -1,0 +1,104 @@
+# {{ project_name }} — Architecture
+
+{{ description }}
+
+## Components
+{% if 'react-vite' in bricks %}
+### Frontend (`frontend/`)
+
+React single-page app built with Vite. It talks to the backend over JSON
+HTTP through `src/api/client.js`: in development the Vite proxy forwards
+`/api` to {{ api_base_url | default('http://localhost:8000') }}; in production `VITE_API_URL` is baked in at
+build time (or left empty so nginx proxies `/api` to the backend container).
+The UI keeps explicit loading, error and empty states and never assumes the
+API is reachable.
+{% endif %}{% if 'fastapi' in bricks %}
+### Backend (`backend/`, FastAPI)
+
+Layered so each concern can change independently:
+
+```text
+app/main.py            app factory, CORS, routers, error mapping
+app/core/config.py     pydantic-settings; every knob comes from the env
+app/api/routes/        HTTP layer: parsing, status codes, response models
+app/services/          business rules (validation, duplicates, search)
+app/repositories/      storage; in-memory today, swap for SQL without
+                       touching routes or services
+app/models/            domain entities
+app/schemas/           request/response contracts (pydantic)
+```
+
+Routes never touch storage directly and services never see HTTP objects,
+which is what makes the test suite fast: tests drive the real app through
+FastAPI's `TestClient` against a reset in-memory repository.
+{% endif %}{% if 'express' in bricks %}
+### Backend (`backend/`, Express)
+
+Layered so each concern can change independently:
+
+```text
+src/index.js           process entry: optional DB connect, then listen
+src/app.js             express app factory (exported, no listen — testable)
+src/config.js          every knob comes from the environment
+src/routes/            HTTP layer: parsing, status codes
+src/services/          business rules (validation, duplicates, search)
+src/middleware/        404 and central error handling
+{% if 'mongodb' in bricks %}src/db/mongo.js        mongoose connection lifecycle
+{% endif %}```
+
+`app.js` never binds a port, so tests can mount it on an ephemeral port and
+exercise it with real `fetch` calls.
+{% endif %}{% if 'postgres' in bricks %}
+### Database (PostgreSQL)
+
+`db/postgres/init.sql` creates the `items` table with a case-insensitive
+unique name index, a `created_at` index and seed rows. The backend reads
+`DATABASE_URL` from the environment; Docker Compose rewrites the host to the
+`postgres` service name and gates backend startup on the database
+healthcheck. The repository layer is the seam where a SQL implementation
+replaces the in-memory one.
+{% endif %}{% if 'mongodb' in bricks %}
+### Database (MongoDB)
+
+`db/mongodb/init.js` creates the `items` collection with a JSON-schema
+validator, a unique case-insensitive name index and seed documents. The
+backend reads `MONGODB_URI` from the environment; Docker Compose rewrites
+the host to the `mongodb` service name and gates backend startup on the
+database healthcheck.
+{% endif %}{% if 'docker' in bricks %}
+### Infrastructure (Docker Compose)
+
+`docker-compose.yml` runs every selected component as a service with
+healthchecks and named volumes for database data. Service names are the DNS
+names inside the Compose network, which is why container connection strings
+use `postgres`/`mongodb` as hosts while local ones use `localhost`.
+{% endif %}{% if 'github-actions-ci' in bricks %}
+### CI (GitHub Actions)
+
+`.github/workflows/ci.yml` runs one job per selected layer (backend tests,
+frontend build) on pushes and pull requests; Dependabot keeps dependencies
+current per ecosystem.
+{% endif %}
+## Request flow
+
+```text
+{% if 'react-vite' in bricks %}browser ──> frontend (Vite/nginx) ──/api──> {% endif %}backend routes
+        ──> service (rules) ──> repository ──> {% if 'postgres' in bricks %}PostgreSQL{% elif 'mongodb' in bricks %}MongoDB{% else %}in-memory store{% endif %}
+```
+
+Errors are mapped centrally: validation problems return `422`/`400` with a
+readable message, missing items `404`, duplicate names `409`. The frontend
+surfaces the server's message instead of a generic failure.
+
+## Configuration
+
+All configuration is environment-driven (see `.env.example`); nothing
+environment-specific is hard-coded in source. CORS origins are an explicit
+allow-list, defaulting to the local frontend origin.
+
+## Growing this project
+
+- Replace the in-memory repository with a database-backed one behind the
+  same interface; routes and services stay untouched.
+- Add resources as new route + service + schema modules following `items`.
+- Put authentication in middleware/dependencies, not inside handlers.

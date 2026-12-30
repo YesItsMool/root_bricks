@@ -1,0 +1,14 @@
+[brick]
+name = "testing"
+version = "1.0.0"
+category = "testing"
+description = "Root-level test runners: Makefile targets, shell/PowerShell scripts and testing docs."
+requires = ["base"]
+conflicts = []
+provides = ["testing"]
+exclusive = []
+tags = ["testing", "make", "scripts"]
+
+[[conditional]]
+path = ".pre-commit-config.yaml"
+when = "'fastapi' in bricks"

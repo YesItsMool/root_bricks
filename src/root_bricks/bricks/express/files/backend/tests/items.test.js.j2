@@ -1,0 +1,107 @@
+// Integration tests: real HTTP via fetch against the app on an ephemeral
+// port. Run with `npm test` (node:test, no extra test dependencies).
+import assert from "node:assert/strict";
+import { after, before, beforeEach, test } from "node:test";
+
+process.env.NODE_ENV = "test";
+
+const { createApp } = await import("../src/app.js");
+const { resetItems } = await import("../src/services/items.js");
+
+let server;
+let baseUrl;
+
+before(async () => {
+  server = createApp().listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  baseUrl = `http://127.0.0.1:${server.address().port}`;
+});
+
+after(async () => {
+  await new Promise((resolve) => server.close(resolve));
+});
+
+beforeEach(() => {
+  resetItems({ seed: false });
+});
+
+async function request(path, options = {}) {
+  const response = await fetch(`${baseUrl}${path}`, {
+    headers: { "content-type": "application/json" },
+    ...options,
+  });
+  const text = await response.text();
+  return { status: response.status, body: text ? JSON.parse(text) : null };
+}
+
+function createItem(name = "Keyboard", quantity = 3) {
+  return request("/api/items", {
+    method: "POST",
+    body: JSON.stringify({ name, description: "A test item", quantity }),
+  });
+}
+
+test("health returns ok", async () => {
+  const { status, body } = await request("/api/health");
+  assert.equal(status, 200);
+  assert.equal(body.status, "ok");
+});
+
+test("list starts empty, create then fetch works", async () => {
+  assert.deepEqual((await request("/api/items")).body, []);
+  const created = await createItem();
+  assert.equal(created.status, 201);
+  assert.equal(created.body.name, "Keyboard");
+  const fetched = await request(`/api/items/${created.body.id}`);
+  assert.equal(fetched.status, 200);
+  assert.equal(fetched.body.quantity, 3);
+});
+
+test("validation rejects blank names and negative quantities", async () => {
+  const blank = await request("/api/items", {
+    method: "POST",
+    body: JSON.stringify({ name: "   " }),
+  });
+  assert.equal(blank.status, 400);
+  const negative = await createItem("Bad", -1);
+  assert.equal(negative.status, 400);
+});
+
+test("duplicate names return 409", async () => {
+  await createItem("Monitor");
+  const duplicate = await createItem("monitor");
+  assert.equal(duplicate.status, 409);
+  assert.match(duplicate.body.detail, /already exists/);
+});
+
+test("missing items return 404", async () => {
+  const { status, body } = await request("/api/items/999");
+  assert.equal(status, 404);
+  assert.equal(body.detail, "item 999 not found");
+});
+
+test("search, update and delete", async () => {
+  await createItem("Red keyboard");
+  const second = await createItem("Blue mouse");
+  const found = await request("/api/items?q=keyboard");
+  assert.deepEqual(
+    found.body.map((item) => item.name),
+    ["Red keyboard"],
+  );
+  const updated = await request(`/api/items/${second.body.id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ quantity: 10 }),
+  });
+  assert.equal(updated.body.quantity, 10);
+  const removed = await request(`/api/items/${second.body.id}`, {
+    method: "DELETE",
+  });
+  assert.equal(removed.status, 204);
+  assert.equal((await request(`/api/items/${second.body.id}`)).status, 404);
+});
+
+test("unknown routes return a JSON 404", async () => {
+  const { status, body } = await request("/api/nope");
+  assert.equal(status, 404);
+  assert.match(body.detail, /not found/);
+});

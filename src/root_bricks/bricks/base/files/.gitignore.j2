@@ -1,0 +1,41 @@
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# Editors / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+{% if 'fastapi' in bricks %}
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+{% endif %}{% if 'express' in bricks or 'react-vite' in bricks %}
+# Node
+node_modules/
+npm-debug.log*
+yarn-error.log*
+{% endif %}{% if 'react-vite' in bricks %}
+# Vite build output
+frontend/dist/
+{% endif %}{% if 'docker' in bricks %}
+# Docker local overrides
+docker-compose.override.yml
+{% endif %}
+# root_bricks metadata is kept in git on purpose (.root-bricks/)

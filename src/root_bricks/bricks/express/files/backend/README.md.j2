@@ -1,0 +1,45 @@
+# {{ project_name }} — Backend (Express)
+
+{{ description }}
+
+## Run
+
+```bash
+npm install
+npm run dev        # node --watch, restarts on change
+# or: npm start
+```
+
+- API base: {{ api_base_url | default('http://localhost:8000') }}/api
+- Health: {{ api_base_url | default('http://localhost:8000') }}/api/health
+- Items: {{ api_base_url | default('http://localhost:8000') }}/api/items
+
+## Test
+
+```bash
+npm test           # node:test + fetch against the app on an ephemeral port
+```
+
+## Layout
+
+| Path | Responsibility |
+| --- | --- |
+| `src/index.js` | Process entry: optional DB connect, then listen |
+| `src/app.js` | Express app factory (exported without listening) |
+| `src/config.js` | Environment-driven configuration |
+| `src/routes/` | HTTP handlers (`health`, `items`) |
+| `src/services/items.js` | Business rules: validation, duplicates, search |
+| `src/middleware/` | 404 handler and central error handler |
+{% if 'mongodb' in bricks %}| `src/db/mongo.js` | Mongoose connection lifecycle |
+{% endif %}
+## Configuration
+
+From the environment (see the root `.env.example`): `BACKEND_PORT`
+(default {{ backend_port }}), `CORS_ORIGINS` (comma-separated allow-list){% if 'mongodb' in bricks %},
+`MONGODB_URI`{% endif %}{% if 'postgres' in bricks %}, `DATABASE_URL`{% endif %}.
+{% if 'mongodb' in bricks %}
+On startup the server connects to MongoDB via Mongoose and fails fast if it
+cannot; the items service is in-memory today and is the seam where a
+Mongoose-backed implementation plugs in. Collection setup and seed data live
+in `../db/mongodb/init.js`.
+{% endif %}

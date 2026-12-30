@@ -1,0 +1,51 @@
+# {{ project_name }} — Backend (FastAPI)
+
+{{ description }}
+
+## Run
+
+```bash
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+uvicorn app.main:app --reload --port {{ backend_port }}
+```
+
+- API base: {{ api_base_url | default('http://localhost:8000') }}/api
+- Interactive docs: {{ api_base_url | default('http://localhost:8000') }}/docs
+- Health: {{ api_base_url | default('http://localhost:8000') }}/api/health
+
+## Test
+
+```bash
+pip install -e ".[dev]"
+pytest -q
+ruff check app tests
+```
+
+## Layout
+
+| Path | Responsibility |
+| --- | --- |
+| `app/main.py` | App factory, CORS, router wiring, error mapping |
+| `app/core/config.py` | Environment-driven settings (pydantic-settings) |
+| `app/api/routes/` | HTTP handlers (`health`, `items`) |
+| `app/services/items.py` | Business rules: validation, duplicates, search |
+| `app/repositories/items.py` | Storage (in-memory, thread-safe) |
+| `app/models/item.py` | Domain entity |
+| `app/schemas/item.py` | Request/response contracts |
+| `tests/` | TestClient tests for health and items CRUD |
+
+## Configuration
+
+Settings come from the environment (see the root `.env.example`):
+`BACKEND_PORT`, `CORS_ORIGINS` (comma-separated){% if 'postgres' in bricks %}, `DATABASE_URL`{% endif %}{% if 'mongodb' in bricks %}, `MONGODB_URI`{% endif %}.
+{% if 'postgres' in bricks %}
+`DATABASE_URL` is parsed and exposed via settings; the repository layer is
+in-memory today and is the seam where a SQLAlchemy/asyncpg implementation
+plugs in without touching routes or services. Schema and seed data live in
+`../db/postgres/init.sql`.
+{% endif %}{% if 'mongodb' in bricks %}
+`MONGODB_URI` is parsed and exposed via settings for the MongoDB-backed
+repository implementation; collection setup lives in `../db/mongodb/init.js`.
+{% endif %}

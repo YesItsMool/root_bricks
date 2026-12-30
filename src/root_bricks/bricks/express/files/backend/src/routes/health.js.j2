@@ -1,0 +1,19 @@
+// Health endpoints for load balancers, Docker and humans.
+import { Router } from "express";
+
+import { config } from "../config.js";
+import { countItems } from "../services/items.js";
+
+export const healthRouter = Router();
+
+healthRouter.get("/health", (req, res) => {
+  res.json({
+    status: "ok",
+    project: config.projectName,
+    environment: config.environment,
+  });
+});
+
+healthRouter.get("/health/ready", (req, res) => {
+  res.json({ status: "ready", items: countItems() });
+});

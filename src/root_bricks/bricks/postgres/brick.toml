@@ -1,0 +1,17 @@
+[brick]
+name = "postgres"
+version = "1.0.0"
+category = "database"
+description = "PostgreSQL schema, indexes and seed data for the items table."
+requires = ["base"]
+conflicts = []
+provides = ["primary-database", "database", "postgres"]
+exclusive = ["primary-database"]
+tags = ["database", "sql", "postgres"]
+
+[[variables]]
+name = "database_url"
+type = "str"
+default = "postgresql://app:app@localhost:5432/{project_slug}"
+prompt = "Database URL"
+description = "PostgreSQL connection URL (DATABASE_URL)."

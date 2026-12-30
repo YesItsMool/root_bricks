@@ -1,0 +1,82 @@
+// Items CRUD endpoints. Thin HTTP layer over the items service.
+import { Router } from "express";
+
+import {
+  HttpError,
+  createItem,
+  deleteItem,
+  getItem,
+  listItems,
+  updateItem,
+} from "../services/items.js";
+
+export const itemsRouter = Router();
+
+function parseId(raw) {
+  const id = Number(raw);
+  if (!Number.isInteger(id) || id < 1) {
+    throw new HttpError(404, `item ${raw} not found`);
+  }
+  return id;
+}
+
+function parsePaging(query) {
+  const limit = query.limit === undefined ? 50 : Number(query.limit);
+  const offset = query.offset === undefined ? 0 : Number(query.offset);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 200) {
+    throw new HttpError(400, "limit must be an integer between 1 and 200");
+  }
+  if (!Number.isInteger(offset) || offset < 0) {
+    throw new HttpError(400, "offset must be a non-negative integer");
+  }
+  return { limit, offset };
+}
+
+// Express 4 does not forward async/sync throws from handlers consistently
+// for every case we care about, so wrap handlers explicitly.
+function handler(fn) {
+  return (req, res, next) => {
+    try {
+      fn(req, res, next);
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+itemsRouter.get(
+  "/",
+  handler((req, res) => {
+    const { limit, offset } = parsePaging(req.query);
+    res.json(listItems({ query: req.query.q || "", limit, offset }));
+  }),
+);
+
+itemsRouter.post(
+  "/",
+  handler((req, res) => {
+    res.status(201).json(createItem(req.body || {}));
+  }),
+);
+
+itemsRouter.get(
+  "/:id",
+  handler((req, res) => {
+    res.json(getItem(parseId(req.params.id)));
+  }),
+);
+
+itemsRouter.patch(
+  "/:id",
+  handler((req, res) => {
+    res.json(updateItem(parseId(req.params.id), req.body || {}));
+  }),
+);
+
+itemsRouter.delete(
+  "/:id",
+  handler((req, res) => {
+    deleteItem(parseId(req.params.id));
+    res.status(204).end();
+  }),
+);

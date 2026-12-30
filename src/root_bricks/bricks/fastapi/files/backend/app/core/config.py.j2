@@ -1,0 +1,51 @@
+"""Environment-driven settings.
+
+Every knob comes from the environment (or a local ``.env`` file) so the same
+image runs locally, in Docker Compose and in production unchanged.
+"""
+
+from __future__ import annotations
+
+from functools import lru_cache
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Application settings, populated from environment variables."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        populate_by_name=True,
+    )
+
+    project_name: str = "{{ project_name | json_escape }}"
+    environment: str = Field(default="development", alias="ENVIRONMENT")
+    host: str = Field(default="0.0.0.0", alias="BACKEND_HOST")
+    port: int = Field(default={{ backend_port }}, alias="BACKEND_PORT")
+    api_prefix: str = "/api"
+    # Comma-separated list of browser origins allowed to call this API.
+    cors_origins: str = Field(
+        default="{{ cors_origins | default('http://localhost:5173') }}",
+        alias="CORS_ORIGINS",
+    )
+{% if 'postgres' in bricks %}    database_url: str = Field(
+        default="{{ database_url }}", alias="DATABASE_URL"
+    )
+{% endif %}{% if 'mongodb' in bricks %}    mongodb_uri: str = Field(
+        default="{{ mongodb_uri }}", alias="MONGODB_URI"
+    )
+{% endif %}
+    @property
+    def cors_origin_list(self) -> list[str]:
+        """CORS origins as a clean list (empty entries dropped)."""
+        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Return the process-wide settings instance (cached)."""
+    return Settings()

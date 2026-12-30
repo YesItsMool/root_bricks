@@ -1,0 +1,23 @@
+// Vite config. In development, /api is proxied to the backend so the browser
+// only ever talks to the Vite origin (no CORS friction). In production builds
+// VITE_API_URL (see src/api/client.js) decides where the API lives.
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vite";
+
+export default defineConfig({
+  plugins: [react()],
+  server: {
+    host: true,
+    port: {{ frontend_port }},
+    proxy: {
+      "/api": {
+        target: "{{ api_base_url | default('http://localhost:8000') }}",
+        changeOrigin: true,
+      },
+    },
+  },
+  preview: {
+    host: true,
+    port: {{ frontend_port }},
+  },
+});

@@ -1,0 +1,26 @@
+[brick]
+name = "react-vite"
+version = "1.0.0"
+category = "frontend"
+description = "React + Vite frontend wired to the backend items API with loading and error states."
+requires = ["base"]
+conflicts = []
+provides = ["frontend", "node"]
+exclusive = ["frontend"]
+tags = ["frontend", "react", "vite", "spa"]
+
+[[variables]]
+name = "frontend_port"
+type = "int"
+default = 5173
+prompt = "Frontend port"
+description = "Port the Vite dev server listens on."
+minimum = 1
+maximum = 65535
+
+[[variables]]
+name = "node_version"
+type = "str"
+default = "20"
+prompt = "Node.js version"
+description = "Node.js version used in Docker and CI."
