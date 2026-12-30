@@ -1,0 +1,53 @@
+"""Health, root and CORS tests."""
+
+from __future__ import annotations
+
+from django.conf import settings
+from django.test import TestCase
+
+
+class HealthTests(TestCase):
+    """Liveness/readiness/root plus the CORS allow-list behaviour."""
+
+    def test_health_returns_ok(self) -> None:
+        response = self.client.get("/api/health")
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["status"], "ok")
+        self.assertEqual(body["project"], "{{ project_name | json_escape }}")
+        self.assertIn("environment", body)
+        self.assertIn("version", body)
+
+    def test_readiness_reports_item_count(self) -> None:
+        response = self.client.get("/api/health/ready")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"status": "ready", "items": 0})
+
+    def test_root_points_at_api(self) -> None:
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["health"], "/api/health")
+        self.assertEqual(body["items"], "/api/items")
+
+    def test_cors_allows_listed_origin_only(self) -> None:
+        origin = settings.CORS_ORIGINS[0]
+        response = self.client.get("/api/health", HTTP_ORIGIN=origin)
+        self.assertEqual(response.headers.get("Access-Control-Allow-Origin"), origin)
+
+        stranger = self.client.get(
+            "/api/health", HTTP_ORIGIN="https://not-allowed.example"
+        )
+        self.assertNotIn("Access-Control-Allow-Origin", stranger.headers)
+
+    def test_cors_preflight_is_answered(self) -> None:
+        origin = settings.CORS_ORIGINS[0]
+        response = self.client.options(
+            "/api/items",
+            HTTP_ORIGIN=origin,
+            HTTP_ACCESS_CONTROL_REQUEST_METHOD="POST",
+            HTTP_ACCESS_CONTROL_REQUEST_HEADERS="content-type",
+        )
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(response.headers.get("Access-Control-Allow-Origin"), origin)
+        self.assertIn("POST", response.headers.get("Access-Control-Allow-Methods", ""))

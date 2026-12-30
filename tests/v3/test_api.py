@@ -27,6 +27,10 @@ def test_list_bricks_and_presets(standard_registry: Registry) -> None:
         "fastapi-react-postgres",
         "fastapi-api",
         "express-api",
+        "django-react-postgres",
+        "django-api",
+        "flask-react",
+        "flask-api",
     }
 
 

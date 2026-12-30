@@ -1,0 +1,50 @@
+"""Health, root, CORS and JSON-error tests."""
+
+from __future__ import annotations
+
+from flask.testing import FlaskClient
+
+_ORIGIN = "{{ (cors_origins | default('http://localhost:5173')).split(',')[0].strip() }}"
+
+
+def test_health_returns_ok(client: FlaskClient) -> None:
+    response = client.get("/api/health")
+    assert response.status_code == 200
+    body = response.get_json()
+    assert body["status"] == "ok"
+    assert body["project"] == "{{ project_name | json_escape }}"
+    assert body["environment"]
+    assert body["version"]
+    assert response.headers["x-request-id"]
+
+
+def test_readiness_reports_item_count(client: FlaskClient) -> None:
+    response = client.get("/api/health/ready")
+    assert response.status_code == 200
+    assert response.get_json() == {"status": "ready", "items": 0}
+
+
+def test_root_points_at_health_and_items(client: FlaskClient) -> None:
+    response = client.get("/")
+    assert response.status_code == 200
+    body = response.get_json()
+    assert body["status"] == "ok"
+    assert body["health"] == "/api/health"
+    assert body["items"] == "/api/items"
+
+
+def test_cors_allows_frontend_origin(client: FlaskClient) -> None:
+    response = client.get("/api/health", headers={"Origin": _ORIGIN})
+    assert response.headers.get("access-control-allow-origin") == _ORIGIN
+
+
+def test_unknown_route_returns_json_404(client: FlaskClient) -> None:
+    response = client.get("/api/does-not-exist")
+    assert response.status_code == 404
+    assert response.get_json() == {"detail": "resource not found"}
+
+
+def test_wrong_method_returns_json_405(client: FlaskClient) -> None:
+    response = client.put("/api/items", json={"name": "Nope"})
+    assert response.status_code == 405
+    assert response.get_json() == {"detail": "method not allowed"}

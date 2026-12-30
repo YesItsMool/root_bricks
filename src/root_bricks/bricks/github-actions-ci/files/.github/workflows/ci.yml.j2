@@ -44,6 +44,52 @@ jobs:
         run: ruff check app tests
       - name: Test
         run: python -m pytest -q
+{% endif %}{% if 'django' in bricks %}
+  backend:
+    name: Backend (Django)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "{{ python_version }}"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt ruff
+      - name: Lint
+        run: ruff check config items tests manage.py
+      - name: Migration check
+        run: python manage.py makemigrations --check --dry-run
+      - name: Test
+        run: python manage.py test
+{% endif %}{% if 'flask' in bricks %}
+  backend:
+    name: Backend (Flask)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "{{ python_version }}"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest ruff
+      - name: Lint
+        run: ruff check app tests wsgi.py
+      - name: Test
+        run: python -m pytest -q
 {% endif %}{% if 'express' in bricks %}
   backend:
     name: Backend (Express)

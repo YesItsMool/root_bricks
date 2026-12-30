@@ -1,0 +1,21 @@
+"""Shared fixtures: a test client against a freshly reset repository."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+
+import pytest
+from flask.testing import FlaskClient
+
+from app import create_app
+from app.repositories.items import item_repository
+
+
+@pytest.fixture()
+def client() -> Iterator[FlaskClient]:
+    item_repository.reset(seed=False)
+    app = create_app()
+    app.config.update(TESTING=True)
+    with app.test_client() as test_client:
+        yield test_client
+    item_repository.reset(seed=True)

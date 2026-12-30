@@ -1,0 +1,73 @@
+"""{{ project_name }} backend application package.
+
+Run with: ``flask --app wsgi run --port {{ backend_port }}``
+Production: ``gunicorn --bind 0.0.0.0:{{ backend_port }} wsgi:app``
+"""
+
+from __future__ import annotations
+
+import time
+import uuid
+
+from flask import Flask, Response, g, jsonify, request
+from flask_cors import CORS
+
+from app.config import Settings, get_settings
+from app.errors import register_error_handlers
+from app.routes.health import health_bp
+from app.routes.items import items_bp
+
+__version__ = "0.1.0"
+
+
+def create_app(settings: Settings | None = None) -> Flask:
+    """Build the Flask application (factory keeps tests isolated)."""
+    settings = settings or get_settings()
+    app = Flask(__name__)
+    app.config.update(
+        SECRET_KEY=settings.secret_key,
+        PROJECT_NAME=settings.project_name,
+        ENVIRONMENT=settings.environment,
+        VERSION=__version__,
+        BACKEND_HOST=settings.host,
+        BACKEND_PORT=settings.port,
+        SETTINGS=settings,
+    )
+
+    CORS(
+        app,
+        resources={rf"{settings.api_prefix}/*": {"origins": settings.cors_origin_list}},
+        supports_credentials=True,
+    )
+    register_error_handlers(app)
+    app.register_blueprint(health_bp, url_prefix=settings.api_prefix)
+    app.register_blueprint(items_bp, url_prefix=settings.api_prefix)
+
+    @app.before_request
+    def start_request_timer() -> None:
+        g.request_id = request.headers.get("x-request-id") or uuid.uuid4().hex
+        g.request_started = time.perf_counter()
+
+    @app.after_request
+    def add_request_context(response: Response) -> Response:
+        """Attach a request id and server timing to every response."""
+        started = g.get("request_started")
+        elapsed_ms = (time.perf_counter() - started) * 1000 if started else 0.0
+        response.headers["x-request-id"] = g.get("request_id", uuid.uuid4().hex)
+        response.headers["x-response-time-ms"] = f"{elapsed_ms:.1f}"
+        return response
+
+    @app.get("/")
+    def root() -> Response:
+        return jsonify(
+            {
+                "project": settings.project_name,
+                "description": settings.description,
+                "status": "ok",
+                "version": __version__,
+                "health": f"{settings.api_prefix}/health",
+                "items": f"{settings.api_prefix}/items",
+            }
+        )
+
+    return app

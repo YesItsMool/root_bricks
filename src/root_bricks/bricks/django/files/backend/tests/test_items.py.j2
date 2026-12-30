@@ -1,0 +1,133 @@
+"""Items CRUD tests: happy paths, validation, duplicates and 404s."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from django.test import TestCase
+
+
+class ItemApiTests(TestCase):
+    """The /api/items contract, exercised through the test client."""
+
+    def _create(self, name: str = "Keyboard", quantity: int = 3) -> dict[str, Any]:
+        response = self.client.post(
+            "/api/items",
+            data=json.dumps(
+                {"name": name, "description": "A test item", "quantity": quantity}
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+        return response.json()
+
+    def _post(self, payload: dict[str, Any]) -> Any:
+        return self.client.post(
+            "/api/items", data=json.dumps(payload), content_type="application/json"
+        )
+
+    def test_list_starts_empty(self) -> None:
+        response = self.client.get("/api/items")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), [])
+
+    def test_create_trims_name_and_fetch(self) -> None:
+        created = self._create(name="  Keyboard  ")
+        self.assertEqual(created["name"], "Keyboard")
+        self.assertEqual(created["quantity"], 3)
+        self.assertTrue(created["created_at"] and created["updated_at"])
+
+        fetched = self.client.get(f"/api/items/{created['id']}")
+        self.assertEqual(fetched.status_code, 200)
+        self.assertEqual(fetched.json()["name"], "Keyboard")
+
+    def test_create_rejects_blank_name(self) -> None:
+        response = self._post({"name": "   "})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("detail", response.json())
+
+    def test_create_rejects_negative_quantity(self) -> None:
+        response = self._post({"name": "Bad", "quantity": -1})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("quantity", response.json()["detail"])
+
+    def test_create_rejects_non_integer_quantity(self) -> None:
+        for quantity in ("three", 1.5, True):
+            response = self._post({"name": "Bad", "quantity": quantity})
+            self.assertEqual(response.status_code, 400, quantity)
+
+    def test_duplicate_name_returns_409(self) -> None:
+        self._create(name="Monitor")
+        response = self._post({"name": "monitor"})
+        self.assertEqual(response.status_code, 409)
+        self.assertIn("already exists", response.json()["detail"])
+
+    def test_get_missing_item_returns_404(self) -> None:
+        response = self.client.get("/api/items/999")
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json()["detail"], "item 999 not found")
+
+    def test_search_and_pagination(self) -> None:
+        self._create(name="Red keyboard")
+        self._create(name="Blue mouse")
+        self._create(name="Green keyboard")
+
+        found = self.client.get("/api/items", {"q": "keyboard"})
+        self.assertEqual(
+            [item["name"] for item in found.json()],
+            ["Red keyboard", "Green keyboard"],
+        )
+
+        page = self.client.get("/api/items", {"limit": 1, "offset": 1})
+        self.assertEqual([item["name"] for item in page.json()], ["Blue mouse"])
+
+    def test_update_item(self) -> None:
+        created = self._create()
+        response = self.client.patch(
+            f"/api/items/{created['id']}",
+            data=json.dumps({"quantity": 10}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["quantity"], 10)
+        self.assertEqual(response.json()["name"], "Keyboard")
+
+    def test_update_requires_a_field(self) -> None:
+        created = self._create()
+        response = self.client.patch(
+            f"/api/items/{created['id']}",
+            data=json.dumps({}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_update_missing_item_returns_404(self) -> None:
+        response = self.client.patch(
+            "/api/items/42",
+            data=json.dumps({"quantity": 1}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json()["detail"], "item 42 not found")
+
+    def test_delete_item_then_404(self) -> None:
+        created = self._create()
+        response = self.client.delete(f"/api/items/{created['id']}")
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(self.client.get(f"/api/items/{created['id']}").status_code, 404)
+        self.assertEqual(
+            self.client.delete(f"/api/items/{created['id']}").status_code, 404
+        )
+
+    def test_invalid_json_returns_400(self) -> None:
+        response = self.client.post(
+            "/api/items", data="{not json", content_type="application/json"
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("detail", response.json())
+
+    def test_invalid_paging_returns_400(self) -> None:
+        for params in ({"limit": 0}, {"limit": "many"}, {"offset": -1}):
+            response = self.client.get("/api/items", params)
+            self.assertEqual(response.status_code, 400, params)

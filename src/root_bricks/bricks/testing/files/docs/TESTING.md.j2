@@ -24,6 +24,35 @@ Tests in `backend/tests/` drive the real app through FastAPI's `TestClient`
 (health, items CRUD, validation, duplicate-name 409s, 404s, search and
 pagination). A fixture resets the in-memory repository before each test, so
 tests are isolated and order-independent. No database or network is needed.
+{% endif %}{% if 'django' in bricks %}
+## Backend (Django)
+
+```bash
+cd backend
+pip install -r requirements.txt
+python manage.py test
+ruff check config items tests manage.py
+```
+
+Tests in `backend/tests/` use Django's test runner and test client against a
+throwaway test database (health, items CRUD, validation, duplicate-name
+409s, 404s, search and pagination, CORS, seed idempotency). No running
+database or network is needed; `makemigrations --check` in CI guards against
+model changes without migrations.
+{% endif %}{% if 'flask' in bricks %}
+## Backend (Flask)
+
+```bash
+cd backend
+pip install -e ".[dev]"
+pytest -q
+ruff check app tests wsgi.py
+```
+
+Tests in `backend/tests/` drive the real app through Flask's test client
+(health, items CRUD, validation, duplicate-name 409s, 404s, search and
+pagination, CORS). A fixture resets the in-memory repository before each
+test, so tests are isolated and order-independent.
 {% endif %}{% if 'express' in bricks %}
 ## Backend (Express)
 

@@ -1,0 +1,103 @@
+# {{ project_name }} — Backend (Django)
+
+{{ description }}
+
+## Run
+
+```bash
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py seed_demo       # two demo items; safe to re-run
+python manage.py runserver {{ backend_port }}
+```
+
+- API base: {{ api_base_url | default('http://localhost:8000') }}/api
+- Health: {{ api_base_url | default('http://localhost:8000') }}/api/health
+- Items: {{ api_base_url | default('http://localhost:8000') }}/api/items
+- Admin: {{ api_base_url | default('http://localhost:8000') }}/admin/
+  (after `python manage.py createsuperuser`)
+
+## Test
+
+```bash
+python manage.py test
+ruff check config items tests manage.py
+```
+
+## Production
+
+```bash
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py collectstatic --noinput
+gunicorn config.wsgi:application --bind 0.0.0.0:{{ backend_port }}
+```
+
+Set `DJANGO_DEBUG=false`, a real `DJANGO_SECRET_KEY` and
+`DJANGO_ALLOWED_HOSTS` for your domain before going live.
+
+## Layout
+
+| Path | Responsibility |
+| --- | --- |
+| `manage.py` | Django command-line entry point |
+| `config/settings.py` | Environment-driven settings, database URL parsing |
+| `config/urls.py` | Root, health and `/api/` route wiring |
+| `config/views.py` | Root index, liveness and readiness endpoints |
+| `config/middleware.py` | CORS allow-list middleware (no extra dependency) |
+| `config/wsgi.py` / `config/asgi.py` | Server entry points (gunicorn / ASGI) |
+| `items/models.py` | `Item` model, case-insensitive unique name constraint |
+| `items/serializers.py` | Payload validation + serialization (no DRF) |
+| `items/services.py` | Business rules: duplicates, search, paging, CRUD |
+| `items/views.py` | Thin JSON HTTP layer over the services |
+| `items/migrations/` | Real migrations; run `migrate` after model changes |
+| `items/management/commands/seed_demo.py` | Idempotent demo-data seeder |
+| `tests/` | Django `TestCase` tests for health, items and services |
+
+## API
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET` | `/api/health` | `{status, project, environment, version}` |
+| `GET` | `/api/health/ready` | Checks the database connection |
+| `GET` | `/api/items?q=&limit=50&offset=0` | Search + paging, JSON array |
+| `POST` | `/api/items` | Create (201); duplicate name (any case) is 409 |
+| `GET` | `/api/items/{id}` | One item or 404 |
+| `PATCH` | `/api/items/{id}` | Partial update; at least one field |
+| `DELETE` | `/api/items/{id}` | 204, then the item is gone |
+
+Errors are always `{"detail": "..."}`: 400 for validation problems, 404
+for a missing item, 409 for a duplicate name. Item names are trimmed and
+must be 1–120 characters, descriptions at most 1000 characters, and
+`quantity` an integer between 0 and 100000.
+
+## Configuration
+
+Settings come from the environment (see the root `.env.example`):
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `DJANGO_SECRET_KEY` | dev-only fallback | **Set a real key in production** |
+| `DJANGO_DEBUG` | `false` | `true`/`1`/`yes`/`on` enables debug |
+| `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1` | Comma-separated hostnames |
+| `CORS_ORIGINS` | frontend origin | Browser origins allowed to call the API |
+| `ENVIRONMENT` | `development` | Reported by `/api/health` |
+| `DATABASE_URL` | unset (SQLite) | `postgres://…` or `sqlite:///…` |
+
+The default CORS origin is `{{ cors_origins | default('http://localhost:5173') }}`.
+{% if 'postgres' in bricks %}
+This project includes the PostgreSQL brick: set
+`DATABASE_URL={{ database_url }}` (Docker Compose already wires the
+`postgres` service host) and run `python manage.py migrate`. The
+`psycopg` driver is in `requirements.txt`. Without `DATABASE_URL` the app
+falls back to a local SQLite file (`db.sqlite3`), which is handy for a
+quick local run but is not the production database.
+{% else %}
+Without `DATABASE_URL` the app uses a local SQLite file (`db.sqlite3`
+next to `manage.py`) — zero setup for development. Point `DATABASE_URL`
+at `postgres://user:password@host:5432/dbname` (install `psycopg[binary]`
+first) or `sqlite:///path/to/file.db` to use another database, then run
+`python manage.py migrate`.
+{% endif %}

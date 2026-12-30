@@ -10,6 +10,8 @@ Maintained by {{ author }}.
 | --- | --- |
 {% if 'fastapi' in bricks %}| Backend | FastAPI (Python {{ python_version }}) on port {{ backend_port }} |
 {% endif %}{% if 'express' in bricks %}| Backend | Express (Node.js {{ node_version }}) on port {{ backend_port }} |
+{% endif %}{% if 'django' in bricks %}| Backend | Django (Python {{ python_version }}) on port {{ backend_port }} |
+{% endif %}{% if 'flask' in bricks %}| Backend | Flask (Python {{ python_version }}) on port {{ backend_port }} |
 {% endif %}{% if 'react-vite' in bricks %}| Frontend | React + Vite on port {{ frontend_port }} |
 {% endif %}{% if 'postgres' in bricks %}| Database | PostgreSQL |
 {% endif %}{% if 'mongodb' in bricks %}| Database | MongoDB |
@@ -26,7 +28,7 @@ docker compose up --build
 ```
 {% if 'react-vite' in bricks %}
 - Frontend: http://localhost:{{ frontend_port }}
-{% endif %}{% if 'fastapi' in bricks or 'express' in bricks %}
+{% endif %}{% if 'fastapi' in bricks or 'express' in bricks or 'django' in bricks or 'flask' in bricks %}
 - Backend API: {{ api_base_url | default('http://localhost:8000') }}/api/items
 - Health check: {{ api_base_url | default('http://localhost:8000') }}/api/health
 {% endif %}
@@ -61,6 +63,34 @@ npm run dev
 ```
 
 The API listens on {{ api_base_url | default('http://localhost:8000') }} (`/api/items`, `/api/health`).
+{% endif %}{% if 'django' in bricks %}
+Backend (Django):
+
+```bash
+cd backend
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py seed_demo
+python manage.py runserver {{ backend_port }}
+```
+
+Admin: {{ api_base_url | default('http://localhost:8000') }}/admin/ (create a
+login with `python manage.py createsuperuser`). Without `DATABASE_URL` set,
+Django uses a local SQLite database; with it, PostgreSQL.
+{% endif %}{% if 'flask' in bricks %}
+Backend (Flask):
+
+```bash
+cd backend
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+flask --app wsgi run --port {{ backend_port }}
+```
+
+The API listens on {{ api_base_url | default('http://localhost:5000') }} (`/api/items`, `/api/health`).
 {% endif %}{% if 'react-vite' in bricks %}
 Frontend (React + Vite):
 
@@ -79,8 +109,11 @@ Copy `.env.example` to `.env` and adjust. Key variables:
 
 | Variable | Purpose |
 | --- | --- |
-{% if 'fastapi' in bricks or 'express' in bricks %}| `BACKEND_PORT` | Backend listen port (default {{ backend_port }}) |
+{% if 'fastapi' in bricks or 'express' in bricks or 'django' in bricks or 'flask' in bricks %}| `BACKEND_PORT` | Backend listen port (default {{ backend_port }}) |
 | `CORS_ORIGINS` | Comma-separated browser origins allowed to call the API |
+{% endif %}{% if 'django' in bricks %}| `DJANGO_SECRET_KEY` | Django secret key (required in production) |
+| `DJANGO_DEBUG` | `true`/`false` (default `false` outside local dev) |
+| `DJANGO_ALLOWED_HOSTS` | Comma-separated allowed hosts |
 {% endif %}{% if 'react-vite' in bricks %}| `VITE_API_URL` | API base URL baked into the frontend build (empty = same origin) |
 {% endif %}{% if 'postgres' in bricks %}| `DATABASE_URL` | PostgreSQL connection URL |
 {% endif %}{% if 'mongodb' in bricks %}| `MONGODB_URI` | MongoDB connection URI |
@@ -102,7 +135,7 @@ The backend exposes a small items resource used by the frontend:
 
 ```text
 .
-{% if 'fastapi' in bricks or 'express' in bricks %}├── backend/            # API server
+{% if 'fastapi' in bricks or 'express' in bricks or 'django' in bricks or 'flask' in bricks %}├── backend/            # API server
 {% endif %}{% if 'react-vite' in bricks %}├── frontend/           # React + Vite app
 {% endif %}{% if 'postgres' in bricks %}├── db/postgres/        # schema + seed SQL
 {% endif %}{% if 'mongodb' in bricks %}├── db/mongodb/         # collection setup + seed

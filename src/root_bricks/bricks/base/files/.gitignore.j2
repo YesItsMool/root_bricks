@@ -13,7 +13,7 @@ Thumbs.db
 # Logs
 *.log
 logs/
-{% if 'fastapi' in bricks %}
+{% if 'fastapi' in bricks or 'django' in bricks or 'flask' in bricks %}
 # Python
 __pycache__/
 *.py[cod]
@@ -26,6 +26,11 @@ htmlcov/
 *.egg-info/
 dist/
 build/
+{% endif %}{% if 'django' in bricks %}
+# Django
+db.sqlite3
+staticfiles/
+media/
 {% endif %}{% if 'express' in bricks or 'react-vite' in bricks %}
 # Node
 node_modules/

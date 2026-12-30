@@ -1,0 +1,26 @@
+[brick]
+name = "flask"
+version = "1.0.0"
+category = "backend"
+description = "Layered Flask backend with items CRUD, env-driven config, CORS and tests."
+requires = ["base"]
+conflicts = []
+provides = ["backend", "python", "api"]
+exclusive = ["backend"]
+tags = ["api", "python", "flask", "rest"]
+
+[[variables]]
+name = "backend_port"
+type = "int"
+default = 5000
+prompt = "Backend port"
+description = "Port the Flask backend listens on."
+minimum = 1
+maximum = 65535
+
+[[variables]]
+name = "python_version"
+type = "str"
+default = "3.12"
+prompt = "Python version"
+description = "Python version used in Docker and CI."

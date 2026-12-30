@@ -1,0 +1,14 @@
+"""WSGI entry point.
+
+Development: ``flask --app wsgi run --port {{ backend_port }}``
+Production:  ``gunicorn --bind 0.0.0.0:{{ backend_port }} wsgi:app``
+"""
+
+from __future__ import annotations
+
+from app import create_app
+
+app = create_app()
+
+if __name__ == "__main__":
+    app.run(host=app.config["BACKEND_HOST"], port=app.config["BACKEND_PORT"])

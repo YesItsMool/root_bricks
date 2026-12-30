@@ -1,0 +1,35 @@
+"""Seed the two demo items so a fresh project shows real data.
+
+Idempotent: items that already exist (matched case-insensitively, like
+the unique constraint) are left untouched, so running this twice — or on
+every deploy — is safe.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from django.core.management.base import BaseCommand
+
+from items.models import Item
+
+DEMO_ITEMS: tuple[tuple[str, str, int], ...] = (
+    ("Welcome item", "Seeded by root_bricks — edit or delete me.", 1),
+    ("Second item", "Try creating your own item from the frontend form.", 5),
+)
+
+
+class Command(BaseCommand):
+    """Create the demo items if they are absent."""
+
+    help = "Create the two demo items if absent (idempotent)."
+
+    def handle(self, *args: Any, **options: Any) -> None:
+        for name, description, quantity in DEMO_ITEMS:
+            if Item.objects.filter(name__iexact=name).exists():
+                self.stdout.write(f"exists: {name}")
+            else:
+                Item.objects.create(
+                    name=name, description=description, quantity=quantity
+                )
+                self.stdout.write(f"created: {name}")

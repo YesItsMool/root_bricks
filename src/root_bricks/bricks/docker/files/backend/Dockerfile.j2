@@ -24,6 +24,60 @@ HEALTHCHECK --interval=10s --timeout=5s --retries=5 \
     CMD python -c "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ.get('BACKEND_PORT', '{{ backend_port }}') + '/api/health', timeout=3)"
 
 CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${BACKEND_PORT:-{{ backend_port }}}"]
+{% elif 'django' in bricks -%}
+# {{ project_name }} backend — Django on Python {{ python_version }}.
+# Build context is the project root (see docker-compose.yml).
+FROM python:{{ python_version }}-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
+WORKDIR /app
+
+# Dependencies first so code changes reuse this layer.
+COPY backend/requirements.txt ./requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY backend/ ./
+
+RUN useradd --create-home appuser && chown -R appuser /app
+USER appuser
+
+EXPOSE {{ backend_port }}
+
+HEALTHCHECK --interval=10s --timeout=5s --retries=5 \
+    CMD python -c "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ.get('BACKEND_PORT', '{{ backend_port }}') + '/api/health', timeout=3)"
+
+# Migrate + seed demo rows (idempotent), then serve with gunicorn.
+CMD ["sh", "-c", "python manage.py migrate --noinput && python manage.py seed_demo && exec gunicorn config.wsgi:application --bind 0.0.0.0:${BACKEND_PORT:-{{ backend_port }}} --workers 2"]
+{% elif 'flask' in bricks -%}
+# {{ project_name }} backend — Flask on Python {{ python_version }}.
+# Build context is the project root (see docker-compose.yml).
+FROM python:{{ python_version }}-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
+WORKDIR /app
+
+# Dependencies first so code changes reuse this layer.
+COPY backend/requirements.txt ./requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY backend/app ./app
+COPY backend/wsgi.py ./wsgi.py
+
+RUN useradd --create-home appuser && chown -R appuser /app
+USER appuser
+
+EXPOSE {{ backend_port }}
+
+HEALTHCHECK --interval=10s --timeout=5s --retries=5 \
+    CMD python -c "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ.get('BACKEND_PORT', '{{ backend_port }}') + '/api/health', timeout=3)"
+
+CMD ["sh", "-c", "exec gunicorn wsgi:app --bind 0.0.0.0:${BACKEND_PORT:-{{ backend_port }}} --workers 2"]
 {% elif 'express' in bricks -%}
 # {{ project_name }} backend — Express on Node.js {{ node_version }}.
 # Build context is the project root (see docker-compose.yml).

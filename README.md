@@ -8,8 +8,9 @@ vars already wired, generated code layered (routes/services/models) and
 tested, plus a manifest + lockfile so the project can be inspected,
 validated, extended and upgraded over its life.
 
-> Status: **0.3.0.dev0 — v3 redesign in progress** (Wave 1 foundation +
-> Wave 2 brick library core landed; see [ROADMAP.md](ROADMAP.md)).
+> Status: **0.3.0.dev1 — v3 redesign in progress** (Wave 1 foundation +
+> Wave 2 brick library expanding: Django + Flask backends landed;
+> see [ROADMAP.md](ROADMAP.md)).
 > The v2 template engine and the legacy generator still work; see
 > "Compatibility" below.
 
@@ -77,6 +78,8 @@ ProjectSpec ──► resolve ──► variables ──► render ──► pla
 | `base` | base | README, LICENSE, .gitignore, .env.example, architecture doc — all conditional on the selected stack |
 | `fastapi` | backend | Layered FastAPI app (routes/services/models/schemas/repositories), pydantic-settings config, CORS from env, items CRUD, TestClient test suite |
 | `express` | backend | ESM Express app (routes/services/middleware), node:test suite, Mongoose wiring when `mongodb` is selected |
+| `django` | backend | Django project + `items` app (models/services/serializers/views), real ORM persistence (SQLite locally, PostgreSQL via `DATABASE_URL`), migrations, seed command, CORS middleware, Django test suite |
+| `flask` | backend | Layered Flask app (factory/blueprints/services/repositories/schemas), flask-cors, strict payload validation, pytest suite |
 | `react-vite` | frontend | React + Vite app, `/api` proxy to the backend, API client, item list UI with loading/error states |
 | `postgres` | database | init SQL (schema, indexes, seed), `database_url` wiring |
 | `mongodb` | database | init script (collections, indexes, seed), `mongodb_uri` wiring |
@@ -84,11 +87,13 @@ ProjectSpec ──► resolve ──► variables ──► render ──► pla
 | `github-actions-ci` | ci | Conditional CI jobs per selected stack + dependabot |
 | `testing` | testing | Makefile targets, test scripts (sh + PowerShell), testing guide, pre-commit |
 
-Presets: `mern`, `fastapi-react-postgres`, `fastapi-api`, `express-api`.
+Presets: `mern`, `fastapi-react-postgres`, `fastapi-api`, `express-api`,
+`django-react-postgres`, `django-api`, `flask-react`, `flask-api`.
 
 Generated apps are verified in this repo's own test suite: the generated
-FastAPI test suite runs under pytest, generated JavaScript passes
-`node --check`, and both full-stack presets are pinned by golden snapshots.
+FastAPI/Flask test suites run under pytest, the generated Django suite runs
+under Django's test runner, generated JavaScript passes `node --check`, and
+the full-stack presets are pinned by golden snapshots.
 
 ## Python API
 

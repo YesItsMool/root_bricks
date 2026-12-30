@@ -11,7 +11,7 @@ tags = ["docker", "compose", "infra"]
 
 [[conditional]]
 path = "backend/Dockerfile"
-when = "'fastapi' in bricks or 'express' in bricks"
+when = "'fastapi' in bricks or 'express' in bricks or 'django' in bricks or 'flask' in bricks"
 
 [[conditional]]
 path = "frontend/Dockerfile"

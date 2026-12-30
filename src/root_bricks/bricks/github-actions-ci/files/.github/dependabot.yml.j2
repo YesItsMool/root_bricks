@@ -5,7 +5,7 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
-{% if 'fastapi' in bricks %}  - package-ecosystem: "pip"
+{% if 'fastapi' in bricks or 'django' in bricks or 'flask' in bricks %}  - package-ecosystem: "pip"
     directory: "/backend"
     schedule:
       interval: "weekly"

@@ -1,0 +1,21 @@
+"""URL configuration.
+
+API routes accept an optional trailing slash so both ``/api/items`` (the
+documented contract) and ``/api/items/`` work without a redirect, which
+would break non-GET requests from the frontend.
+"""
+
+from __future__ import annotations
+
+from django.contrib import admin
+from django.urls import include, path, re_path
+
+from config import views
+
+urlpatterns = [
+    path("", views.root, name="root"),
+    path("admin/", admin.site.urls),
+    re_path(r"^api/health/?$", views.health, name="health"),
+    re_path(r"^api/health/ready/?$", views.readiness, name="readiness"),
+    path("api/", include("items.urls")),
+]

@@ -1,0 +1,6 @@
+# Runtime dependencies. Dev tools (pytest, ruff) live in
+# pyproject.toml under [project.optional-dependencies] "dev".
+django>=5.0
+gunicorn>=22
+{% if 'postgres' in bricks %}psycopg[binary]>=3.1
+{% endif %}

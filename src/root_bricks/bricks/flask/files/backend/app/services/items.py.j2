@@ -1,0 +1,88 @@
+"""Item business rules.
+
+Services raise domain errors; the HTTP layer maps them to status codes.
+Keeping rules here means they are testable without HTTP and reusable from a
+CLI or worker later.
+"""
+
+from __future__ import annotations
+
+from app.models.item import Item
+from app.repositories.items import InMemoryItemRepository, item_repository
+from app.schemas.item import ItemCreate, ItemUpdate
+
+
+class ItemNotFoundError(Exception):
+    """Raised when an item id does not exist."""
+
+    def __init__(self, item_id: int) -> None:
+        super().__init__(f"item {item_id} not found")
+        self.item_id = item_id
+
+
+class DuplicateItemError(Exception):
+    """Raised when an item name is already taken (case-insensitive)."""
+
+    def __init__(self, name: str) -> None:
+        super().__init__(f"an item named {name!r} already exists")
+        self.name = name
+
+
+class ItemService:
+    """CRUD + search over the item repository."""
+
+    def __init__(self, repository: InMemoryItemRepository | None = None) -> None:
+        self._repository = repository or item_repository
+
+    def list_items(
+        self, *, query: str | None = None, limit: int = 50, offset: int = 0
+    ) -> list[Item]:
+        items = self._repository.list_all()
+        if query:
+            needle = query.strip().casefold()
+            items = [
+                item
+                for item in items
+                if needle in item.name.casefold()
+                or needle in item.description.casefold()
+            ]
+        return items[offset : offset + limit]
+
+    def get_item(self, item_id: int) -> Item:
+        item = self._repository.get(item_id)
+        if item is None:
+            raise ItemNotFoundError(item_id)
+        return item
+
+    def create_item(self, payload: ItemCreate) -> Item:
+        if self._repository.find_by_name(payload.name) is not None:
+            raise DuplicateItemError(payload.name)
+        return self._repository.add(
+            name=payload.name,
+            description=payload.description,
+            quantity=payload.quantity,
+        )
+
+    def update_item(self, item_id: int, payload: ItemUpdate) -> Item:
+        item = self.get_item(item_id)
+        if payload.name is not None:
+            existing = self._repository.find_by_name(payload.name)
+            if existing is not None and existing.id != item.id:
+                raise DuplicateItemError(payload.name)
+            item.name = payload.name
+        if payload.description is not None:
+            item.description = payload.description.strip()
+        if payload.quantity is not None:
+            item.quantity = payload.quantity
+        return self._repository.save(item)
+
+    def delete_item(self, item_id: int) -> None:
+        if not self._repository.delete(item_id):
+            raise ItemNotFoundError(item_id)
+
+    def count(self) -> int:
+        return self._repository.count()
+
+
+# Shared service instance for route handlers.
+item_service = ItemService()

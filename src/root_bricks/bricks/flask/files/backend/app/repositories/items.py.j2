@@ -1,0 +1,84 @@
+"""Item storage.
+
+The in-memory implementation is thread-safe and seeded with two demo items so
+a fresh project shows real data in the frontend immediately. Swap this class
+for a database-backed one (same method surface) when persistence is needed;
+routes and services do not change.
+"""
+
+from __future__ import annotations
+
+import threading
+
+from app.models.item import Item
+
+_SEED: tuple[tuple[str, str, int], ...] = (
+    ("Welcome item", "Seeded by root_bricks — edit or delete me.", 1),
+    ("Second item", "Try creating your own item from the frontend form.", 5),
+)
+
+
+class InMemoryItemRepository:
+    """Dict-backed item store guarded by a lock."""
+
+    def __init__(self, *, seed: bool = True) -> None:
+        self._lock = threading.Lock()
+        self._items: dict[int, Item] = {}
+        self._next_id = 1
+        if seed:
+            for name, description, quantity in _SEED:
+                self.add(name=name, description=description, quantity=quantity)
+
+    def list_all(self) -> list[Item]:
+        with self._lock:
+            return [self._items[key] for key in sorted(self._items)]
+
+    def get(self, item_id: int) -> Item | None:
+        with self._lock:
+            return self._items.get(item_id)
+
+    def find_by_name(self, name: str) -> Item | None:
+        """Case-insensitive exact-name lookup (duplicate detection)."""
+        needle = name.strip().casefold()
+        with self._lock:
+            for item in self._items.values():
+                if item.name.casefold() == needle:
+                    return item
+        return None
+
+    def add(self, *, name: str, description: str, quantity: int) -> Item:
+        with self._lock:
+            item = Item(
+                id=self._next_id, name=name, description=description, quantity=quantity
+            )
+            self._items[item.id] = item
+            self._next_id += 1
+            return item
+
+    def save(self, item: Item) -> Item:
+        """Persist mutations to an existing item."""
+        with self._lock:
+            item.touch()
+            self._items[item.id] = item
+            return item
+
+    def delete(self, item_id: int) -> bool:
+        with self._lock:
+            return self._items.pop(item_id, None) is not None
+
+    def count(self) -> int:
+        with self._lock:
+            return len(self._items)
+
+    def reset(self, *, seed: bool = False) -> None:
+        """Clear all items (used by tests for isolation)."""
+        with self._lock:
+            self._items.clear()
+            self._next_id = 1
+        if seed:
+            for name, description, quantity in _SEED:
+                self.add(name=name, description=description, quantity=quantity)
+
+
+# Process-wide repository instance used by the service layer.
+item_repository = InMemoryItemRepository()

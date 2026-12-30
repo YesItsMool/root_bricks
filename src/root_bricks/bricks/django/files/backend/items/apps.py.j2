@@ -1,0 +1,13 @@
+"""App configuration for the items app."""
+
+from __future__ import annotations
+
+from django.apps import AppConfig
+
+
+class ItemsConfig(AppConfig):
+    """Items app config (registered explicitly in settings)."""
+
+    default_auto_field = "django.db.models.BigAutoField"
+    name = "items"
+    verbose_name = "Items"

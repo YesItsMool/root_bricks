@@ -21,8 +21,11 @@ Architecture: docs/ARCHITECTURE.md. Research: docs/RESEARCH.md.
 - [x] base, fastapi, express, react-vite, postgres, mongodb, docker,
       github-actions-ci, testing as real directories
 - [x] Linked presets: mern, fastapi-react-postgres, fastapi-api, express-api
-- [ ] More backends (Django, Flask, NestJS, Spring), frontends (Next.js,
-      Vue, Angular), databases (MySQL, SQLite, Redis)
+- [x] Django + Flask backends (0.3.0.dev1) with presets django-api,
+      django-react-postgres, flask-api, flask-react; Django persists via
+      the ORM (SQLite/PostgreSQL), Flask mirrors the layered structure
+- [ ] More backends (NestJS, Spring), frontends (Next.js, Vue, Angular),
+      databases (MySQL, SQLite, Redis)
 - [ ] Persistence wiring in generated apps (SQLAlchemy / Mongoose
       repositories replacing the in-memory seam)
 

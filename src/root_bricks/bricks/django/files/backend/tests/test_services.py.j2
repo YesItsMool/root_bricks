@@ -1,0 +1,58 @@
+"""Service-layer tests: business rules without HTTP, plus seed_demo."""
+
+from __future__ import annotations
+
+import io
+
+from django.core.management import call_command
+from django.test import TestCase
+
+from items import services
+from items.models import Item
+from items.services import DuplicateItemError, ItemNotFoundError
+
+
+class ItemServiceTests(TestCase):
+    """CRUD, search and domain errors at the service layer."""
+
+    def test_create_list_search_and_count(self) -> None:
+        services.create_item({"name": "Keyboard", "description": "", "quantity": 2})
+        services.create_item({"name": "Mouse", "description": "Wireless", "quantity": 1})
+        self.assertEqual(services.count_items(), 2)
+        self.assertEqual(
+            [item.name for item in services.list_items(query="wireless")], ["Mouse"]
+        )
+        self.assertEqual(
+            [item.name for item in services.list_items(limit=1, offset=1)], ["Mouse"]
+        )
+
+    def test_create_duplicate_name_raises(self) -> None:
+        services.create_item({"name": "Monitor", "description": "", "quantity": 0})
+        with self.assertRaises(DuplicateItemError):
+            services.create_item({"name": "MONITOR", "description": "", "quantity": 0})
+
+    def test_missing_item_raises_not_found(self) -> None:
+        with self.assertRaises(ItemNotFoundError):
+            services.get_item(999)
+        with self.assertRaises(ItemNotFoundError):
+            services.delete_item(999)
+
+    def test_update_to_duplicate_name_raises(self) -> None:
+        services.create_item({"name": "Keyboard", "description": "", "quantity": 0})
+        mouse = services.create_item({"name": "Mouse", "description": "", "quantity": 0})
+        with self.assertRaises(DuplicateItemError):
+            services.update_item(mouse.id, {"name": "keyboard"})
+        # Renaming to its own name in another case is fine.
+        renamed = services.update_item(mouse.id, {"name": "MOUSE"})
+        self.assertEqual(renamed.name, "MOUSE")
+
+    def test_seed_demo_is_idempotent(self) -> None:
+        first = io.StringIO()
+        call_command("seed_demo", stdout=first)
+        self.assertIn("created: Welcome item", first.getvalue())
+        self.assertEqual(Item.objects.count(), 2)
+
+        second = io.StringIO()
+        call_command("seed_demo", stdout=second)
+        self.assertIn("exists: Welcome item", second.getvalue())
+        self.assertEqual(Item.objects.count(), 2)

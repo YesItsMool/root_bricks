@@ -5,13 +5,19 @@ cd "$(dirname "$0")/.."
 {% if 'fastapi' in bricks %}
 echo "==> Backend tests (pytest)"
 (cd backend && python -m pytest -q)
+{% endif %}{% if 'django' in bricks %}
+echo "==> Backend tests (Django test runner)"
+(cd backend && python manage.py test)
+{% endif %}{% if 'flask' in bricks %}
+echo "==> Backend tests (pytest)"
+(cd backend && python -m pytest -q)
 {% endif %}{% if 'express' in bricks %}
 echo "==> Backend tests (node:test)"
 (cd backend && npm test)
 {% endif %}{% if 'react-vite' in bricks %}
 echo "==> Frontend production build"
 (cd frontend && npm run build)
-{% endif %}{% if 'fastapi' not in bricks and 'express' not in bricks and 'react-vite' not in bricks %}
+{% endif %}{% if 'fastapi' not in bricks and 'express' not in bricks and 'django' not in bricks and 'flask' not in bricks and 'react-vite' not in bricks %}
 echo "No test suites in this project composition."
 {% endif %}
 echo "All checks passed."

@@ -1,0 +1,34 @@
+"""Item model.
+
+Names are unique case-insensitively, enforced in the database with a
+functional unique constraint on ``Lower(name)`` so the rule holds even if
+two requests race past the service-layer check.
+"""
+
+from __future__ import annotations
+
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db import models
+from django.db.models.functions import Lower
+
+
+class Item(models.Model):
+    """A single inventory-style item."""
+
+    name = models.CharField(max_length=120)
+    description = models.TextField(blank=True, default="")
+    quantity = models.PositiveIntegerField(
+        default=0,
+        validators=[MinValueValidator(0), MaxValueValidator(100_000)],
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(Lower("name"), name="items_name_ci_unique"),
+        ]
+
+    def __str__(self) -> str:
+        return self.name

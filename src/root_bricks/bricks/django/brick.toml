@@ -1,0 +1,26 @@
+[brick]
+name = "django"
+version = "1.0.0"
+category = "backend"
+description = "Layered Django backend with items CRUD, ORM migrations, CORS middleware and tests."
+requires = ["base"]
+conflicts = []
+provides = ["backend", "python", "api", "orm"]
+exclusive = ["backend"]
+tags = ["api", "python", "django", "rest", "orm"]
+
+[[variables]]
+name = "backend_port"
+type = "int"
+default = 8000
+prompt = "Backend port"
+description = "Port the Django backend listens on."
+minimum = 1
+maximum = 65535
+
+[[variables]]
+name = "python_version"
+type = "str"
+default = "3.12"
+prompt = "Python version"
+description = "Python version used in Docker and CI."

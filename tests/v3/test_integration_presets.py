@@ -1,6 +1,6 @@
 """Integration tests: real bricks, real presets, generated apps actually run.
 
-Golden snapshots pin the exact file set + content hashes of the two
+Golden snapshots pin the exact file set + content hashes of the
 full-stack presets. Regenerate deliberately (review the diff!) with:
 
     PYTHONPATH=src python -c "...plan_project... write tests/v3/golden/*.json"
@@ -33,7 +33,10 @@ def _spec(preset: str, target: Path | None = None) -> ProjectSpec:
     )
 
 
-@pytest.mark.parametrize("preset", ["fastapi-react-postgres", "mern"])
+@pytest.mark.parametrize(
+    "preset",
+    ["fastapi-react-postgres", "mern", "django-react-postgres", "flask-react"],
+)
 def test_preset_matches_golden_snapshot(preset: str) -> None:
     golden = json.loads((GOLDEN_DIR / f"{preset}.json").read_text(encoding="utf-8"))
     plan = plan_project(_spec(preset))
@@ -44,9 +47,11 @@ def test_preset_matches_golden_snapshot(preset: str) -> None:
 def test_registry_has_core_bricks_and_presets() -> None:
     assert {b.name for b in list_bricks()} == {
         "base",
+        "django",
         "docker",
         "express",
         "fastapi",
+        "flask",
         "github-actions-ci",
         "mongodb",
         "postgres",
@@ -58,10 +63,26 @@ def test_registry_has_core_bricks_and_presets() -> None:
         "fastapi-react-postgres",
         "fastapi-api",
         "express-api",
+        "django-react-postgres",
+        "django-api",
+        "flask-react",
+        "flask-api",
     }
 
 
-@pytest.mark.parametrize("preset", ["fastapi-react-postgres", "mern", "fastapi-api", "express-api"])
+@pytest.mark.parametrize(
+    "preset",
+    [
+        "fastapi-react-postgres",
+        "mern",
+        "fastapi-api",
+        "express-api",
+        "django-react-postgres",
+        "django-api",
+        "flask-react",
+        "flask-api",
+    ],
+)
 def test_preset_creates_linked_project(tmp_path: Path, preset: str) -> None:
     target = tmp_path / "demo-app"
     result = create_project(_spec(preset, target), run_hooks=False)
@@ -72,7 +93,7 @@ def test_preset_creates_linked_project(tmp_path: Path, preset: str) -> None:
     assert lock is not None and len(lock["files"]) == len(result.written)
     # Frontend is wired to the backend and CORS allows the frontend origin.
     env_example = (target / ".env.example").read_text(encoding="utf-8")
-    if preset in ("fastapi-react-postgres", "mern"):
+    if preset in ("fastapi-react-postgres", "mern", "django-react-postgres", "flask-react"):
         assert "VITE_API_URL=http://localhost:" in env_example
         vite = (target / "frontend" / "vite.config.js").read_text(encoding="utf-8")
         assert "localhost:" in vite and "/api" in vite

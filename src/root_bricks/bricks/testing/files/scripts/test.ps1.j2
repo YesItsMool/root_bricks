@@ -13,6 +13,16 @@ Invoke-Step "Backend tests (pytest)" {
     Push-Location backend
     try { python -m pytest -q } finally { Pop-Location }
 }
+{% endif %}{% if 'django' in bricks %}
+Invoke-Step "Backend tests (Django test runner)" {
+    Push-Location backend
+    try { python manage.py test } finally { Pop-Location }
+}
+{% endif %}{% if 'flask' in bricks %}
+Invoke-Step "Backend tests (pytest)" {
+    Push-Location backend
+    try { python -m pytest -q } finally { Pop-Location }
+}
 {% endif %}{% if 'express' in bricks %}
 Invoke-Step "Backend tests (node:test)" {
     Push-Location backend
@@ -23,7 +33,7 @@ Invoke-Step "Frontend production build" {
     Push-Location frontend
     try { npm run build } finally { Pop-Location }
 }
-{% endif %}{% if 'fastapi' not in bricks and 'express' not in bricks and 'react-vite' not in bricks %}
+{% endif %}{% if 'fastapi' not in bricks and 'express' not in bricks and 'django' not in bricks and 'flask' not in bricks and 'react-vite' not in bricks %}
 Write-Host "No test suites in this project composition."
 {% endif %}
 Write-Host "All checks passed."

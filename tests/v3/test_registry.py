@@ -235,6 +235,10 @@ class TestRegistry:
             "fastapi-react-postgres",
             "fastapi-api",
             "express-api",
+            "django-react-postgres",
+            "django-api",
+            "flask-react",
+            "flask-api",
         }
         assert presets["mern"].bricks == (
             "base",

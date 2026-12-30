@@ -8,7 +8,7 @@ repos:
       - id: end-of-file-fixer
       - id: check-yaml
       - id: check-added-large-files
-{% if 'fastapi' in bricks %}  - repo: https://github.com/astral-sh/ruff-pre-commit
+{% if 'fastapi' in bricks or 'django' in bricks or 'flask' in bricks %}  - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.6.9
     hooks:
       - id: ruff

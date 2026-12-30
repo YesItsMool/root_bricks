@@ -1,0 +1,51 @@
+"""JSON error handling.
+
+Every error this API returns has the same shape — ``{"detail": "..."}`` —
+including routing errors, so clients never have to parse Flask's default
+HTML error pages.
+"""
+
+from __future__ import annotations
+
+from flask import Flask, Response, jsonify
+from werkzeug.exceptions import HTTPException
+
+from app.schemas.item import PayloadValidationError
+from app.services.items import DuplicateItemError, ItemNotFoundError
+
+
+def _error_response(detail: str, status_code: int) -> tuple[Response, int]:
+    return jsonify({"detail": detail}), status_code
+
+
+def register_error_handlers(app: Flask) -> None:
+    """Map domain errors and HTTP errors to the ``{"detail": ...}`` shape."""
+
+    @app.errorhandler(ItemNotFoundError)
+    def handle_item_not_found(exc: ItemNotFoundError) -> tuple[Response, int]:
+        return _error_response(str(exc), 404)
+
+    @app.errorhandler(DuplicateItemError)
+    def handle_duplicate_item(exc: DuplicateItemError) -> tuple[Response, int]:
+        return _error_response(str(exc), 409)
+
+    @app.errorhandler(PayloadValidationError)
+    def handle_validation_error(exc: PayloadValidationError) -> tuple[Response, int]:
+        return _error_response(str(exc), 400)
+
+    @app.errorhandler(404)
+    def handle_not_found(exc: HTTPException) -> tuple[Response, int]:
+        return _error_response("resource not found", 404)
+
+    @app.errorhandler(405)
+    def handle_method_not_allowed(exc: HTTPException) -> tuple[Response, int]:
+        return _error_response("method not allowed", 405)
+
+    @app.errorhandler(HTTPException)
+    def handle_http_error(exc: HTTPException) -> tuple[Response, int]:
+        return _error_response(exc.name.lower(), exc.code or 500)
+
+    @app.errorhandler(Exception)
+    def handle_unexpected_error(exc: Exception) -> tuple[Response, int]:
+        app.logger.exception("unhandled error", exc_info=exc)
+        return _error_response("internal server error", 500)

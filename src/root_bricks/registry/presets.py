@@ -73,6 +73,70 @@ BUILTIN_PRESETS: tuple[Preset, ...] = (
         ),
         variables={"backend_port": 5000},
     ),
+    Preset(
+        name="django-react-postgres",
+        description=(
+            "Django + React (Vite) + PostgreSQL (real ORM persistence), "
+            "with Docker, GitHub Actions CI and the testing toolkit."
+        ),
+        bricks=(
+            "base",
+            "django",
+            "react-vite",
+            "postgres",
+            "docker",
+            "github-actions-ci",
+            "testing",
+        ),
+        variables={"backend_port": 8000, "frontend_port": 5173},
+    ),
+    Preset(
+        name="django-api",
+        description=(
+            "Django + PostgreSQL API only (no frontend), with Docker, "
+            "GitHub Actions CI and the testing toolkit."
+        ),
+        bricks=(
+            "base",
+            "django",
+            "postgres",
+            "docker",
+            "github-actions-ci",
+            "testing",
+        ),
+        variables={"backend_port": 8000},
+    ),
+    Preset(
+        name="flask-react",
+        description=(
+            "Flask + React (Vite), with Docker, GitHub Actions CI and "
+            "the testing toolkit."
+        ),
+        bricks=(
+            "base",
+            "flask",
+            "react-vite",
+            "docker",
+            "github-actions-ci",
+            "testing",
+        ),
+        variables={"backend_port": 5000, "frontend_port": 5173},
+    ),
+    Preset(
+        name="flask-api",
+        description=(
+            "Flask API only (no frontend), with Docker, GitHub Actions "
+            "CI and the testing toolkit."
+        ),
+        bricks=(
+            "base",
+            "flask",
+            "docker",
+            "github-actions-ci",
+            "testing",
+        ),
+        variables={"backend_port": 5000},
+    ),
 )
 
 

@@ -28,7 +28,8 @@ src/root_bricks/
   registry/
     loader.py      brick.toml parsing + schema validation
     registry.py    built-in + local dirs + entry-point plugins
-    presets.py     mern, fastapi-react-postgres, fastapi-api, express-api
+    presets.py     mern, fastapi-react-postgres, fastapi-api, express-api,
+                   django-react-postgres, django-api, flask-react, flask-api
   render/
     renderer.py    Jinja2 (StrictUndefined), filename templating,
                    conditional files, binary passthrough
@@ -133,7 +134,7 @@ to burn down, not hidden. Coverage floor in pyproject includes legacy;
 v3 modules run 78–98%.
 
 ### ADR-0006: Golden snapshots for presets
-Both full-stack presets are pinned by golden file-set + content-hash
+The full-stack presets are pinned by golden file-set + content-hash
 snapshots (`tests/v3/golden/`). Any brick change that alters generated
 output fails CI until the snapshot is deliberately regenerated and the diff
 reviewed. Generated apps are also executed: FastAPI's own pytest suite runs

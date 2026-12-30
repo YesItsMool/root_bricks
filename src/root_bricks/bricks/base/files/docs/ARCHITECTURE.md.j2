@@ -48,6 +48,46 @@ src/middleware/        404 and central error handling
 
 `app.js` never binds a port, so tests can mount it on an ephemeral port and
 exercise it with real `fetch` calls.
+{% endif %}{% if 'django' in bricks %}
+### Backend (`backend/`, Django)
+
+Django project (`config/`) plus one app (`items/`) so each concern can
+change independently:
+
+```text
+config/settings.py     env-driven settings; DATABASE_URL parsed, else SQLite
+config/middleware.py   CORS allow-list middleware (CORS_ORIGINS)
+config/views.py        root index, health, readiness (DB check)
+items/models.py        ORM model + case-insensitive unique name constraint
+items/services.py      business rules (validation, duplicates, search)
+items/serializers.py   payload validation + JSON shape (no DRF dependency)
+items/views.py         thin JSON HTTP layer over the service
+items/migrations/      real migrations; `manage.py migrate` is the schema
+```
+
+Unlike the in-memory backends, Django persists through the ORM from day one:
+SQLite locally, PostgreSQL when `DATABASE_URL` is set (Docker Compose wires
+it to the `postgres` service). `python manage.py seed_demo` loads demo rows
+idempotently; tests run against a throwaway test database.
+{% endif %}{% if 'flask' in bricks %}
+### Backend (`backend/`, Flask)
+
+Layered so each concern can change independently:
+
+```text
+wsgi.py                entry point for `flask --app wsgi run` and gunicorn
+app/__init__.py        app factory: CORS, blueprints, error mapping
+app/config.py          every knob comes from the environment
+app/routes/            HTTP layer: parsing, status codes
+app/services/          business rules (validation, duplicates, search)
+app/repositories/      storage; in-memory today, swap for SQL without
+                       touching routes or services
+app/models/            domain entities
+app/schemas/           payload validation (strict types, unknown fields)
+```
+
+The factory never binds a port, so tests drive the real app through Flask's
+test client against a reset in-memory repository.
 {% endif %}{% if 'postgres' in bricks %}
 ### Database (PostgreSQL)
 
@@ -83,7 +123,7 @@ current per ecosystem.
 
 ```text
 {% if 'react-vite' in bricks %}browser ──> frontend (Vite/nginx) ──/api──> {% endif %}backend routes
-        ──> service (rules) ──> repository ──> {% if 'postgres' in bricks %}PostgreSQL{% elif 'mongodb' in bricks %}MongoDB{% else %}in-memory store{% endif %}
+        ──> service (rules) ──> repository ──> {% if 'django' in bricks %}Django ORM (PostgreSQL/SQLite){% elif 'postgres' in bricks %}PostgreSQL{% elif 'mongodb' in bricks %}MongoDB{% else %}in-memory store{% endif %}
 ```
 
 Errors are mapped centrally: validation problems return `422`/`400` with a
