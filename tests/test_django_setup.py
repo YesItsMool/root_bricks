@@ -17,29 +17,34 @@ class TestDjangoSetup(unittest.TestCase):
 
     @patch('subprocess.run')
     def test_install_django(self, mock_subprocess):
+        from root_bricks.core.tech_stack.backend.django import _venv_executable
         _install_django()
-        mock_subprocess.assert_called_once_with(['.venv/bin/pip', 'install', 'django'], check=True)
+        mock_subprocess.assert_called_once_with([_venv_executable('pip'), 'install', 'django'], check=True)
 
     @patch('subprocess.run')
     def test_create_django_project(self, mock_subprocess):
+        import os
+        from root_bricks.core.tech_stack.backend.django import _venv_executable
         _create_django_project({'project_name': 'myproject'})
         mock_subprocess.assert_called_once_with(
-            ['.venv/bin/django-admin', 'startproject', 'myproject', 'myproject/backend'], check=True)
+            [_venv_executable('django-admin'), 'startproject', 'myproject', os.path.join('myproject', 'backend')], check=True)
 
     @patch('os.path.isfile', return_value=True)
     @patch('os.chdir')
     @patch('subprocess.run')
     def test_apply_migrations(self, mock_subprocess, mock_chdir, mock_isfile):
         import os
+        from root_bricks.core.tech_stack.backend.django import _venv_executable
         _apply_migrations('myproject')
         mock_chdir.assert_any_call(os.path.join('myproject', 'backend'))
         mock_chdir.assert_any_call(os.getcwd())  # cwd restored afterwards
         mock_subprocess.assert_called_once_with(
-            ['../../.venv/bin/python', 'manage.py', 'migrate'], check=True)
+            [_venv_executable('python', os.path.join('..', '..', '.venv')), 'manage.py', 'migrate'], check=True)
 
     @patch('root_bricks.core.tech_stack.backend.django.render_template')
     @patch('root_bricks.core.tech_stack.backend.django._get_jinja_env')
     def test_render_django_templates(self, mock_get_env, mock_render_template):
+        import os
         details = {
             'project_name': 'myproject',
             'secret_key': 'supersecretkey',
@@ -55,18 +60,19 @@ class TestDjangoSetup(unittest.TestCase):
             env=mock_env,
             template_name='backend/django/settings.py.j2',
             context=details,
-            output_path='myproject/backend/myproject/settings.py'
+            output_path=os.path.join('myproject', 'backend', 'myproject', 'settings.py')
         )
         mock_render_template.assert_any_call(
             env=mock_env,
             template_name='backend/django/urls.py.j2',
             context=details,
-            output_path='myproject/backend/myproject/urls.py'
+            output_path=os.path.join('myproject', 'backend', 'myproject', 'urls.py')
         )
 
     @patch('os.makedirs')
     @patch('builtins.open', new_callable=MagicMock)
     def test_create_docker_configuration(self, mock_open, mock_makedirs):
+        import os
         details = {
             'project_name': 'myproject',
             'debug': True,
@@ -79,8 +85,8 @@ class TestDjangoSetup(unittest.TestCase):
         _create_docker_configuration(details)
 
         # Check that Dockerfile and docker-compose.yml were created
-        mock_open.assert_any_call('myproject/backend/Dockerfile', 'w')
-        mock_open.assert_any_call('myproject/docker-compose.yml', 'w')
+        mock_open.assert_any_call(os.path.join('myproject', 'backend', 'Dockerfile'), 'w')
+        mock_open.assert_any_call(os.path.join('myproject', 'docker-compose.yml'), 'w')
 
         # Ensure that content was written to both files
         dockerfile_handle = mock_open.return_value.__enter__.return_value

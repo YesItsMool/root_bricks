@@ -21,15 +21,16 @@ class TestSpringSetup(unittest.TestCase):
         mock_subprocess.assert_any_call(['java', '-version'], check=True)
         mock_subprocess.assert_any_call(['mvn', '-v'], check=True)
 
+    @patch('zipfile.ZipFile')
     @patch('os.makedirs', return_value=None)
     @patch('subprocess.run')
     @patch('os.chdir')  # Mock os.chdir to prevent changing directories
-    def test_create_spring_project(self, mock_chdir, mock_subprocess, mock_makedirs):
-        mock_subprocess.side_effect = [None, None]  # Mocking curl and unzip commands
+    def test_create_spring_project(self, mock_chdir, mock_subprocess, mock_makedirs, mock_zipfile):
         _create_spring_project('myspringapp')
         mock_makedirs.assert_called_once_with('myspringapp', exist_ok=True)
         mock_subprocess.assert_any_call(['curl', '-G', 'https://start.spring.io/starter.zip', '-d', 'type=maven-project', '-d', 'language=java', '-d', 'bootVersion=3.0.0', '-d', 'baseDir=myspringapp', '-d', 'dependencies=web', '-o', 'myspringapp.zip'], check=True)
-        mock_subprocess.assert_any_call(['unzip', 'myspringapp.zip'], check=True)
+        mock_zipfile.assert_called_once_with('myspringapp.zip', 'r')
+        mock_zipfile.return_value.__enter__.return_value.extractall.assert_called_once_with('.')
         mock_chdir.assert_called_once_with('myspringapp')
 
     @patch('root_bricks.core.tech_stack.backend.spring.render_template')

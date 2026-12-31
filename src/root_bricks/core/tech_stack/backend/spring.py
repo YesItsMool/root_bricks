@@ -66,7 +66,9 @@ def _create_spring_project(project_name: str):
         logging.info(f"Creating Spring Boot project structure for: {project_name}")
         os.makedirs(project_name, exist_ok=True)
         subprocess.run(['curl', '-G', 'https://start.spring.io/starter.zip', '-d', 'type=maven-project', '-d', 'language=java', '-d', 'bootVersion=3.0.0', '-d', f'baseDir={project_name}', '-d', 'dependencies=web', '-o', f'{project_name}.zip'], check=True)
-        subprocess.run(['unzip', f'{project_name}.zip'], check=True)
+        import zipfile
+        with zipfile.ZipFile(f'{project_name}.zip', 'r') as zf:
+            zf.extractall('.')
         os.chdir(project_name)
         logging.info(f"Spring Boot project '{project_name}' created successfully.")
     except subprocess.CalledProcessError as e:

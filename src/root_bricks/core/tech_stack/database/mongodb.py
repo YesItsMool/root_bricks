@@ -74,8 +74,8 @@ systemLog:
   logAppend: true
 """
 
-        # Check if the script is run as root
-        if os.geteuid() == 0:
+        # Check if the script is run as root (Unix only; Windows uses user directory)
+        if hasattr(os, 'geteuid') and os.geteuid() == 0:
             config_dir = '/etc/mongod'
             config_path = '/etc/mongod/mongod.conf'
         else:

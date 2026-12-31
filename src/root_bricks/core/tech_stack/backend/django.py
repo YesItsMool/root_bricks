@@ -59,11 +59,18 @@ def setup(details: dict):
         logging.error(f"Failed to set up project: {str(e)}")
         raise DjangoSetupError(f"Failed to set up project: {str(e)}") from e
 
+def _venv_executable(name: str, venv_dir: str = '.venv') -> str:
+    """Return the path to an executable inside a virtual environment across OSes."""
+    bin_dir = 'Scripts' if os.name == 'nt' else 'bin'
+    exe = f'{name}.exe' if os.name == 'nt' else name
+    return os.path.join(venv_dir, bin_dir, exe)
+
 def _create_virtual_environment():
     """Creates a virtual environment."""
     try:
         logging.info("Creating virtual environment...")
-        subprocess.run(['python3', '-m', 'venv', '.venv'], check=True)
+        import sys
+        subprocess.run([sys.executable, '-m', 'venv', '.venv'], check=True)
         logging.info("Virtual environment '.venv' created successfully.")
     except subprocess.CalledProcessError as e:
         logging.error(f"Failed to create virtual environment: {str(e)}")
@@ -73,7 +80,7 @@ def _install_django():
     """Installs Django using pip."""
     try:
         logging.info("Installing Django...")
-        subprocess.run(['.venv/bin/pip', 'install', 'django'], check=True)
+        subprocess.run([_venv_executable('pip'), 'install', 'django'], check=True)
         logging.info("Django installed successfully.")
     except subprocess.CalledProcessError as e:
         logging.error(f"Failed to install Django: {str(e)}")
@@ -93,7 +100,7 @@ def _create_django_project(details: dict):
         logging.info(f"Creating Django project in: {backend_dir}")
 
         # Run Django startproject command in the context of the virtual environment
-        subprocess.run(['.venv/bin/django-admin', 'startproject', details['project_name'], backend_dir], check=True)
+        subprocess.run([_venv_executable('django-admin'), 'startproject', details['project_name'], backend_dir], check=True)
         logging.info(f"Django project '{details['project_name']}' created successfully in: {backend_dir}.")
     except subprocess.CalledProcessError as e:
         logging.error(f"Failed to create Django project in '{backend_dir}': {str(e)}")
@@ -112,7 +119,8 @@ def _apply_migrations(project_name: str):
 
         os.chdir(backend_dir)  # Change directory to the backend folder
         logging.info("Applying initial migrations...")
-        subprocess.run(['../../.venv/bin/python', 'manage.py', 'migrate'], check=True)
+        python_exe = _venv_executable('python', os.path.join('..', '..', '.venv'))
+        subprocess.run([python_exe, 'manage.py', 'migrate'], check=True)
         logging.info("Initial migrations applied successfully.")
     except FileNotFoundError as e:
         logging.error(f"File not found: {e}")
