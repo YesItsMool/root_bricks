@@ -1,6 +1,6 @@
 # {{ project_name }} — common developer tasks. Run `make help` for the list.
 .DEFAULT_GOAL := help
-.PHONY: help test lint build{% if 'docker' in bricks %} up down{% endif %}
+.PHONY: help test lint build{% if 'docker' in bricks %} up down{% endif %}{% if 'mysql' in bricks or 'sqlite' in bricks %} db-init{% endif %}{% if 'redis' in bricks %} cache-flush{% endif %}
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
@@ -34,6 +34,15 @@ build: ## Build production artifacts
 {% endif %}{% if 'vue' in bricks %}	cd frontend && npm run build
 {% endif %}{% if 'docker' in bricks %}	docker compose build
 {% endif %}{% if 'nestjs' not in bricks and 'react-vite' not in bricks and 'nextjs' not in bricks and 'vue' not in bricks and 'docker' not in bricks %}	@echo "Nothing to build in this project composition."
+{% endif %}{% if 'mysql' in bricks %}
+db-init: ## Apply MySQL schema + seed via Compose
+	docker compose exec -T mysql mysql -u app -papp {{ package_name }} < db/mysql/init.sql
+{% endif %}{% if 'sqlite' in bricks %}
+db-init: ## Apply SQLite schema + seed to backend/data/app.db
+	python -c "import sqlite3,pathlib; pathlib.Path('backend/data').mkdir(parents=True,exist_ok=True); c=sqlite3.connect('backend/data/app.db'); c.executescript(pathlib.Path('db/sqlite/init.sql').read_text()); c.commit()"
+{% endif %}{% if 'redis' in bricks %}
+cache-flush: ## Flush the Redis cache via Compose
+	docker compose exec redis redis-cli FLUSHDB
 {% endif %}{% if 'docker' in bricks %}
 up: ## Start the full stack with Docker Compose
 	docker compose up --build

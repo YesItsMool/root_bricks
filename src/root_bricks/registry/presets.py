@@ -171,6 +171,58 @@ BUILTIN_PRESETS: tuple[Preset, ...] = (
         variables={"backend_port": 3000, "frontend_port": 5173},
     ),
     Preset(
+        name="django-react-mysql",
+        description=(
+            "Django + React (Vite) + MySQL (real ORM persistence via "
+            "PyMySQL), with Docker, GitHub Actions CI and the testing "
+            "toolkit."
+        ),
+        bricks=(
+            "base",
+            "django",
+            "react-vite",
+            "mysql",
+            "docker",
+            "github-actions-ci",
+            "testing",
+        ),
+        variables={"backend_port": 8000, "frontend_port": 5173},
+    ),
+    Preset(
+        name="fastapi-sqlite-redis",
+        description=(
+            "FastAPI + SQLite (real file persistence) + Redis "
+            "(cache-aside with graceful fallback), with Docker, "
+            "GitHub Actions CI and the testing toolkit."
+        ),
+        bricks=(
+            "base",
+            "fastapi",
+            "sqlite",
+            "redis",
+            "docker",
+            "github-actions-ci",
+            "testing",
+        ),
+        variables={"backend_port": 8000},
+    ),
+    Preset(
+        name="django-sqlite",
+        description=(
+            "Django + SQLite (explicit zero-setup file database), "
+            "with Docker, GitHub Actions CI and the testing toolkit."
+        ),
+        bricks=(
+            "base",
+            "django",
+            "sqlite",
+            "docker",
+            "github-actions-ci",
+            "testing",
+        ),
+        variables={"backend_port": 8000},
+    ),
+    Preset(
         name="nestjs-api",
         description=(
             "NestJS (TypeScript) API only (no frontend), with Docker, "

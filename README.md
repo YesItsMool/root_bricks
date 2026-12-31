@@ -8,9 +8,9 @@ vars already wired, generated code layered (routes/services/models) and
 tested, plus a manifest + lockfile so the project can be inspected,
 validated, extended and upgraded over its life.
 
-> Status: **0.3.0.dev2 — v3 redesign in progress** (Wave 1 foundation +
-> Wave 2 brick library expanding: Django + Flask, then NestJS + Next.js +
-> Vue landed; see [ROADMAP.md](ROADMAP.md)).
+> Status: **0.3.0.dev3 — v3 redesign in progress** (Wave 1 foundation +
+> Wave 2 brick library expanding: Django + Flask, NestJS + Next.js +
+> Vue, then MySQL + SQLite + Redis landed; see [ROADMAP.md](ROADMAP.md)).
 > The v2 template engine and the legacy generator still work; see
 > "Compatibility" below.
 
@@ -78,7 +78,7 @@ ProjectSpec ──► resolve ──► variables ──► render ──► pla
 | `base` | base | README, LICENSE, .gitignore, .env.example, architecture doc — all conditional on the selected stack |
 | `fastapi` | backend | Layered FastAPI app (routes/services/models/schemas/repositories), pydantic-settings config, CORS from env, items CRUD, TestClient test suite |
 | `express` | backend | ESM Express app (routes/services/middleware), node:test suite, Mongoose wiring when `mongodb` is selected |
-| `django` | backend | Django project + `items` app (models/services/serializers/views), real ORM persistence (SQLite locally, PostgreSQL via `DATABASE_URL`), migrations, seed command, CORS middleware, Django test suite |
+| `django` | backend | Django project + `items` app (models/services/serializers/views), real ORM persistence (SQLite locally, PostgreSQL/MySQL via `DATABASE_URL`), migrations, seed command, CORS middleware, Django test suite |
 | `flask` | backend | Layered Flask app (factory/blueprints/services/repositories/schemas), flask-cors, strict payload validation, pytest suite |
 | `nestjs` | backend | NestJS (TypeScript) modules/controllers/services, class-validator DTOs, `{detail}` exception filter, Jest unit + supertest e2e suites |
 | `react-vite` | frontend | React + Vite app, `/api` proxy to the backend, API client, item list UI with loading/error states |
@@ -86,13 +86,17 @@ ProjectSpec ──► resolve ──► variables ──► render ──► pla
 | `vue` | frontend | Vue 3 + Vite app (views/components/composables), `/api` proxy, items UI, node:test client tests |
 | `postgres` | database | init SQL (schema, indexes, seed), `database_url` wiring |
 | `mongodb` | database | init script (collections, indexes, seed), `mongodb_uri` wiring |
+| `mysql` | database | init SQL (generated-column unique name, seed), Django ORM wiring via `DATABASE_URL` + PyMySQL |
+| `sqlite` | database | file DB schema/seed, explicit `DATABASE_URL`; FastAPI persists for real (stdlib sqlite3, WAL), Django ORM explicit |
+| `redis` | database | cache brick: `REDIS_URL` wiring, FastAPI cache-aside with in-memory fallback, Django cache backend |
 | `docker` | infra | docker-compose with conditional services/healthchecks/volumes, per-stack Dockerfiles, nginx for the frontend |
 | `github-actions-ci` | ci | Conditional CI jobs per selected stack + dependabot |
 | `testing` | testing | Makefile targets, test scripts (sh + PowerShell), testing guide, pre-commit |
 
-Presets: `mern`, `fastapi-react-postgres`, `fastapi-api`, `express-api`,
-`django-react-postgres`, `django-api`, `flask-react`, `flask-api`,
-`nestjs-nextjs`, `nestjs-vue`, `nestjs-api`.
+Presets (17 bricks, 14 presets): `mern`, `fastapi-react-postgres`,
+`fastapi-api`, `express-api`, `django-react-postgres`, `django-api`,
+`flask-react`, `flask-api`, `nestjs-nextjs`, `nestjs-vue`, `nestjs-api`,
+`django-react-mysql`, `fastapi-sqlite-redis`, `django-sqlite`.
 
 Generated apps are verified in this repo's own test suite: the generated
 FastAPI/Flask test suites run under pytest, the generated Django suite runs

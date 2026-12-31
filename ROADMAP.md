@@ -27,8 +27,12 @@ Architecture: docs/ARCHITECTURE.md. Research: docs/RESEARCH.md.
 - [x] NestJS backend + Next.js/Vue frontends (0.3.0.dev2) with presets
       nestjs-api, nestjs-nextjs, nestjs-vue; generated apps installed and
       run (Jest unit+e2e, Next/Vue production builds)
-- [ ] More backends (Spring), frontends (Angular), databases (MySQL,
-      SQLite, Redis)
+- [x] Databases: MySQL + SQLite + Redis (0.3.0.dev3) with presets
+      django-react-mysql, fastapi-sqlite-redis, django-sqlite; FastAPI
+      persists to a real SQLite file and caches item lists in Redis
+      (cache-aside, in-memory fallback), Django parses mysql:// via
+      PyMySQL; primary databases mutually exclusive, Redis combinable
+- [ ] More backends (Spring), frontends (Angular)
 - [ ] Persistence wiring in generated apps (SQLAlchemy / Mongoose
       repositories replacing the in-memory seam)
 

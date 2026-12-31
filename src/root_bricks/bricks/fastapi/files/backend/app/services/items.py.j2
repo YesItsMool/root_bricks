@@ -7,9 +7,12 @@ CLI or worker later.
 
 from __future__ import annotations
 
-from app.models.item import Item
-from app.repositories.items import InMemoryItemRepository, item_repository
-from app.schemas.item import ItemCreate, ItemUpdate
+{% if 'redis' in bricks %}from app.core.cache import ItemsCache, items_cache
+{% endif %}from app.models.item import Item
+{% if 'sqlite' in bricks %}from app.repositories.items import InMemoryItemRepository
+from app.repositories.sqlite_items import SQLiteItemRepository, item_repository
+{% else %}from app.repositories.items import InMemoryItemRepository, item_repository
+{% endif %}from app.schemas.item import ItemCreate, ItemUpdate
 
 
 class ItemNotFoundError(Exception):
@@ -31,13 +34,23 @@ class DuplicateItemError(Exception):
 class ItemService:
     """CRUD + search over the item repository."""
 
-    def __init__(self, repository: InMemoryItemRepository | None = None) -> None:
+{% if 'redis' in bricks or 'sqlite' in bricks %}    def __init__(
+        self,
+        repository: {% if 'sqlite' in bricks %}InMemoryItemRepository | SQLiteItemRepository{% else %}InMemoryItemRepository{% endif %} | None = None,
+{% if 'redis' in bricks %}        cache: ItemsCache | None = None,
+{% endif %}    ) -> None:
         self._repository = repository or item_repository
-
+{% if 'redis' in bricks %}        self._cache = cache or items_cache
+{% endif %}{% else %}    def __init__(self, repository: InMemoryItemRepository | None = None) -> None:
+        self._repository = repository or item_repository
+{% endif %}
     def list_items(
         self, *, query: str | None = None, limit: int = 50, offset: int = 0
     ) -> list[Item]:
-        items = self._repository.list_all()
+{% if 'redis' in bricks %}        cached = self._cache.get_list(query=query, limit=limit, offset=offset)
+        if cached is not None:
+            return cached
+{% endif %}        items = self._repository.list_all()
         if query:
             needle = query.strip().casefold()
             items = [
@@ -46,8 +59,11 @@ class ItemService:
                 if needle in item.name.casefold()
                 or needle in item.description.casefold()
             ]
-        return items[offset : offset + limit]
-
+{% if 'redis' in bricks %}        page = items[offset : offset + limit]
+        self._cache.set_list(page, query=query, limit=limit, offset=offset)
+        return page
+{% else %}        return items[offset : offset + limit]
+{% endif %}
     def get_item(self, item_id: int) -> Item:
         item = self._repository.get(item_id)
         if item is None:
@@ -57,12 +73,19 @@ class ItemService:
     def create_item(self, payload: ItemCreate) -> Item:
         if self._repository.find_by_name(payload.name) is not None:
             raise DuplicateItemError(payload.name)
-        return self._repository.add(
+{% if 'redis' in bricks %}        created = self._repository.add(
             name=payload.name,
             description=payload.description,
             quantity=payload.quantity,
         )
-
+        self._cache.invalidate()
+        return created
+{% else %}        return self._repository.add(
+            name=payload.name,
+            description=payload.description,
+            quantity=payload.quantity,
+        )
+{% endif %}
     def update_item(self, item_id: int, payload: ItemUpdate) -> Item:
         item = self.get_item(item_id)
         if payload.name is not None and payload.name.casefold() != item.name.casefold():
@@ -74,12 +97,16 @@ class ItemService:
             item.description = payload.description.strip()
         if payload.quantity is not None:
             item.quantity = payload.quantity
-        return self._repository.save(item)
-
+{% if 'redis' in bricks %}        saved = self._repository.save(item)
+        self._cache.invalidate()
+        return saved
+{% else %}        return self._repository.save(item)
+{% endif %}
     def delete_item(self, item_id: int) -> None:
         if not self._repository.delete(item_id):
             raise ItemNotFoundError(item_id)
-
+{% if 'redis' in bricks %}        self._cache.invalidate()
+{% endif %}
     def count(self) -> int:
         return self._repository.count()
 

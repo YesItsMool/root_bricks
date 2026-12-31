@@ -36,10 +36,20 @@ npm test           # node:test + fetch against the app on an ephemeral port
 
 From the environment (see the root `.env.example`): `BACKEND_PORT`
 (default {{ backend_port }}), `CORS_ORIGINS` (comma-separated allow-list){% if 'mongodb' in bricks %},
-`MONGODB_URI`{% endif %}{% if 'postgres' in bricks %}, `DATABASE_URL`{% endif %}.
+`MONGODB_URI`{% endif %}{% if 'postgres' in bricks or 'mysql' in bricks %}, `DATABASE_URL`{% endif %}{% if 'redis' in bricks %}, `REDIS_URL`, `REDIS_CACHE_TTL`{% endif %}.
 {% if 'mongodb' in bricks %}
 On startup the server connects to MongoDB via Mongoose and fails fast if it
 cannot; the items service is in-memory today and is the seam where a
 Mongoose-backed implementation plugs in. Collection setup and seed data live
 in `../db/mongodb/init.js`.
+{% endif %}
+{% if 'mysql' in bricks %}
+`DATABASE_URL` (`mysql://…`) is exposed via `src/config.js` and the
+`mysql2` driver is installed for a MySQL-backed repository
+implementation; schema and seed data live in `../db/mysql/init.sql`.
+The items service is in-memory today.
+{% endif %}{% if 'redis' in bricks %}
+`REDIS_URL` / `REDIS_CACHE_TTL` are exposed via `src/config.js` and
+the `redis` client is installed for a cache-aside layer; see
+`../db/redis/README.md`.
 {% endif %}

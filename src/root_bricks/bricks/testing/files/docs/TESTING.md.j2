@@ -122,6 +122,29 @@ npm run build       # production build gate
 Tests in `frontend/tests/` cover the API client's error-message parsing
 with the built-in `node:test` runner. The production build catches SFC
 compile errors, import errors and bundling problems.
+{% endif %}{% if 'mysql' in bricks %}
+## Database (MySQL)
+
+Django tests run against SQLite locally by default; CI runs them
+against a real MySQL service container (`DATABASE_URL` pointing at it),
+which is where MySQL-specific behaviour is verified. To reproduce
+locally: `docker compose up mysql`, then
+`DATABASE_URL=mysql://root:root@127.0.0.1:3306/{{ package_name }} python manage.py test`
+from `backend/` (root so the test database can be created).
+{% endif %}{% if 'sqlite' in bricks %}
+## Database (SQLite)
+
+SQLite is a real file under `backend/data/`; tests point
+`DATABASE_URL` at a throwaway temp file so they never touch real data,
+and persistence across restarts is covered by reopening the same file
+in a new repository/process. No server or network is needed.
+{% endif %}{% if 'redis' in bricks %}
+## Cache (Redis)
+
+Tests never require a Redis server: the cache falls back to an
+in-memory store when `REDIS_URL` is empty/unreachable, and the Redis
+path is covered with a fake client. CI additionally provides a real
+Redis service so the live client path is exercised there.
 {% endif %}{% if 'github-actions-ci' in bricks %}
 ## CI
 

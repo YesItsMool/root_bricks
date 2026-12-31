@@ -1,0 +1,180 @@
+"""Cache-aside item-list cache backed by Redis, with graceful fallback.
+
+Redis is an optimisation, never a single point of failure: if
+``REDIS_URL`` is empty, the ``redis`` package is missing, or the server
+is unreachable, the cache transparently uses a process-local in-memory
+store with the same TTL semantics. The app therefore boots and its test
+suite passes with no Redis server at all; when Redis is up, cached
+lists are shared across workers.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import threading
+import time
+from datetime import datetime
+from typing import Any, Protocol
+
+from app.models.item import Item
+
+_KEY_PREFIX = "items:list:"
+
+
+class CacheClient(Protocol):
+    """Minimal Redis surface the cache needs (fakeable in tests)."""
+
+    def get(self, key: str) -> str | bytes | None: ...
+
+    def setex(self, key: str, ttl: int, value: str) -> Any: ...
+
+    def delete(self, *keys: str) -> Any: ...
+
+    def scan_iter(self, match: str) -> Any: ...
+
+
+def _item_to_json(item: Item) -> dict[str, Any]:
+    return {
+        "id": item.id,
+        "name": item.name,
+        "description": item.description,
+        "quantity": item.quantity,
+        "created_at": item.created_at.isoformat(),
+        "updated_at": item.updated_at.isoformat(),
+    }
+
+
+def _item_from_json(raw: dict[str, Any]) -> Item:
+    return Item(
+        id=int(raw["id"]),
+        name=str(raw["name"]),
+        description=str(raw["description"]),
+        quantity=int(raw["quantity"]),
+        created_at=datetime.fromisoformat(str(raw["created_at"])),
+        updated_at=datetime.fromisoformat(str(raw["updated_at"])),
+    )
+
+
+def _connect_redis(url: str) -> CacheClient | None:
+    """Best-effort Redis connection; ``None`` means use the fallback."""
+    if not url.strip():
+        return None
+    try:
+        import redis
+    except ImportError:
+        return None
+    try:
+        client = redis.Redis.from_url(
+            url,
+            decode_responses=True,
+            socket_connect_timeout=0.5,
+            socket_timeout=0.5,
+        )
+        client.ping()
+    except Exception:
+        return None
+    return client  # type: ignore[return-value]
+
+
+class ItemsCache:
+    """Cache-aside store for item-list pages, keyed by search + paging."""
+
+    def __init__(
+        self,
+        *,
+        redis_url: str | None = None,
+        ttl_seconds: int | None = None,
+        client: CacheClient | None = None,
+    ) -> None:
+        url = (
+            redis_url
+            if redis_url is not None
+            else os.environ.get("REDIS_URL", "{{ redis_url }}")
+        )
+        if ttl_seconds is None:
+            try:
+                ttl_seconds = int(
+                    os.environ.get(
+                        "REDIS_CACHE_TTL", "{{ redis_cache_ttl }}"
+                    )
+                )
+            except ValueError:
+                ttl_seconds = {{ redis_cache_ttl }}
+        self._ttl = max(1, ttl_seconds)
+        self._client = client if client is not None else _connect_redis(url)
+        self._lock = threading.Lock()
+        self._memory: dict[str, tuple[float, str]] = {}
+
+    @property
+    def backend(self) -> str:
+        """``"redis"`` when a server answered, else ``"memory"``."""
+        return "redis" if self._client is not None else "memory"
+
+    @staticmethod
+    def _key(query: str | None, limit: int, offset: int) -> str:
+        needle = (query or "").strip().casefold()
+        return f"{_KEY_PREFIX}q={needle}:limit={limit}:offset={offset}"
+
+    def get_list(
+        self, *, query: str | None, limit: int, offset: int
+    ) -> list[Item] | None:
+        key = self._key(query, limit, offset)
+        raw: str | None = None
+        if self._client is not None:
+            try:
+                value = self._client.get(key)
+                raw = value.decode() if isinstance(value, bytes) else value
+            except Exception:
+                self._client = None  # degrade to memory, keep serving
+        if raw is None:
+            with self._lock:
+                entry = self._memory.get(key)
+                if entry is not None and entry[0] > time.monotonic():
+                    raw = entry[1]
+                elif entry is not None:
+                    del self._memory[key]
+        if raw is None:
+            return None
+        try:
+            return [_item_from_json(row) for row in json.loads(raw)]
+        except (ValueError, KeyError, TypeError):
+            return None
+
+    def set_list(
+        self,
+        items: list[Item],
+        *,
+        query: str | None,
+        limit: int,
+        offset: int,
+    ) -> None:
+        key = self._key(query, limit, offset)
+        raw = json.dumps([_item_to_json(item) for item in items])
+        with self._lock:
+            self._memory[key] = (time.monotonic() + self._ttl, raw)
+        if self._client is not None:
+            try:
+                self._client.setex(key, self._ttl, raw)
+            except Exception:
+                self._client = None
+
+    def invalidate(self) -> None:
+        """Drop every cached list (called on any item mutation)."""
+        with self._lock:
+            self._memory.clear()
+        if self._client is not None:
+            try:
+                keys = list(self._client.scan_iter(match=f"{_KEY_PREFIX}*"))
+                if keys:
+                    self._client.delete(*keys)
+            except Exception:
+                self._client = None
+
+    def clear(self) -> None:
+        """Test-isolation alias for :meth:`invalidate`."""
+        self.invalidate()
+
+
+# Process-wide cache used by the service layer.
+items_cache = ItemsCache()

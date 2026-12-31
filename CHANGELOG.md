@@ -3,6 +3,61 @@
 All notable changes to root_bricks. Format follows
 [Keep a Changelog](https://keepachangelog.com/); versions follow SemVer.
 
+## [0.3.0.dev3] - unreleased (feature/platform-v3, Wave 2 expansion part C)
+
+### Added
+- `mysql` database brick: idempotent init SQL (items table, stored
+  generated-column case-insensitive unique name, CHECK constraints,
+  utf8mb4, seed rows), `database_url` wiring
+  (`mysql://app:app@localhost:3306/{package_name}`), Compose service
+  (mysql:8.4, healthcheck, volume, init mount), CI MySQL service for
+  Django tests. Django parses `mysql://` into
+  `django.db.backends.mysql` (utf8mb4 + strict sql_mode) with the
+  pure-Python PyMySQL driver registered as the `MySQLdb` shim;
+  FastAPI/Flask/Express/NestJS get env + driver dependency wiring.
+- `sqlite` database brick: explicit file database
+  (`sqlite:///./data/app.db`), idempotent init SQL (WAL, lower(name)
+  unique index, updated_at trigger, seed), git-ignored `data/` + `*.db`,
+  Compose named volume at `/app/data`. FastAPI persists for real via a
+  new conditional `sqlite_items` repository (stdlib sqlite3, WAL,
+  seed-only-when-empty, same surface as the in-memory repository);
+  Django makes its SQLite path explicit and creates the data directory
+  on boot; Flask gets env wiring.
+- `redis` cache brick: `redis_url` + `redis_cache_ttl` variables,
+  Compose service (redis:7-alpine, AOF persistence, healthcheck),
+  operations docs. FastAPI caches item lists cache-aside
+  (`app/core/cache.py`, keyed by search/paging, invalidated on every
+  mutation) with graceful fallback to a process-local cache when Redis
+  is empty/unreachable, so the app and its tests run with no server;
+  Django uses Redis as cache backend when `REDIS_URL` is set, local
+  memory otherwise; Flask/Express/NestJS get env + client dependency.
+- Presets `django-react-mysql`, `fastapi-sqlite-redis`, `django-sqlite`
+  (17 bricks, 14 presets total). Primary databases (postgres/mysql/
+  sqlite/mongodb) are mutually exclusive via `primary-database`; Redis
+  (`cache`) combines with any of them.
+- Shared wiring: base README/.env.example/.gitignore/architecture,
+  Docker Compose + Dockerfiles (SQLite data dir), GitHub Actions
+  service containers (MySQL for Django, Redis for FastAPI), testing
+  docs + Makefile `db-init`/`cache-flush` targets.
+- Golden snapshots for `django-react-mysql` (60 files) and
+  `fastapi-sqlite-redis` (46 files); existing snapshots unchanged
+  (shared-template edits render byte-identically for the old presets).
+- Tests: 546 passing (222 legacy + 324 v3); ruff clean repo-wide,
+  mypy strict clean (64 files).
+- Generated apps verified on Linux: FastAPI+SQLite+Redis suite 23/23
+  (16 base + 4 SQLite repository + 3 cache, fake Redis + fallback),
+  real SQLite persistence across a process restart (created row still
+  present, seeds not duplicated), boot + serve with an unreachable
+  Redis (memory fallback); Django+SQLite migrate + seed + 24 tests on
+  the real file; Django+MySQL settings parse to the MySQL backend and
+  its 24 tests pass on the SQLite fallback. Live MySQL/Redis servers
+  were NOT run (no server binaries/Docker CLI on the VM; CI service
+  containers cover them), Docker images not built, Windows/macOS not
+  run-tested.
+
+### Changed
+- Version 0.3.0.dev3. Nothing published; `main` untouched.
+
 ## [0.3.0.dev2] - unreleased (feature/platform-v3, Wave 2 expansion part B)
 
 ### Added

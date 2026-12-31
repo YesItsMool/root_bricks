@@ -32,11 +32,17 @@ class Settings(BaseSettings):
         default="{{ cors_origins | default('http://localhost:5173') }}",
         alias="CORS_ORIGINS",
     )
-{% if 'postgres' in bricks %}    database_url: str = Field(
+{% if 'postgres' in bricks or 'mysql' in bricks or 'sqlite' in bricks %}    database_url: str = Field(
         default="{{ database_url }}", alias="DATABASE_URL"
     )
 {% endif %}{% if 'mongodb' in bricks %}    mongodb_uri: str = Field(
         default="{{ mongodb_uri }}", alias="MONGODB_URI"
+    )
+{% endif %}{% if 'redis' in bricks %}    redis_url: str = Field(
+        default="{{ redis_url }}", alias="REDIS_URL"
+    )
+    redis_cache_ttl: int = Field(
+        default={{ redis_cache_ttl }}, alias="REDIS_CACHE_TTL"
     )
 {% endif %}
     @property

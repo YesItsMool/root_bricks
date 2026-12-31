@@ -17,7 +17,9 @@
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "express": "^4.19.2"{% if 'mongodb' in bricks %},
-    "mongoose": "^8.5.1"{% endif %}
+    "mongoose": "^8.5.1"{% endif %}{% if 'mysql' in bricks %},
+    "mysql2": "^3.11.0"{% endif %}{% if 'redis' in bricks %},
+    "redis": "^4.7.0"{% endif %}
 
   }{% if author %},
   "author": "{{ author | json_escape }}"{% endif %},

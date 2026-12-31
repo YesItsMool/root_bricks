@@ -3,4 +3,6 @@
 django>=5.0
 gunicorn>=22
 {% if 'postgres' in bricks %}psycopg[binary]>=3.1
+{% endif %}{% if 'mysql' in bricks %}pymysql>=1.1
+{% endif %}{% if 'redis' in bricks %}redis>=5.0
 {% endif %}

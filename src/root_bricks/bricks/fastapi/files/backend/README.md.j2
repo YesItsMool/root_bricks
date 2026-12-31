@@ -31,7 +31,9 @@ ruff check app tests
 | `app/core/config.py` | Environment-driven settings (pydantic-settings) |
 | `app/api/routes/` | HTTP handlers (`health`, `items`) |
 | `app/services/items.py` | Business rules: validation, duplicates, search |
-| `app/repositories/items.py` | Storage (in-memory, thread-safe) |
+| `app/repositories/items.py` | Storage (in-memory, thread-safe) |{% if 'sqlite' in bricks %}
+| `app/repositories/sqlite_items.py` | Storage (SQLite file, WAL, seeded once) |{% endif %}{% if 'redis' in bricks %}
+| `app/core/cache.py` | Redis cache-aside for item lists, memory fallback |{% endif %}
 | `app/models/item.py` | Domain entity |
 | `app/schemas/item.py` | Request/response contracts |
 | `tests/` | TestClient tests for health and items CRUD |
@@ -39,12 +41,26 @@ ruff check app tests
 ## Configuration
 
 Settings come from the environment (see the root `.env.example`):
-`BACKEND_PORT`, `CORS_ORIGINS` (comma-separated){% if 'postgres' in bricks %}, `DATABASE_URL`{% endif %}{% if 'mongodb' in bricks %}, `MONGODB_URI`{% endif %}.
+`BACKEND_PORT`, `CORS_ORIGINS` (comma-separated){% if 'postgres' in bricks or 'mysql' in bricks or 'sqlite' in bricks %}, `DATABASE_URL`{% endif %}{% if 'mongodb' in bricks %}, `MONGODB_URI`{% endif %}{% if 'redis' in bricks %}, `REDIS_URL`, `REDIS_CACHE_TTL`{% endif %}.
 {% if 'postgres' in bricks %}
 `DATABASE_URL` is parsed and exposed via settings; the repository layer is
 in-memory today and is the seam where a SQLAlchemy/asyncpg implementation
 plugs in without touching routes or services. Schema and seed data live in
 `../db/postgres/init.sql`.
+{% endif %}{% if 'mysql' in bricks %}
+`DATABASE_URL` (`mysql://…`) is parsed and exposed via settings and the
+`pymysql` driver is installed; the repository layer is in-memory today
+and is the seam where a MySQL-backed implementation plugs in. Schema
+and seed data live in `../db/mysql/init.sql`.
+{% endif %}{% if 'sqlite' in bricks %}
+`DATABASE_URL` (`sqlite:///./data/app.db`) selects the SQLite file the
+repository persists to — real persistence across restarts, seeded only
+when empty. See `../db/sqlite/README.md`.
+{% endif %}{% if 'redis' in bricks %}
+`REDIS_URL` enables the Redis cache-aside layer for item lists
+(`app/core/cache.py`, TTL `REDIS_CACHE_TTL`); without a reachable Redis
+the app falls back to an in-memory cache and keeps serving. See
+`../db/redis/README.md`.
 {% endif %}{% if 'mongodb' in bricks %}
 `MONGODB_URI` is parsed and exposed via settings for the MongoDB-backed
 repository implementation; collection setup lives in `../db/mongodb/init.js`.

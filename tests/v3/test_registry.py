@@ -242,6 +242,9 @@ class TestRegistry:
             "nestjs-nextjs",
             "nestjs-vue",
             "nestjs-api",
+            "django-react-mysql",
+            "fastapi-sqlite-redis",
+            "django-sqlite",
         }
         assert presets["mern"].bricks == (
             "base",

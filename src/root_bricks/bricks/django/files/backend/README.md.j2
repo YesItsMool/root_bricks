@@ -84,10 +84,26 @@ Settings come from the environment (see the root `.env.example`):
 | `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1` | Comma-separated hostnames |
 | `CORS_ORIGINS` | frontend origin | Browser origins allowed to call the API |
 | `ENVIRONMENT` | `development` | Reported by `/api/health` |
-| `DATABASE_URL` | unset (SQLite) | `postgres://…` or `sqlite:///…` |
-
+| `DATABASE_URL` | unset (SQLite) | `postgres://…`{% if 'mysql' in bricks %}, `mysql://…`{% endif %} or `sqlite:///…` |
+{% if 'redis' in bricks %}| `REDIS_URL` | unset (local-memory cache) | `redis://host:6379/0` |
+| `REDIS_CACHE_TTL` | {{ redis_cache_ttl }} | Cache timeout in seconds |
+{% endif %}
 The default CORS origin is `{{ cors_origins | default('http://localhost:5173') }}`.
-{% if 'postgres' in bricks %}
+{% if 'mysql' in bricks %}
+This project includes the MySQL brick: set
+`DATABASE_URL=mysql://app:app@mysql:3306/{{ package_name }}` (Compose
+wires the `mysql` service host) and run `python manage.py migrate`.
+The pure-Python `pymysql` driver is in `requirements.txt` and is
+registered as the `MySQLdb` shim in `config/settings.py`. Without
+`DATABASE_URL` the app falls back to a local SQLite file (`db.sqlite3`),
+which is handy for a quick local run but is not the production database.
+{% elif 'sqlite' in bricks %}
+This project includes the SQLite brick: `DATABASE_URL={{ database_url }}`
+is explicit in `.env.example`, the parent `data/` directory is created
+on boot, and Compose persists `/app/data` in a named volume. Run
+`python manage.py migrate` once; the database is a real file and
+survives restarts. See `../db/sqlite/README.md`.
+{% elif 'postgres' in bricks %}
 This project includes the PostgreSQL brick: set
 `DATABASE_URL={{ database_url }}` (Docker Compose already wires the
 `postgres` service host) and run `python manage.py migrate`. The

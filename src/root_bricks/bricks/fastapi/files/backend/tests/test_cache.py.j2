@@ -1,0 +1,90 @@
+"""Cache tests: fake Redis client + no-server fallback, no server needed."""
+
+from __future__ import annotations
+
+import fnmatch
+from typing import Any
+
+from app.core.cache import ItemsCache
+from app.models.item import Item
+
+
+class FakeRedis:
+    """In-memory stand-in for the Redis surface ItemsCache uses."""
+
+    def __init__(self) -> None:
+        self.store: dict[str, str] = {}
+        self.ttls: dict[str, int] = {}
+
+    def get(self, key: str) -> str | None:
+        return self.store.get(key)
+
+    def setex(self, key: str, ttl: int, value: str) -> bool:
+        self.store[key] = value
+        self.ttls[key] = ttl
+        return True
+
+    def delete(self, *keys: str) -> int:
+        removed = 0
+        for key in keys:
+            if self.store.pop(key, None) is not None:
+                removed += 1
+        return removed
+
+    def scan_iter(self, match: str) -> list[str]:
+        return [k for k in self.store if fnmatch.fnmatch(k, match)]
+
+
+class BrokenRedis:
+    """Every call raises, like a dead server."""
+
+    def get(self, key: str) -> Any:
+        raise ConnectionError("down")
+
+    def setex(self, key: str, ttl: int, value: str) -> Any:
+        raise ConnectionError("down")
+
+    def delete(self, *keys: str) -> Any:
+        raise ConnectionError("down")
+
+    def scan_iter(self, match: str) -> Any:
+        raise ConnectionError("down")
+
+
+def _items() -> list[Item]:
+    return [Item(id=1, name="Keyboard", description="mech", quantity=3)]
+
+
+def test_cache_aside_round_trip_with_fake_redis() -> None:
+    fake = FakeRedis()
+    cache = ItemsCache(client=fake, ttl_seconds=30)
+    assert cache.backend == "redis"
+    assert cache.get_list(query=None, limit=50, offset=0) is None
+    cache.set_list(_items(), query=None, limit=50, offset=0)
+    hit = cache.get_list(query=None, limit=50, offset=0)
+    assert hit is not None
+    assert hit[0].name == "Keyboard" and hit[0].quantity == 3
+    assert list(fake.ttls.values()) == [30]
+    # Different paging is a different key.
+    assert cache.get_list(query=None, limit=1, offset=0) is None
+    cache.invalidate()
+    assert fake.store == {}
+    assert cache.get_list(query=None, limit=50, offset=0) is None
+
+
+def test_fallback_without_redis_url() -> None:
+    cache = ItemsCache(redis_url="", ttl_seconds=30)
+    assert cache.backend == "memory"
+    cache.set_list(_items(), query="key", limit=50, offset=0)
+    hit = cache.get_list(query=" KEY ", limit=50, offset=0)
+    assert hit is not None and hit[0].id == 1
+    cache.invalidate()
+    assert cache.get_list(query="key", limit=50, offset=0) is None
+
+
+def test_broken_redis_degrades_to_memory() -> None:
+    cache = ItemsCache(client=BrokenRedis(), ttl_seconds=30)
+    cache.set_list(_items(), query=None, limit=50, offset=0)
+    hit = cache.get_list(query=None, limit=50, offset=0)
+    assert hit is not None and hit[0].name == "Keyboard"
+    assert cache.backend == "memory"

@@ -1,0 +1,51 @@
+# Redis — {{ project_name }}
+
+Redis is the cache layer for this project, not the primary database.
+The backend reads `REDIS_URL` (default `{{ redis_url }}`) and
+`REDIS_CACHE_TTL` (default {{ redis_cache_ttl }} seconds).
+
+## With Docker Compose
+
+Compose runs `redis:7-alpine` with `--appendonly yes` and a named
+volume (`redis_data`), gates backend startup on the `redis-cli ping`
+healthcheck, and passes `REDIS_URL=redis://redis:6379/0` to the backend
+(the host is the Compose service name).
+
+## Local Redis
+
+Any Redis 6+ server works:
+
+```bash
+redis-server --appendonly yes
+redis-cli ping        # PONG
+```
+
+Then set `REDIS_URL` in `.env` (see the root `.env.example`).
+
+## How the cache is used
+
+{% if 'fastapi' in bricks %}FastAPI caches item-list responses cache-aside in
+`backend/app/core/cache.py`: `GET /api/items` checks Redis first
+(key includes search/paging), stores the page with a TTL on a miss, and
+every create/update/delete invalidates the cached lists. If Redis is
+unreachable — or `REDIS_URL` is empty — the app falls back to a
+process-local in-memory cache with the same TTL and keeps serving;
+tests run against the fallback (and a fake client), so no Redis server
+is needed to develop or run the test suite.
+{% elif 'django' in bricks %}Django uses Redis as its cache backend (`CACHES` in
+`config/settings.py`, via the built-in `RedisCache`) when `REDIS_URL`
+is set, and falls back to a local-memory cache when it is not, so the
+app boots either way.
+{% else %}The backend reads `REDIS_URL` from the environment and ships the
+Redis client dependency for its stack. Cache-aside reads with a short
+TTL and invalidation on writes is the intended pattern; the app must
+keep serving if Redis is down — a cache is an optimisation, never a
+single point of failure.
+{% endif %}
+## Operations
+
+- Flush the cache: `docker compose exec redis redis-cli FLUSHDB`
+  (or `make cache-flush` when the testing brick is present).
+- Inspect keys: `docker compose exec redis redis-cli --scan --pattern 'items:*'`
+- Persistence is AOF (`appendonly`); losing the volume only costs a
+  cold cache, never primary data.

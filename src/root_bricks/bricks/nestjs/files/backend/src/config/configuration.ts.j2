@@ -6,7 +6,11 @@ export interface AppConfig {
   host: string;
   port: number;
   corsOrigins: string[];
-}
+{% if 'postgres' in bricks or 'mysql' in bricks %}  databaseUrl: string;
+{% endif %}{% if 'mongodb' in bricks %}  mongodbUri: string;
+{% endif %}{% if 'redis' in bricks %}  redisUrl: string;
+  redisCacheTtl: number;
+{% endif %}}
 
 function parseOrigins(raw: string): string[] {
   return raw
@@ -30,5 +34,9 @@ export default function configuration(): AppConfig {
     corsOrigins: parseOrigins(
       process.env.CORS_ORIGINS || '{{ cors_origins | default('http://localhost:5173') }}',
     ),
-  };
+{% if 'postgres' in bricks or 'mysql' in bricks %}    databaseUrl: process.env.DATABASE_URL || '{{ database_url }}',
+{% endif %}{% if 'mongodb' in bricks %}    mongodbUri: process.env.MONGODB_URI || '{{ mongodb_uri }}',
+{% endif %}{% if 'redis' in bricks %}    redisUrl: process.env.REDIS_URL || '{{ redis_url }}',
+    redisCacheTtl: Number(process.env.REDIS_CACHE_TTL || {{ redis_cache_ttl }}),
+{% endif %}  };
 }

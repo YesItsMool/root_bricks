@@ -42,7 +42,9 @@ class Settings:
     # Comma-separated list of browser origins allowed to call this API.
     cors_origins: str = "{{ cors_origins | default('http://localhost:5173') }}"
     secret_key: str = _DEV_SECRET_KEY
-{% if 'postgres' in bricks %}    database_url: str = "{{ database_url }}"
+{% if 'postgres' in bricks or 'mysql' in bricks or 'sqlite' in bricks %}    database_url: str = "{{ database_url }}"
+{% endif %}{% if 'redis' in bricks %}    redis_url: str = "{{ redis_url }}"
+    redis_cache_ttl: int = {{ redis_cache_ttl }}
 {% endif %}
     @classmethod
     def from_env(cls) -> Settings:
@@ -57,7 +59,9 @@ class Settings:
             api_prefix=defaults.api_prefix,
             cors_origins=os.environ.get("CORS_ORIGINS", defaults.cors_origins),
             secret_key=os.environ.get("SECRET_KEY", defaults.secret_key),
-{% if 'postgres' in bricks %}            database_url=os.environ.get("DATABASE_URL", defaults.database_url),
+{% if 'postgres' in bricks or 'mysql' in bricks or 'sqlite' in bricks %}            database_url=os.environ.get("DATABASE_URL", defaults.database_url),
+{% endif %}{% if 'redis' in bricks %}            redis_url=os.environ.get("REDIS_URL", defaults.redis_url),
+            redis_cache_ttl=_env_port("REDIS_CACHE_TTL", defaults.redis_cache_ttl),
 {% endif %}        )
 
     @property

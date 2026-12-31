@@ -50,5 +50,16 @@ frontend/dist/
 {% endif %}{% if 'docker' in bricks %}
 # Docker local overrides
 docker-compose.override.yml
+{% endif %}{% if 'sqlite' in bricks %}
+# SQLite database files (never commit the database)
+backend/data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+{% endif %}{% if 'redis' in bricks %}
+# Redis local persistence dumps
+dump.rdb
+appendonlydir/
 {% endif %}
 # root_bricks metadata is kept in git on purpose (.root-bricks/)

@@ -16,7 +16,9 @@ export const config = {
   port: Number(process.env.BACKEND_PORT || process.env.PORT || {{ backend_port }}),
   corsOrigins: parseOrigins(process.env.CORS_ORIGINS || "{{ cors_origins | default('http://localhost:5173') }}"),
 {% if 'mongodb' in bricks %}  mongodbUri: process.env.MONGODB_URI || "{{ mongodb_uri }}",
-{% endif %}{% if 'postgres' in bricks %}  databaseUrl: process.env.DATABASE_URL || "{{ database_url }}",
+{% endif %}{% if 'postgres' in bricks or 'mysql' in bricks %}  databaseUrl: process.env.DATABASE_URL || "{{ database_url }}",
+{% endif %}{% if 'redis' in bricks %}  redisUrl: process.env.REDIS_URL || "{{ redis_url }}",
+  redisCacheTtl: Number(process.env.REDIS_CACHE_TTL || {{ redis_cache_ttl }}),
 {% endif %}};
 
 if (!Number.isInteger(config.port) || config.port < 1 || config.port > 65535) {

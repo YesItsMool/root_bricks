@@ -1,0 +1,215 @@
+"""SQLite-backed item storage (stdlib ``sqlite3``, no extra dependency).
+
+Same method surface as :class:`InMemoryItemRepository`, so the service
+layer does not change. The database is a real file (WAL mode), so items
+survive process restarts. Schema creation is idempotent and demo rows
+are seeded only when the table is empty, so a restart never duplicates
+or resurrects deleted seed data.
+"""
+
+from __future__ import annotations
+
+import os
+import sqlite3
+import threading
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import urlparse
+
+from app.models.item import Item
+
+_SEED: tuple[tuple[str, str, int], ...] = (
+    ("Welcome item", "Seeded by root_bricks — edit or delete me.", 1),
+    ("Second item", "Try creating your own item from the frontend form.", 5),
+)
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 120),
+    description TEXT NOT NULL DEFAULT ''
+        CHECK (length(description) <= 1000),
+    quantity INTEGER NOT NULL DEFAULT 0
+        CHECK (quantity BETWEEN 0 AND 100000),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS items_name_unique_idx
+    ON items (lower(name));
+CREATE INDEX IF NOT EXISTS items_created_at_idx
+    ON items (created_at DESC);
+"""
+
+
+def sqlite_path_from_url(url: str) -> Path | str:
+    """Translate a ``sqlite:///`` URL into a filesystem path (or :memory:).
+
+    ``sqlite:///./data/app.db`` is relative to the backend working
+    directory, ``sqlite:////abs/path.db`` is absolute and
+    ``sqlite:///:memory:`` is an ephemeral in-memory database.
+    """
+    parsed = urlparse(url)
+    if parsed.scheme != "sqlite":
+        raise ValueError(f"expected a sqlite:/// DATABASE_URL, got {url!r}")
+    if parsed.path in {"", "/"}:
+        return Path("data") / "app.db"
+    if parsed.path == "/:memory:":
+        return ":memory:"
+    if parsed.path.startswith("//"):
+        return Path(parsed.path[1:])
+    return Path(parsed.path.lstrip("/"))
+
+
+def _utcnow_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _parse_ts(raw: str) -> datetime:
+    parsed = datetime.fromisoformat(raw)
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed
+
+
+class SQLiteItemRepository:
+    """File-backed item store guarded by a lock (one connection)."""
+
+    def __init__(
+        self, database_url: str | None = None, *, seed: bool = True
+    ) -> None:
+        url = database_url or os.environ.get(
+            "DATABASE_URL", "{{ database_url }}"
+        )
+        self._path = sqlite_path_from_url(url)
+        if isinstance(self._path, Path):
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.Lock()
+        self._conn = sqlite3.connect(
+            str(self._path), check_same_thread=False
+        )
+        self._conn.row_factory = sqlite3.Row
+        with self._lock:
+            self._conn.execute("PRAGMA journal_mode = WAL")
+            self._conn.execute("PRAGMA foreign_keys = ON")
+            self._conn.execute("PRAGMA busy_timeout = 5000")
+            self._conn.executescript(_SCHEMA)
+            self._conn.commit()
+            if seed and self._count_locked() == 0:
+                for name, description, quantity in _SEED:
+                    self._add_locked(
+                        name=name, description=description, quantity=quantity
+                    )
+
+    # -- internals (callers hold the lock) ------------------------------
+    def _count_locked(self) -> int:
+        row = self._conn.execute("SELECT COUNT(*) FROM items").fetchone()
+        return int(row[0])
+
+    def _add_locked(self, *, name: str, description: str, quantity: int) -> Item:
+        now = _utcnow_iso()
+        cursor = self._conn.execute(
+            "INSERT INTO items (name, description, quantity,"
+            " created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+            (name, description, quantity, now, now),
+        )
+        self._conn.commit()
+        item = self._get_locked(int(cursor.lastrowid or 0))
+        assert item is not None  # just inserted
+        return item
+
+    def _get_locked(self, item_id: int) -> Item | None:
+        row = self._conn.execute(
+            "SELECT * FROM items WHERE id = ?", (item_id,)
+        ).fetchone()
+        return self._to_item(row) if row is not None else None
+
+    @staticmethod
+    def _to_item(row: sqlite3.Row) -> Item:
+        return Item(
+            id=int(row["id"]),
+            name=str(row["name"]),
+            description=str(row["description"]),
+            quantity=int(row["quantity"]),
+            created_at=_parse_ts(str(row["created_at"])),
+            updated_at=_parse_ts(str(row["updated_at"])),
+        )
+
+    # -- repository surface (mirrors InMemoryItemRepository) ------------
+    def list_all(self) -> list[Item]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM items ORDER BY id"
+            ).fetchall()
+            return [self._to_item(row) for row in rows]
+
+    def get(self, item_id: int) -> Item | None:
+        with self._lock:
+            return self._get_locked(item_id)
+
+    def find_by_name(self, name: str) -> Item | None:
+        """Case-insensitive exact-name lookup (duplicate detection)."""
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM items WHERE lower(name) = lower(?)",
+                (name.strip(),),
+            ).fetchone()
+            return self._to_item(row) if row is not None else None
+
+    def add(self, *, name: str, description: str, quantity: int) -> Item:
+        with self._lock:
+            return self._add_locked(
+                name=name, description=description, quantity=quantity
+            )
+
+    def save(self, item: Item) -> Item:
+        """Persist mutations to an existing item."""
+        item.touch()
+        with self._lock:
+            self._conn.execute(
+                "UPDATE items SET name = ?, description = ?,"
+                " quantity = ?, updated_at = ? WHERE id = ?",
+                (
+                    item.name,
+                    item.description,
+                    item.quantity,
+                    item.updated_at.isoformat(),
+                    item.id,
+                ),
+            )
+            self._conn.commit()
+            saved = self._get_locked(item.id)
+            return saved if saved is not None else item
+
+    def delete(self, item_id: int) -> bool:
+        with self._lock:
+            cursor = self._conn.execute(
+                "DELETE FROM items WHERE id = ?", (item_id,)
+            )
+            self._conn.commit()
+            return cursor.rowcount > 0
+
+    def count(self) -> int:
+        with self._lock:
+            return self._count_locked()
+
+    def reset(self, *, seed: bool = False) -> None:
+        """Clear all items and restart ids (used by tests for isolation)."""
+        with self._lock:
+            self._conn.execute("DELETE FROM items")
+            self._conn.execute(
+                "DELETE FROM sqlite_sequence WHERE name = 'items'"
+            )
+            self._conn.commit()
+            if seed:
+                for name, description, quantity in _SEED:
+                    self._add_locked(
+                        name=name, description=description, quantity=quantity
+                    )
+
+    def close(self) -> None:
+        with self._lock:
+            self._conn.close()
+
+
+# Process-wide repository instance used by the service layer.
+item_repository = SQLiteItemRepository()

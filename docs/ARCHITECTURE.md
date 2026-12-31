@@ -30,7 +30,8 @@ src/root_bricks/
     registry.py    built-in + local dirs + entry-point plugins
     presets.py     mern, fastapi-react-postgres, fastapi-api, express-api,
                    django-react-postgres, django-api, flask-react, flask-api,
-                   nestjs-nextjs, nestjs-vue, nestjs-api
+                   nestjs-nextjs, nestjs-vue, nestjs-api, django-react-mysql,
+                   fastapi-sqlite-redis, django-sqlite
   render/
     renderer.py    Jinja2 (StrictUndefined), filename templating,
                    conditional files, binary passthrough

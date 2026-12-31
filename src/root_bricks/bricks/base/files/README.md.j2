@@ -18,6 +18,9 @@ Maintained by {{ author }}.
 {% endif %}{% if 'vue' in bricks %}| Frontend | Vue 3 + Vite on port {{ frontend_port }} |
 {% endif %}{% if 'postgres' in bricks %}| Database | PostgreSQL |
 {% endif %}{% if 'mongodb' in bricks %}| Database | MongoDB |
+{% endif %}{% if 'mysql' in bricks %}| Database | MySQL |
+{% endif %}{% if 'sqlite' in bricks %}| Database | SQLite (file) |
+{% endif %}{% if 'redis' in bricks %}| Cache | Redis |
 {% endif %}{% if 'docker' in bricks %}| Infrastructure | Docker Compose |
 {% endif %}{% if 'github-actions-ci' in bricks %}| CI | GitHub Actions |
 {% endif %}
@@ -44,6 +47,16 @@ apply `db/postgres/init.sql`; see `db/postgres/README.md`.
 {% endif %}{% if 'mongodb' in bricks %}
 Start MongoDB first (or point `MONGODB_URI` at an existing server) and run
 `db/mongodb/init.js` with `mongosh`; see `db/mongodb/README.md`.
+{% endif %}{% if 'mysql' in bricks %}
+Start MySQL first (or point `DATABASE_URL` at an existing server) and
+apply `db/mysql/init.sql`; see `db/mysql/README.md`.
+{% endif %}{% if 'sqlite' in bricks %}
+SQLite needs no server: the database file is created under `backend/data/`
+on first boot; see `db/sqlite/README.md`.
+{% endif %}{% if 'redis' in bricks %}
+Redis is optional locally: start it for the shared cache, or leave
+`REDIS_URL` empty/unreachable and the backend falls back to an in-memory
+cache; see `db/redis/README.md`.
 {% endif %}{% if 'fastapi' in bricks %}
 Backend (FastAPI):
 
@@ -80,8 +93,10 @@ python manage.py runserver {{ backend_port }}
 ```
 
 Admin: {{ api_base_url | default('http://localhost:8000') }}/admin/ (create a
-login with `python manage.py createsuperuser`). Without `DATABASE_URL` set,
-Django uses a local SQLite database; with it, PostgreSQL.
+login with `python manage.py createsuperuser`). {% if 'mysql' in bricks %}With `DATABASE_URL` set,
+Django uses MySQL; without it, a local SQLite fallback.{% elif 'sqlite' in bricks %}`DATABASE_URL` points at the
+SQLite file under `backend/data/`; migrations create the schema.{% else %}Without `DATABASE_URL` set,
+Django uses a local SQLite database; with it, PostgreSQL.{% endif %}
 {% endif %}{% if 'flask' in bricks %}
 Backend (Flask):
 
@@ -157,6 +172,10 @@ Copy `.env.example` to `.env` and adjust. Key variables:
 | `API_PROXY_TARGET` | Server-side rewrite target for `/api` (default {{ api_base_url | default('http://localhost:3001') }}) |
 {% endif %}{% if 'postgres' in bricks %}| `DATABASE_URL` | PostgreSQL connection URL |
 {% endif %}{% if 'mongodb' in bricks %}| `MONGODB_URI` | MongoDB connection URI |
+{% endif %}{% if 'mysql' in bricks %}| `DATABASE_URL` | MySQL connection URL |
+{% endif %}{% if 'sqlite' in bricks %}| `DATABASE_URL` | SQLite file URL (`sqlite:///./data/app.db`) |
+{% endif %}{% if 'redis' in bricks %}| `REDIS_URL` | Redis connection URL (empty = in-memory cache) |
+| `REDIS_CACHE_TTL` | Cache TTL in seconds (default {{ redis_cache_ttl }}) |
 {% endif %}
 ## API
 
@@ -181,6 +200,9 @@ The backend exposes a small items resource used by the frontend:
 {% endif %}{% if 'vue' in bricks %}├── frontend/           # Vue 3 + Vite app
 {% endif %}{% if 'postgres' in bricks %}├── db/postgres/        # schema + seed SQL
 {% endif %}{% if 'mongodb' in bricks %}├── db/mongodb/         # collection setup + seed
+{% endif %}{% if 'mysql' in bricks %}├── db/mysql/           # schema + seed SQL
+{% endif %}{% if 'sqlite' in bricks %}├── db/sqlite/          # schema + seed SQL
+{% endif %}{% if 'redis' in bricks %}├── db/redis/           # cache docs + operations
 {% endif %}├── docs/ARCHITECTURE.md
 {% if 'docker' in bricks %}├── docker-compose.yml
 {% endif %}└── .env.example

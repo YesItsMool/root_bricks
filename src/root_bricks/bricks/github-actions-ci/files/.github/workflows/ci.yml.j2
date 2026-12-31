@@ -26,7 +26,17 @@ jobs:
   backend:
     name: Backend (FastAPI)
     runs-on: ubuntu-latest
-    defaults:
+{% if 'redis' in bricks %}    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+{% endif %}    defaults:
       run:
         working-directory: backend
     steps:
@@ -43,12 +53,29 @@ jobs:
       - name: Lint
         run: ruff check app tests
       - name: Test
-        run: python -m pytest -q
+{% if 'redis' in bricks %}        env:
+          REDIS_URL: redis://127.0.0.1:6379/0
+{% endif %}        run: python -m pytest -q
 {% endif %}{% if 'django' in bricks %}
   backend:
     name: Backend (Django)
     runs-on: ubuntu-latest
-    defaults:
+{% if 'mysql' in bricks %}    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: "{{ package_name }}"
+          MYSQL_USER: app
+          MYSQL_PASSWORD: app
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h localhost -u app -papp"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+{% endif %}    defaults:
       run:
         working-directory: backend
     steps:
@@ -67,7 +94,10 @@ jobs:
       - name: Migration check
         run: python manage.py makemigrations --check --dry-run
       - name: Test
-        run: python manage.py test
+{% if 'mysql' in bricks %}        env:
+          # Root so the test runner may create the test database.
+          DATABASE_URL: "mysql://root:root@127.0.0.1:3306/{{ package_name }}"
+{% endif %}        run: python manage.py test
 {% endif %}{% if 'flask' in bricks %}
   backend:
     name: Backend (Flask)

@@ -1,17 +1,42 @@
 """Shared fixtures: a TestClient against a freshly reset repository."""
 
 from __future__ import annotations
-
+{% if 'sqlite' in bricks or 'redis' in bricks %}
+import os
+{% if 'sqlite' in bricks %}import tempfile
+{% endif %}
+import pytest
+from fastapi.testclient import TestClient
+{% if 'sqlite' in bricks %}
+# Point the SQLite repository at a throwaway file before the app (and its
+# process-wide repository) is imported, so tests never touch real data.
+os.environ.setdefault(
+    "DATABASE_URL",
+    "sqlite:///" + tempfile.mkdtemp(prefix="root-bricks-test-") + "/test.db",
+)
+{% endif %}{% if 'redis' in bricks %}
+# Tests must not depend on a Redis server: empty URL forces the
+# in-memory fallback (test_cache.py covers the Redis path with a fake).
+os.environ.setdefault("REDIS_URL", "")
+{% endif %}
+{% if 'redis' in bricks %}from app.core.cache import items_cache
+{% endif %}from app.main import create_app
+{% if 'sqlite' in bricks %}from app.repositories.sqlite_items import item_repository
+{% else %}from app.repositories.items import item_repository
+{% endif %}{% else %}
 import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
 from app.repositories.items import item_repository
-
+{% endif %}
 
 @pytest.fixture()
 def client() -> TestClient:
     item_repository.reset(seed=False)
-    with TestClient(create_app()) as test_client:
+{% if 'redis' in bricks %}    items_cache.clear()
+{% endif %}    with TestClient(create_app()) as test_client:
         yield test_client
     item_repository.reset(seed=True)
+{% if 'redis' in bricks %}    items_cache.clear()
+{% endif %}

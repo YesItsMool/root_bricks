@@ -1,0 +1,37 @@
+-- {{ project_name }} — MySQL schema + seed for the items table.
+-- Idempotent: safe to re-run. Docker Compose mounts this into
+-- /docker-entrypoint-initdb.d/, so it runs on first database creation,
+-- or manually:  mysql -h localhost -u app -p {{ package_name }} < init.sql
+--
+-- Django projects do not need this file for their own schema (migrations
+-- own it); it exists for non-Django backends and for inspecting the shape
+-- the API expects. Table/column names match the Django `items_item`
+-- conventions only loosely on purpose: this is the standalone `items`
+-- table the other database bricks create.
+
+CREATE TABLE IF NOT EXISTS items (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    name VARCHAR(120) NOT NULL,
+    -- Case-insensitive uniqueness, matching the API's 409 rule. MySQL has
+    -- no expression indexes, so a stored generated column carries it.
+    name_lower VARCHAR(120)
+        GENERATED ALWAYS AS (LOWER(name)) STORED,
+    description VARCHAR(1000) NOT NULL DEFAULT '',
+    quantity INT NOT NULL DEFAULT 0,
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+        ON UPDATE CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (id),
+    UNIQUE KEY items_name_unique (name_lower),
+    KEY items_created_at_idx (created_at),
+    CONSTRAINT items_name_not_blank CHECK (CHAR_LENGTH(TRIM(name)) >= 1),
+    CONSTRAINT items_quantity_range
+        CHECK (quantity >= 0 AND quantity <= 100000)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci;
+
+-- Seed rows (same demo data the in-memory repository starts with).
+INSERT IGNORE INTO items (name, description, quantity) VALUES
+    ('Welcome item', 'Seeded by root_bricks — edit or delete me.', 1),
+    ('Second item', 'Try creating your own item from the frontend form.', 5);

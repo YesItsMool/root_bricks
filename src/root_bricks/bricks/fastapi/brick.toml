@@ -24,3 +24,19 @@ type = "str"
 default = "3.12"
 prompt = "Python version"
 description = "Python version used in Docker and CI."
+
+[[conditional]]
+path = "backend/app/repositories/sqlite_items.py"
+when = "'sqlite' in bricks"
+
+[[conditional]]
+path = "backend/tests/test_sqlite_repository.py"
+when = "'sqlite' in bricks"
+
+[[conditional]]
+path = "backend/app/core/cache.py"
+when = "'redis' in bricks"
+
+[[conditional]]
+path = "backend/tests/test_cache.py"
+when = "'redis' in bricks"

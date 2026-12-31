@@ -24,7 +24,10 @@
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.1",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.1"
+    "rxjs": "^7.8.1"{% if 'mysql' in bricks %},
+    "mysql2": "^3.11.0"{% endif %}{% if 'redis' in bricks %},
+    "redis": "^4.7.0"{% endif %}{% if 'mongodb' in bricks %},
+    "mongoose": "^8.5.1"{% endif %}
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.0",

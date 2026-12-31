@@ -42,6 +42,8 @@ def _spec(preset: str, target: Path | None = None) -> ProjectSpec:
         "flask-react",
         "nestjs-nextjs",
         "nestjs-vue",
+        "django-react-mysql",
+        "fastapi-sqlite-redis",
     ],
 )
 def test_preset_matches_golden_snapshot(preset: str) -> None:
@@ -67,6 +69,9 @@ def test_registry_has_core_bricks_and_presets() -> None:
         "react-vite",
         "testing",
         "vue",
+        "mysql",
+        "sqlite",
+        "redis",
     }
     assert {p.name for p in list_presets()} == {
         "mern",
@@ -80,6 +85,9 @@ def test_registry_has_core_bricks_and_presets() -> None:
         "nestjs-nextjs",
         "nestjs-vue",
         "nestjs-api",
+        "django-react-mysql",
+        "fastapi-sqlite-redis",
+        "django-sqlite",
     }
 
 
@@ -97,6 +105,9 @@ def test_registry_has_core_bricks_and_presets() -> None:
         "nestjs-nextjs",
         "nestjs-vue",
         "nestjs-api",
+        "django-react-mysql",
+        "fastapi-sqlite-redis",
+        "django-sqlite",
     ],
 )
 def test_preset_creates_linked_project(tmp_path: Path, preset: str) -> None:
@@ -115,6 +126,7 @@ def test_preset_creates_linked_project(tmp_path: Path, preset: str) -> None:
         "django-react-postgres",
         "flask-react",
         "nestjs-vue",
+        "django-react-mysql",
     ):
         assert "VITE_API_URL=http://localhost:" in env_example
         vite = (target / "frontend" / "vite.config.js").read_text(encoding="utf-8")

@@ -1,0 +1,17 @@
+[brick]
+name = "sqlite"
+version = "1.0.0"
+category = "database"
+description = "SQLite file database: schema, seed data and explicit DATABASE_URL wiring for Python backends."
+requires = ["base"]
+conflicts = []
+provides = ["primary-database", "database", "sqlite"]
+exclusive = ["primary-database"]
+tags = ["database", "sql", "sqlite", "embedded"]
+
+[[variables]]
+name = "database_url"
+type = "str"
+default = "sqlite:///./data/app.db"
+prompt = "Database URL"
+description = "SQLite connection URL (DATABASE_URL), relative to backend/."
