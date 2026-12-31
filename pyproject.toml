@@ -1,13 +1,13 @@
 [build-system]
-requires = ["setuptools>=61.0", "wheel"]
+requires = ["setuptools>=77.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "root_bricks"
-version = "0.1.0"
+version = "0.2.0"
 description = "Initialise a full-stack project directory (frontend + backend + database) with templates, environment setup, logging and error handling in one place."
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 keywords = ["scaffolding", "project-generator", "full-stack", "templates", "cli", "cookiecutter-alternative"]
 authors = [
   {name = "Mulchand Chandravanshi", email = "mulchandchandravanshi17@gmail.com"},
@@ -18,17 +18,21 @@ maintainers = [
   {name = "Harshit Sahu", email = "harshitsahu.hs66@gmail.com"}
 ]
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Operating System :: OS Independent",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
     "Topic :: Software Development :: Code Generators",
 ]
-license = {text = "GNU General Public License v3"}
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE", "AUTHORS.rst"]
 dependencies = [
   "jinja2>=3.0.0",
   ]
@@ -46,7 +50,7 @@ root-bricks = "root_bricks.cli:main"
 
 [project.urls]
 bugs = "https://github.com/YesItsMool/root_bricks/issues"
-changelog = "https://github.com/YesItsMool/root_bricks/blob/main/HISTORY.rst"
+changelog = "https://github.com/YesItsMool/root_bricks/blob/main/CHANGELOG.md"
 homepage = "https://github.com/YesItsMool/root_bricks"
 
 [tool.setuptools]
@@ -69,3 +73,53 @@ disable_error_code = "attr-defined"
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+
+[tool.coverage.run]
+source = ["root_bricks"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F"]  # legacy code: widen gradually (see ROADMAP)
+
+# Legacy (pre-0.2) modules predate the lint rules; ignore their known
+# style debt explicitly instead of pretending it is clean. New code
+# (scaffold/, cli/app.py) is fully linted. Burn this list down over time.
+[tool.ruff.lint.per-file-ignores]
+"src/root_bricks/cli/commands.py" = ["E501", "F401"]
+"src/root_bricks/cli/interactive.py" = ["E501", "F401", "F541", "F841"]
+"src/root_bricks/core/**" = ["E501", "F401", "F541", "F841", "F811"]
+"src/root_bricks/utils/**" = ["E501", "F401", "F541", "F841"]
+"tests/test_angular_*.py" = ["E501", "F401"]
+"tests/test_base_*.py" = ["E501", "F401"]
+"tests/test_common_*.py" = ["E501", "F401"]
+"tests/test_django_*.py" = ["E501", "F401"]
+"tests/test_env_*.py" = ["E501", "F401"]
+"tests/test_express_*.py" = ["E501", "F401"]
+"tests/test_file_ops.py" = ["E501", "F401"]
+"tests/test_flask_*.py" = ["E501", "F401"]
+"tests/test_frontend_*.py" = ["E501", "F401"]
+"tests/test_integration.py" = ["E501", "F401"]
+"tests/test_interactive.py" = ["E501", "F401"]
+"tests/test_master_template.py" = ["E501", "F401"]
+"tests/test_mongodb_*.py" = ["E501", "F401"]
+"tests/test_mysql_*.py" = ["E501", "F401"]
+"tests/test_php_*.py" = ["E501", "F401"]
+"tests/test_postgresql_*.py" = ["E501", "F401"]
+"tests/test_project_generator.py" = ["E501", "F401"]
+"tests/test_react_*.py" = ["E501", "F401"]
+"tests/test_root_bricks.py" = ["E501", "F401"]
+"tests/test_settings_template.py" = ["E501", "F401"]
+"tests/test_spring_*.py" = ["E501", "F401"]
+"tests/test_sqlite_*.py" = ["E501", "F401"]
+"tests/test_template_renderer.py" = ["E501", "F401"]
+"tests/test_urls_template.py" = ["E501", "F401"]
+"tests/test_vue_*.py" = ["E501", "F401"]
+"tests/test_commands.py" = ["E501", "F401"]

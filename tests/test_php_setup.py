@@ -23,14 +23,16 @@ class TestPHPSetup(unittest.TestCase):
     @patch('os.makedirs', return_value=None)
     @patch('builtins.open', new_callable=mock_open)
     def test_create_php_project(self, mock_file, mock_makedirs):
+        import os
         _create_php_project('myphpapp')
         mock_makedirs.assert_called_once_with('myphpapp', exist_ok=True)
-        mock_file.assert_called_once_with('myphpapp/index.php', 'w')
+        mock_file.assert_called_once_with(os.path.join('myphpapp', 'index.php'), 'w')
         mock_file().write.assert_called_once_with("<?php\n\necho 'Hello, World!';\n\n?>")
 
     @patch('root_bricks.core.tech_stack.backend.php.render_template')
     @patch('root_bricks.core.tech_stack.backend.php._get_jinja_env')
     def test_render_php_templates(self, mock_get_env, mock_render_template):
+        import os
         details = {
             'project_name': 'myphpapp',
             'environment': 'development',
@@ -45,11 +47,12 @@ class TestPHPSetup(unittest.TestCase):
             env=mock_env,
             template_name='backend/php/index.php.j2',
             context=details,
-            output_path='myphpapp/index.php'
+            output_path=os.path.join('myphpapp', 'index.php')
         )
 
     @patch('builtins.open', new_callable=mock_open)
     def test_create_docker_configuration(self, mock_file):
+        import os
         details = {
             'project_name': 'myphpapp',
             'environment': 'development',
@@ -58,8 +61,8 @@ class TestPHPSetup(unittest.TestCase):
         _create_docker_configuration(details)
 
         # Check that Dockerfile and docker-compose.yml were created
-        mock_file.assert_any_call('myphpapp/Dockerfile', 'w')
-        mock_file.assert_any_call('myphpapp/docker-compose.yml', 'w')
+        mock_file.assert_any_call(os.path.join('myphpapp', 'Dockerfile'), 'w')
+        mock_file.assert_any_call(os.path.join('myphpapp', 'docker-compose.yml'), 'w')
 
         # Ensure that content was written to both files
         mock_file().write.assert_called()

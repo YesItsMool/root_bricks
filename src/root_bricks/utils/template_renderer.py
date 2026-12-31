@@ -145,32 +145,32 @@ def render_frontend_templates(env: Environment, details: dict, base_output_dir: 
         elif frontend == 'react':
             # React templates are typically placed in a 'frontend' folder
             output_dir = os.path.join(base_output_dir, 'frontend')
-            render_template(env, 'frontend/react/config.js.j2', details, os.path.join(output_dir, 'src/config.js'))
-            render_template(env, 'frontend/react/index.html.j2', details, os.path.join(output_dir, 'public/index.html'))
-            render_template(env, 'frontend/react/index.js.j2', details, os.path.join(output_dir, 'src/index.js'))
-            render_template(env, 'frontend/react/app.js.j2', details, os.path.join(output_dir, 'src/app.js'))
+            render_template(env, 'frontend/react/config.js.j2', details, os.path.join(output_dir, 'src', 'config.js'))
+            render_template(env, 'frontend/react/index.html.j2', details, os.path.join(output_dir, 'public', 'index.html'))
+            render_template(env, 'frontend/react/index.js.j2', details, os.path.join(output_dir, 'src', 'index.js'))
+            render_template(env, 'frontend/react/app.js.j2', details, os.path.join(output_dir, 'src', 'app.js'))
             render_template(env, 'frontend/react/package.json.j2', details, os.path.join(output_dir, 'package.json'))
 
         elif frontend == 'angular':
             output_dir = os.path.join(base_output_dir, 'frontend')
             render_template(env, 'frontend/angular/angular.json.j2', details, os.path.join(output_dir, 'angular.json'))
-            render_template(env, 'frontend/angular/app.component.css.j2', details, os.path.join(output_dir, 'src/app/app.component.css'))
-            render_template(env, 'frontend/angular/app.component.ts.j2', details, os.path.join(output_dir, 'src/app/app.component.ts'))
-            render_template(env, 'frontend/angular/app.module.ts.j2', details, os.path.join(output_dir, 'src/app/app.module.ts'))
-            render_template(env, 'frontend/angular/index.html.j2', details, os.path.join(output_dir, 'src/index.html'))
-            render_template(env, 'frontend/angular/main.ts.j2', details, os.path.join(output_dir, 'src/main.ts'))
+            render_template(env, 'frontend/angular/app.component.css.j2', details, os.path.join(output_dir, 'src', 'app', 'app.component.css'))
+            render_template(env, 'frontend/angular/app.component.ts.j2', details, os.path.join(output_dir, 'src', 'app', 'app.component.ts'))
+            render_template(env, 'frontend/angular/app.module.ts.j2', details, os.path.join(output_dir, 'src', 'app', 'app.module.ts'))
+            render_template(env, 'frontend/angular/index.html.j2', details, os.path.join(output_dir, 'src', 'index.html'))
+            render_template(env, 'frontend/angular/main.ts.j2', details, os.path.join(output_dir, 'src', 'main.ts'))
             render_template(env, 'frontend/angular/package.json.j2', details, os.path.join(output_dir, 'package.json'))
-            render_template(env, 'frontend/angular/styles.css.j2', details, os.path.join(output_dir, 'src/styles.css'))
+            render_template(env, 'frontend/angular/styles.css.j2', details, os.path.join(output_dir, 'src', 'styles.css'))
 
         elif frontend == 'vue':
             output_dir = os.path.join(base_output_dir, 'frontend')
             render_template(env, 'frontend/vue/vue.config.js.j2', details, os.path.join(output_dir, 'vue.config.js'))
-            render_template(env, 'frontend/vue/main.js.j2', details, os.path.join(output_dir, 'src/main.js'))
-            render_template(env, 'frontend/vue/App.vue.j2', details, os.path.join(output_dir, 'src/App.vue'))
-            render_template(env, 'frontend/vue/index.html.j2', details, os.path.join(output_dir, 'public/index.html'))
+            render_template(env, 'frontend/vue/main.js.j2', details, os.path.join(output_dir, 'src', 'main.js'))
+            render_template(env, 'frontend/vue/App.vue.j2', details, os.path.join(output_dir, 'src', 'App.vue'))
+            render_template(env, 'frontend/vue/index.html.j2', details, os.path.join(output_dir, 'public', 'index.html'))
             render_template(env, 'frontend/vue/package.json.j2', details, os.path.join(output_dir, 'package.json'))
-            render_template(env, 'frontend/vue/router.js.j2', details, os.path.join(output_dir, 'src/router.js'))
-            render_template(env, 'frontend/vue/store.js.j2', details, os.path.join(output_dir, 'src/store.js'))
+            render_template(env, 'frontend/vue/router.js.j2', details, os.path.join(output_dir, 'src', 'router.js'))
+            render_template(env, 'frontend/vue/store.js.j2', details, os.path.join(output_dir, 'src', 'store.js'))
 
         else:
             logging.warning(f"Unknown frontend: {frontend}")

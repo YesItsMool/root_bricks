@@ -1,8 +1,12 @@
 include AUTHORS.rst
+include CHANGELOG.md
+include CONTRIBUTING.md
 include CONTRIBUTING.rst
 include HISTORY.rst
 include LICENSE
+include README.md
 include README.rst
+include ROADMAP.md
 include requirements_dev.txt
 
 recursive-include src *

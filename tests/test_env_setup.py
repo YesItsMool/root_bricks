@@ -18,13 +18,20 @@ class TestEnvSetup(unittest.TestCase):
 
     @patch('subprocess.run')
     def test_create_virtual_env(self, mock_subprocess):
+        import platform
         create_virtual_env('test_env')
-        mock_subprocess.assert_called_once_with(['python3', '-m', 'venv', 'test_env'], check=True)
+        py = 'python' if platform.system() == 'Windows' else 'python3'
+        mock_subprocess.assert_called_once_with([py, '-m', 'venv', 'test_env'], check=True)
 
     @patch('subprocess.run')
     def test_activate_virtual_env(self, mock_subprocess):
+        import os
+        import platform
         activate_virtual_env('test_env')
-        expected_call = call('source test_env/bin/activate', shell=True, check=True, executable='/bin/bash')
+        if platform.system() == 'Windows':
+            expected_call = call(os.path.join('test_env', 'Scripts', 'activate'), shell=True, check=True, executable=None)
+        else:
+            expected_call = call(f"source {os.path.join('test_env', 'bin', 'activate')}", shell=True, check=True, executable='/bin/bash')
         self.assertIn(expected_call, mock_subprocess.call_args_list)
 
     @patch('root_bricks.utils.env_setup.postgresql.setup')
@@ -69,6 +76,7 @@ class TestEnvSetup(unittest.TestCase):
     @patch('root_bricks.utils.env_setup.check_docker_installed')
     @patch('root_bricks.utils.env_setup.create_dockerfile')
     def test_setup_environment_success(self, mock_create_dockerfile, mock_check_docker, mock_setup_backend, mock_setup_frontend, mock_setup_database, mock_activate_env, mock_create_env):
+        import os
         details = {
             'project_name': 'myapp',
             'frontend': 'React',
@@ -77,7 +85,7 @@ class TestEnvSetup(unittest.TestCase):
             'environment': 'development'
         }
         setup_environment(details)
-        env_path = 'myapp/.venv'
+        env_path = os.path.join('myapp', '.venv')
         mock_create_env.assert_called_once_with(env_path)
         mock_activate_env.assert_called_once_with(env_path)
         mock_setup_database.assert_called_once_with(details)

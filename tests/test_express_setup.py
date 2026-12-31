@@ -35,6 +35,7 @@ class TestExpressSetup(unittest.TestCase):
     @patch('root_bricks.core.tech_stack.backend.express.render_template')
     @patch('root_bricks.core.tech_stack.backend.express._get_jinja_env')
     def test_render_express_templates(self, mock_get_env, mock_render_template):
+        import os
         details = {
             'project_name': 'myexpressapp',
             'environment': 'development',
@@ -49,30 +50,31 @@ class TestExpressSetup(unittest.TestCase):
             env=mock_env,
             template_name='backend/express/app.js.j2',
             context=details,
-            output_path='myexpressapp/backend/app.js'
+            output_path=os.path.join('myexpressapp', 'backend', 'app.js')
         )
         mock_render_template.assert_any_call(
             env=mock_env,
             template_name='backend/express/config.js.j2',
             context=details,
-            output_path='myexpressapp/backend/config.js'
+            output_path=os.path.join('myexpressapp', 'backend', 'config.js')
         )
         mock_render_template.assert_any_call(
             env=mock_env,
             template_name='backend/express/routes.js.j2',
             context=details,
-            output_path='myexpressapp/backend/routes.js'
+            output_path=os.path.join('myexpressapp', 'backend', 'routes.js')
         )
         mock_render_template.assert_any_call(
             env=mock_env,
             template_name='backend/express/package.json.j2',
             context=details,
-            output_path='myexpressapp/backend/package.json'
+            output_path=os.path.join('myexpressapp', 'backend', 'package.json')
         )
 
     @patch('os.makedirs')
     @patch('builtins.open', new_callable=MagicMock)
     def test_create_docker_configuration(self, mock_open, mock_makedirs):
+        import os
         details = {
             'project_name': 'myexpressapp',
             'environment': 'development',
@@ -81,8 +83,8 @@ class TestExpressSetup(unittest.TestCase):
         _create_docker_configuration(details)
 
         # Check that Dockerfile and docker-compose.yml were created
-        mock_open.assert_any_call('myexpressapp/backend/Dockerfile', 'w')
-        mock_open.assert_any_call('myexpressapp/backend/docker-compose.yml', 'w')
+        mock_open.assert_any_call(os.path.join('myexpressapp', 'backend', 'Dockerfile'), 'w')
+        mock_open.assert_any_call(os.path.join('myexpressapp', 'backend', 'docker-compose.yml'), 'w')
 
         # Ensure that content was written to both files
         dockerfile_handle = mock_open.return_value.__enter__.return_value
