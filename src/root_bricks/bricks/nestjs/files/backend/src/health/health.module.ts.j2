@@ -1,0 +1,12 @@
+import { Module } from '@nestjs/common';
+
+import { ItemsModule } from '../items/items.module';
+import { HealthController } from './health.controller';
+import { HealthService } from './health.service';
+
+@Module({
+  imports: [ItemsModule],
+  controllers: [HealthController],
+  providers: [HealthService],
+})
+export class HealthModule {}

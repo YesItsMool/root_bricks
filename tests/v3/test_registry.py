@@ -239,6 +239,9 @@ class TestRegistry:
             "django-api",
             "flask-react",
             "flask-api",
+            "nestjs-nextjs",
+            "nestjs-vue",
+            "nestjs-api",
         }
         assert presets["mern"].bricks == (
             "base",

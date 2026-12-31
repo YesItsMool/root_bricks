@@ -3,6 +3,43 @@
 All notable changes to root_bricks. Format follows
 [Keep a Changelog](https://keepachangelog.com/); versions follow SemVer.
 
+## [0.3.0.dev2] - unreleased (feature/platform-v3, Wave 2 expansion part B)
+
+### Added
+- `nestjs` backend brick: NestJS 11 + TypeScript (modules/controllers/
+  services/repository, class-validator DTOs with unknown-field rejection,
+  env-driven config, CORS allow-list, exception filter normalising errors
+  to `{detail}`), items CRUD + health/readiness, Jest unit suite and
+  supertest e2e suite.
+- `nextjs` frontend brick: Next.js 15 App Router (server page shell +
+  client items panel, components, API client with `detail`/`message`
+  error parsing), same-origin `/api` rewrites to `API_PROXY_TARGET`,
+  node:test client tests.
+- `vue` frontend brick: Vue 3 + Vite (views/components/`useItems`
+  composable, API client), `/api` dev proxy, node:test client tests.
+- Presets `nestjs-api`, `nestjs-nextjs` (backend 3001, Next.js 3000),
+  `nestjs-vue` (14 bricks, 11 presets total).
+- Shared wiring for the new stack: base README/.env.example/.gitignore/
+  architecture doc, Docker Compose + Dockerfiles (NestJS multi-stage
+  build, Next.js Node server, Vue via nginx with `/api` proxy), GitHub
+  Actions jobs (NestJS typecheck/Jest/e2e/build, Next/Vue test+build),
+  testing Makefile/scripts/docs, Dependabot npm entries.
+- Golden snapshots for `nestjs-nextjs` (54 files) and `nestjs-vue`
+  (56 files); existing snapshots unchanged (shared-template edits render
+  byte-identically for the old presets).
+- Tests: 523 passing (222 legacy + 301 v3), incl. generated Next/Vue
+  client tests executed via node:test; ruff + mypy strict clean.
+- Generated apps verified by actually installing and running them on
+  Linux: NestJS typecheck + Jest unit 8/8 + e2e 8/8 + build + live boot
+  smoke (health/items/POST/CORS/404 detail), Next.js tests 11/11 +
+  production build + live rewrite proxy to NestJS, Vue tests 6/6 + Vite
+  build + live dev-proxy to NestJS. Wheel (345 files, all 56 new brick
+  files) installed in a clean venv; create + validate OK. Docker images
+  not built (no Docker CLI); Windows/macOS not run-tested.
+
+### Changed
+- Version 0.3.0.dev2. Nothing published; `main` untouched.
+
 ## [0.3.0.dev1] - unreleased (feature/platform-v3, Wave 2 expansion part A)
 
 ### Added

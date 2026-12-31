@@ -1,0 +1,56 @@
+# {{ project_name }} — Backend (NestJS)
+
+{{ description }}
+
+NestJS 11 + TypeScript, layered as controller → service → repository,
+with DTO validation (`class-validator`), a global validation pipe and a
+central exception filter that returns `{ statusCode, detail, path,
+timestamp }` for every error.
+
+## Run
+
+```bash
+npm install
+npm run start:dev   # nest start --watch, restarts on change
+# or production:
+npm run build && npm start
+```
+
+- API base: {{ api_base_url | default('http://localhost:3000') }}/api
+- Health: {{ api_base_url | default('http://localhost:3000') }}/api/health
+- Items: {{ api_base_url | default('http://localhost:3000') }}/api/items
+
+## Test
+
+```bash
+npm test            # Jest unit tests for the items service
+npm run test:e2e    # supertest end-to-end tests against the full app
+npm run check       # tsc --noEmit type check
+```
+
+## Layout
+
+| Path | Responsibility |
+| --- | --- |
+| `src/main.ts` | Process entry: CORS, global pipe/filter, listen |
+| `src/app.module.ts` | Root module wiring config, health and items |
+| `src/app.controller.ts` | `GET /` project index |
+| `src/config/configuration.ts` | Environment-driven configuration |
+| `src/common/http-exception.filter.ts` | Normalizes errors to a `detail` shape |
+| `src/health/` | `GET /api/health` and `/api/health/ready` |
+| `src/items/items.controller.ts` | Items CRUD HTTP layer |
+| `src/items/items.service.ts` | Business rules: duplicates, search, patches |
+| `src/items/items.repository.ts` | In-memory store seam (swap for a DB) |
+| `src/items/dto/` | Request validation (`create`, `update`, `query`) |
+| `src/items/entities/item.entity.ts` | Item shape returned by the API |
+| `test/app.e2e-spec.ts` | End-to-end HTTP tests |
+
+## Configuration
+
+From the environment (see the root `.env.example`): `BACKEND_PORT`
+(default {{ backend_port }}), `BACKEND_HOST` (default `0.0.0.0`),
+`CORS_ORIGINS` (comma-separated allow-list), `PROJECT_NAME`, `NODE_ENV`.
+
+Note: item ids are parsed with Nest's `ParseIntPipe`, so a non-integer id
+such as `/api/items/abc` returns 400 rather than 404; a well-formed but
+unknown id returns 404 with `detail: "item <id> not found"`.

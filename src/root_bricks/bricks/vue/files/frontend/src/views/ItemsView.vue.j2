@@ -1,0 +1,74 @@
+<!-- Items page wired to the backend API via the useItems composable.
+     Explicit loading / error / empty states: the UI never assumes the API
+     is up. -->
+<script setup>
+import { onMounted, ref } from "vue";
+
+import ItemForm from "../components/ItemForm.vue";
+import ItemList from "../components/ItemList.vue";
+import { useItems } from "../composables/useItems.js";
+
+const { items, loading, error, submitting, deletingId, load, create, remove } =
+  useItems();
+
+const search = ref("");
+const itemForm = ref(null);
+
+onMounted(() => {
+  load("");
+});
+
+async function handleSearch() {
+  await load(search.value.trim());
+}
+
+function handleReset() {
+  search.value = "";
+  load("");
+}
+
+async function handleCreate(payload) {
+  const created = await create(payload);
+  if (created && itemForm.value) {
+    itemForm.value.reset();
+  }
+}
+</script>
+
+<template>
+  <section class="panel">
+    <h2>Add an item</h2>
+    <ItemForm ref="itemForm" :submitting="submitting" @create="handleCreate" />
+  </section>
+
+  <section class="panel">
+    <div class="panel-heading">
+      <h2>Items</h2>
+      <form class="search-form" @submit.prevent="handleSearch">
+        <input
+          v-model="search"
+          type="search"
+          placeholder="Search items…"
+          aria-label="Search items"
+        />
+        <button type="submit" class="button">Search</button>
+        <button type="button" class="button" @click="handleReset">Reset</button>
+      </form>
+    </div>
+
+    <div v-if="error" class="error-banner" role="alert">
+      <span v-text="error"></span>
+      <button type="button" class="button" @click="load(search.trim())">
+        Retry
+      </button>
+    </div>
+
+    <p v-if="loading" class="loading-state">Loading items…</p>
+    <ItemList
+      v-else
+      :items="items"
+      :deleting-id="deletingId"
+      @delete="remove"
+    />
+  </section>
+</template>

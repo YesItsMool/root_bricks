@@ -14,10 +14,19 @@ echo "==> Backend tests (pytest)"
 {% endif %}{% if 'express' in bricks %}
 echo "==> Backend tests (node:test)"
 (cd backend && npm test)
+{% endif %}{% if 'nestjs' in bricks %}
+echo "==> Backend tests (Jest unit + e2e)"
+(cd backend && npm test && npm run test:e2e)
 {% endif %}{% if 'react-vite' in bricks %}
 echo "==> Frontend production build"
 (cd frontend && npm run build)
-{% endif %}{% if 'fastapi' not in bricks and 'express' not in bricks and 'django' not in bricks and 'flask' not in bricks and 'react-vite' not in bricks %}
+{% endif %}{% if 'nextjs' in bricks %}
+echo "==> Frontend tests + production build (Next.js)"
+(cd frontend && npm test && npm run build)
+{% endif %}{% if 'vue' in bricks %}
+echo "==> Frontend tests + production build (Vue)"
+(cd frontend && npm test && npm run build)
+{% endif %}{% if 'fastapi' not in bricks and 'express' not in bricks and 'django' not in bricks and 'flask' not in bricks and 'nestjs' not in bricks and 'react-vite' not in bricks and 'nextjs' not in bricks and 'vue' not in bricks %}
 echo "No test suites in this project composition."
 {% endif %}
 echo "All checks passed."

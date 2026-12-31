@@ -137,6 +137,54 @@ BUILTIN_PRESETS: tuple[Preset, ...] = (
         ),
         variables={"backend_port": 5000},
     ),
+    Preset(
+        name="nestjs-nextjs",
+        description=(
+            "NestJS (TypeScript) + Next.js (App Router), with Docker, "
+            "GitHub Actions CI and the testing toolkit. Backend moves to "
+            "3001 because Next.js owns 3000."
+        ),
+        bricks=(
+            "base",
+            "nestjs",
+            "nextjs",
+            "docker",
+            "github-actions-ci",
+            "testing",
+        ),
+        variables={"backend_port": 3001, "frontend_port": 3000},
+    ),
+    Preset(
+        name="nestjs-vue",
+        description=(
+            "NestJS (TypeScript) + Vue 3 (Vite), with Docker, GitHub "
+            "Actions CI and the testing toolkit."
+        ),
+        bricks=(
+            "base",
+            "nestjs",
+            "vue",
+            "docker",
+            "github-actions-ci",
+            "testing",
+        ),
+        variables={"backend_port": 3000, "frontend_port": 5173},
+    ),
+    Preset(
+        name="nestjs-api",
+        description=(
+            "NestJS (TypeScript) API only (no frontend), with Docker, "
+            "GitHub Actions CI and the testing toolkit."
+        ),
+        bricks=(
+            "base",
+            "nestjs",
+            "docker",
+            "github-actions-ci",
+            "testing",
+        ),
+        variables={"backend_port": 3000},
+    ),
 )
 
 

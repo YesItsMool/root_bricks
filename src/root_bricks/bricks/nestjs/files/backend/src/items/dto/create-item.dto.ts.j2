@@ -1,0 +1,36 @@
+// Payload for POST /api/items. The global ValidationPipe enforces these
+// rules (and rejects unknown fields) before the controller runs.
+import { Transform } from 'class-transformer';
+import {
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
+
+function trimString(value: unknown): unknown {
+  return typeof value === 'string' ? value.trim() : value;
+}
+
+export class CreateItemDto {
+  @Transform(({ value }: { value: unknown }) => trimString(value))
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  name!: string;
+
+  @Transform(({ value }: { value: unknown }) => trimString(value))
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  description?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100000)
+  quantity?: number;
+}

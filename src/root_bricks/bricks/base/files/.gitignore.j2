@@ -31,12 +31,20 @@ build/
 db.sqlite3
 staticfiles/
 media/
-{% endif %}{% if 'express' in bricks or 'react-vite' in bricks %}
+{% endif %}{% if 'express' in bricks or 'react-vite' in bricks or 'nestjs' in bricks or 'nextjs' in bricks or 'vue' in bricks %}
 # Node
 node_modules/
 npm-debug.log*
 yarn-error.log*
-{% endif %}{% if 'react-vite' in bricks %}
+{% endif %}{% if 'nestjs' in bricks %}
+# NestJS build output
+backend/dist/
+{% endif %}{% if 'nextjs' in bricks %}
+# Next.js build output
+frontend/.next/
+frontend/out/
+next-env.d.ts
+{% endif %}{% if 'react-vite' in bricks or 'vue' in bricks %}
 # Vite build output
 frontend/dist/
 {% endif %}{% if 'docker' in bricks %}

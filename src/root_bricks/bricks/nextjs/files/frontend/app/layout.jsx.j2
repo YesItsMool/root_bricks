@@ -1,0 +1,19 @@
+// Root layout (server component): document shell, metadata and global
+// styles. Page content lives in app/page.jsx.
+import "./globals.css";
+
+export const metadata = {
+  title: "{{ project_name | json_escape }}",
+  description: "{{ description | json_escape }}",
+  icons: { icon: "/favicon.svg" },
+};
+
+export default function RootLayout({ children }) {
+  return (
+    <html lang="en">
+      <body>
+        <div className="app-shell">{children}</div>
+      </body>
+    </html>
+  );
+}

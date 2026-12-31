@@ -9,11 +9,11 @@ updates:
     directory: "/backend"
     schedule:
       interval: "weekly"
-{% endif %}{% if 'express' in bricks %}  - package-ecosystem: "npm"
+{% endif %}{% if 'express' in bricks or 'nestjs' in bricks %}  - package-ecosystem: "npm"
     directory: "/backend"
     schedule:
       interval: "weekly"
-{% endif %}{% if 'react-vite' in bricks %}  - package-ecosystem: "npm"
+{% endif %}{% if 'react-vite' in bricks or 'nextjs' in bricks or 'vue' in bricks %}  - package-ecosystem: "npm"
     directory: "/frontend"
     schedule:
       interval: "weekly"

@@ -12,6 +12,25 @@ HTTP through `src/api/client.js`: in development the Vite proxy forwards
 build time (or left empty so nginx proxies `/api` to the backend container).
 The UI keeps explicit loading, error and empty states and never assumes the
 API is reachable.
+{% endif %}{% if 'nextjs' in bricks %}
+### Frontend (`frontend/`)
+
+Next.js App Router app. The items page is a server component shell around a
+client panel (`components/ItemsPanel.jsx`) that keeps explicit loading, error
+and empty states. Browser calls go to same-origin `/api` through
+`lib/api.js`; `next.config.mjs` rewrites `/api/*` server-side to
+`API_PROXY_TARGET` (default {{ api_base_url | default('http://localhost:3001') }}), so local development
+needs no CORS. Setting `NEXT_PUBLIC_API_URL` at build time switches the
+browser to calling that public API origin directly (then CORS applies).
+{% endif %}{% if 'vue' in bricks %}
+### Frontend (`frontend/`)
+
+Vue 3 single-page app built with Vite. State lives in the `useItems`
+composable; `views/ItemsView.vue` composes the form/list components and
+keeps explicit loading, error and empty states. It talks to the backend
+through `src/api/client.js`: in development the Vite proxy forwards `/api`
+to {{ api_base_url | default('http://localhost:3000') }}; in production `VITE_API_URL` is baked in at
+build time (or left empty so nginx proxies `/api` to the backend container).
 {% endif %}{% if 'fastapi' in bricks %}
 ### Backend (`backend/`, FastAPI)
 
@@ -88,6 +107,25 @@ app/schemas/           payload validation (strict types, unknown fields)
 
 The factory never binds a port, so tests drive the real app through Flask's
 test client against a reset in-memory repository.
+{% endif %}{% if 'nestjs' in bricks %}
+### Backend (`backend/`, NestJS)
+
+TypeScript modules so each concern can change independently:
+
+```text
+src/main.ts            bootstrap: CORS allow-list, validation pipe, filter
+src/app.module.ts      root module (config + feature modules)
+src/config/            env-driven configuration (port, CORS origins)
+src/health/            liveness/readiness controller + service
+src/items/             items module: controller, service, repository, DTOs
+src/common/            exception filter normalising errors to {detail}
+```
+
+Controllers are thin HTTP adapters; DTOs (class-validator) reject unknown
+fields and bad types before the service runs; the service owns business
+rules (duplicates, search, pagination) over an in-memory repository that is
+the seam for a database-backed implementation. Unit tests (Jest) cover the
+service and end-to-end tests (supertest) drive the real HTTP surface.
 {% endif %}{% if 'postgres' in bricks %}
 ### Database (PostgreSQL)
 
@@ -122,7 +160,7 @@ current per ecosystem.
 ## Request flow
 
 ```text
-{% if 'react-vite' in bricks %}browser ──> frontend (Vite/nginx) ──/api──> {% endif %}backend routes
+{% if 'react-vite' in bricks or 'vue' in bricks %}browser ──> frontend (Vite/nginx) ──/api──> {% elif 'nextjs' in bricks %}browser ──> frontend (Next.js rewrite) ──/api──> {% endif %}backend routes
         ──> service (rules) ──> repository ──> {% if 'django' in bricks %}Django ORM (PostgreSQL/SQLite){% elif 'postgres' in bricks %}PostgreSQL{% elif 'mongodb' in bricks %}MongoDB{% else %}in-memory store{% endif %}
 ```
 

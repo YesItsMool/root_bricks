@@ -1,0 +1,34 @@
+// Environment-driven configuration, loaded once by ConfigModule and read
+// everywhere else through ConfigService instead of process.env.
+export interface AppConfig {
+  projectName: string;
+  environment: string;
+  host: string;
+  port: number;
+  corsOrigins: string[];
+}
+
+function parseOrigins(raw: string): string[] {
+  return raw
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+}
+
+export default function configuration(): AppConfig {
+  const port = Number(
+    process.env.BACKEND_PORT || process.env.PORT || {{ backend_port }},
+  );
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error(`Invalid backend port: ${port}`);
+  }
+  return {
+    projectName: process.env.PROJECT_NAME || "{{ project_name | json_escape }}",
+    environment: process.env.NODE_ENV || 'development',
+    host: process.env.BACKEND_HOST || '0.0.0.0',
+    port,
+    corsOrigins: parseOrigins(
+      process.env.CORS_ORIGINS || '{{ cors_origins | default('http://localhost:5173') }}',
+    ),
+  };
+}

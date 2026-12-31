@@ -16,7 +16,7 @@ server {
         add_header Cache-Control "public, immutable";
         try_files $uri =404;
     }
-{% if 'fastapi' in bricks or 'express' in bricks or 'django' in bricks or 'flask' in bricks %}
+{% if 'fastapi' in bricks or 'express' in bricks or 'django' in bricks or 'flask' in bricks or 'nestjs' in bricks %}
     location /api/ {
         proxy_pass http://backend:{{ backend_port }};
         proxy_http_version 1.1;

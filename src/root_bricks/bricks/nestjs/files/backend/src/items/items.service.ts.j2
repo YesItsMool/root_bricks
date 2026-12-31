@@ -1,0 +1,99 @@
+// Item business rules over the repository. Shape/length/range validation
+// lives in the DTOs; the rules that need the store (duplicate names,
+// existence, at-least-one-field patches) live here.
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+
+import { CreateItemDto } from './dto/create-item.dto';
+import { QueryItemsDto } from './dto/query-items.dto';
+import { UpdateItemDto } from './dto/update-item.dto';
+import { Item } from './entities/item.entity';
+import { ItemsRepository } from './items.repository';
+
+@Injectable()
+export class ItemsService {
+  constructor(private readonly repository: ItemsRepository) {}
+
+  // Test seam: clear the store, optionally re-seeding the demo items.
+  reset(options: { seed?: boolean } = {}): void {
+    this.repository.reset(options);
+  }
+
+  list(query: QueryItemsDto): Item[] {
+    let result = this.repository.findAll();
+    const needle = (query.q ?? '').trim().toLowerCase();
+    if (needle) {
+      result = result.filter(
+        (item) =>
+          item.name.toLowerCase().includes(needle) ||
+          item.description.toLowerCase().includes(needle),
+      );
+    }
+    const limit = query.limit ?? 50;
+    const offset = query.offset ?? 0;
+    return result.slice(offset, offset + limit);
+  }
+
+  get(id: number): Item {
+    const item = this.repository.findById(id);
+    if (!item) {
+      throw new NotFoundException(`item ${id} not found`);
+    }
+    return item;
+  }
+
+  create(dto: CreateItemDto): Item {
+    const name = dto.name.trim();
+    if (this.repository.findByName(name)) {
+      throw new ConflictException(`an item named '${name}' already exists`);
+    }
+    return this.repository.insert({
+      name,
+      description: (dto.description ?? '').trim(),
+      quantity: dto.quantity ?? 0,
+    });
+  }
+
+  update(id: number, dto: UpdateItemDto): Item {
+    const item = this.get(id);
+    const hasField =
+      dto.name !== undefined ||
+      dto.description !== undefined ||
+      dto.quantity !== undefined;
+    if (!hasField) {
+      throw new BadRequestException('provide at least one field to update');
+    }
+    let name: string | undefined;
+    if (dto.name !== undefined) {
+      name = dto.name.trim();
+      const existing = this.repository.findByName(name);
+      if (existing && existing.id !== item.id) {
+        throw new ConflictException(`an item named '${name}' already exists`);
+      }
+    }
+    const updated = this.repository.update(id, {
+      name,
+      description:
+        dto.description === undefined ? undefined : dto.description.trim(),
+      quantity: dto.quantity,
+    });
+    if (!updated) {
+      throw new NotFoundException(`item ${id} not found`);
+    }
+    return updated;
+  }
+
+  remove(id: number): void {
+    if (!this.repository.delete(id)) {
+      throw new NotFoundException(`item ${id} not found`);
+    }
+  }
+
+  count(): number {
+    return this.repository.count();
+  }
+}

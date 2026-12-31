@@ -1,0 +1,60 @@
+// Unit tests for the API client's error-message parsing.
+// Run with: npm test  (node --test, no extra dependencies)
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+import { ApiError, parseErrorMessage } from "../src/api/client.js";
+
+describe("parseErrorMessage", () => {
+  it("surfaces a FastAPI/Express detail string verbatim", () => {
+    assert.equal(
+      parseErrorMessage({ detail: "Item not found" }, 404),
+      "Item not found",
+    );
+  });
+
+  it("joins a NestJS message array", () => {
+    assert.equal(
+      parseErrorMessage(
+        { message: ["name must not be blank", "quantity must be >= 0"] },
+        400,
+      ),
+      "name must not be blank; quantity must be >= 0",
+    );
+  });
+
+  it("surfaces a NestJS message string verbatim", () => {
+    assert.equal(
+      parseErrorMessage({ message: "Validation failed" }, 400),
+      "Validation failed",
+    );
+  });
+
+  it("joins a FastAPI validation detail array by msg", () => {
+    assert.equal(
+      parseErrorMessage(
+        { detail: [{ msg: "field required" }, { msg: "too short" }] },
+        422,
+      ),
+      "field required; too short",
+    );
+  });
+
+  it("falls back to the status line for empty or unknown bodies", () => {
+    assert.equal(parseErrorMessage(null, 500), "Request failed with status 500");
+    assert.equal(parseErrorMessage({}, 503), "Request failed with status 503");
+    assert.equal(
+      parseErrorMessage({ detail: "" }, 400),
+      "Request failed with status 400",
+    );
+  });
+});
+
+describe("ApiError", () => {
+  it("carries the status alongside the message", () => {
+    const error = new ApiError(404, "Item not found");
+    assert.equal(error.status, 404);
+    assert.equal(error.message, "Item not found");
+    assert.ok(error instanceof Error);
+  });
+});

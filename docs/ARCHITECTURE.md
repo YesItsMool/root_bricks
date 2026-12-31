@@ -29,7 +29,8 @@ src/root_bricks/
     loader.py      brick.toml parsing + schema validation
     registry.py    built-in + local dirs + entry-point plugins
     presets.py     mern, fastapi-react-postgres, fastapi-api, express-api,
-                   django-react-postgres, django-api, flask-react, flask-api
+                   django-react-postgres, django-api, flask-react, flask-api,
+                   nestjs-nextjs, nestjs-vue, nestjs-api
   render/
     renderer.py    Jinja2 (StrictUndefined), filename templating,
                    conditional files, binary passthrough

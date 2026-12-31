@@ -1,0 +1,38 @@
+// Payload for PATCH /api/items/:id. Every field is optional, but the
+// service rejects a patch that provides none of them. Written out
+// explicitly instead of PartialType so no extra dependency is needed.
+import { Transform } from 'class-transformer';
+import {
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
+
+function trimString(value: unknown): unknown {
+  return typeof value === 'string' ? value.trim() : value;
+}
+
+export class UpdateItemDto {
+  @Transform(({ value }: { value: unknown }) => trimString(value))
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  name?: string;
+
+  @Transform(({ value }: { value: unknown }) => trimString(value))
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  description?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100000)
+  quantity?: number;
+}

@@ -1,0 +1,10 @@
+// Item shape returned by the API. Field names are snake_case for the
+// timestamps to match the other root_bricks backends and the frontend.
+export interface Item {
+  id: number;
+  name: string;
+  description: string;
+  quantity: number;
+  created_at: string;
+  updated_at: string;
+}

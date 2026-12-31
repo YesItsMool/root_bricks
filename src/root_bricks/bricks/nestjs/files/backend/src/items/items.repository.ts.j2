@@ -1,0 +1,111 @@
+// In-memory item store: the persistence seam. Swap this class for a
+// database-backed repository (TypeORM, Prisma, Mongoose, ...) with the same
+// method surface and the service, controller and tests do not change.
+import { Injectable } from '@nestjs/common';
+
+import { Item } from './entities/item.entity';
+
+export interface NewItem {
+  name: string;
+  description: string;
+  quantity: number;
+}
+
+export interface ItemPatch {
+  name?: string;
+  description?: string;
+  quantity?: number;
+}
+
+const seedItems: NewItem[] = [
+  {
+    name: 'Welcome item',
+    description: 'Seeded by root_bricks — edit or delete me.',
+    quantity: 1,
+  },
+  {
+    name: 'Second item',
+    description: 'Try creating your own item from the frontend form.',
+    quantity: 5,
+  },
+];
+
+@Injectable()
+export class ItemsRepository {
+  private items = new Map<number, Item>();
+  private nextId = 1;
+
+  constructor() {
+    // Seed two demo items so a fresh project shows real data immediately.
+    this.reset({ seed: true });
+  }
+
+  reset(options: { seed?: boolean } = {}): void {
+    this.items = new Map<number, Item>();
+    this.nextId = 1;
+    if (options.seed) {
+      for (const item of seedItems) {
+        this.insert(item);
+      }
+    }
+  }
+
+  insert(data: NewItem): Item {
+    const timestamp = new Date().toISOString();
+    const item: Item = {
+      id: this.nextId,
+      name: data.name,
+      description: data.description,
+      quantity: data.quantity,
+      created_at: timestamp,
+      updated_at: timestamp,
+    };
+    this.items.set(item.id, item);
+    this.nextId += 1;
+    return item;
+  }
+
+  findAll(): Item[] {
+    return [...this.items.values()].sort((a, b) => a.id - b.id);
+  }
+
+  findById(id: number): Item | null {
+    return this.items.get(id) ?? null;
+  }
+
+  findByName(name: string): Item | null {
+    const needle = name.toLowerCase();
+    for (const item of this.items.values()) {
+      if (item.name.toLowerCase() === needle) {
+        return item;
+      }
+    }
+    return null;
+  }
+
+  update(id: number, patch: ItemPatch): Item | null {
+    const item = this.items.get(id);
+    if (!item) {
+      return null;
+    }
+    if (patch.name !== undefined) {
+      item.name = patch.name;
+    }
+    if (patch.description !== undefined) {
+      item.description = patch.description;
+    }
+    if (patch.quantity !== undefined) {
+      item.quantity = patch.quantity;
+    }
+    item.updated_at = new Date().toISOString();
+    return item;
+  }
+
+  delete(id: number): boolean {
+    return this.items.delete(id);
+  }
+
+  count(): number {
+    return this.items.size;
+  }
+}

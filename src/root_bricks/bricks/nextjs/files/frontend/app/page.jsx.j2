@@ -1,0 +1,21 @@
+// {{ project_name }} — home page (server component). The interactive
+// items UI is the ItemsPanel client component; this shell renders on the
+// server so the header and footer are in the first HTML response.
+import ItemsPanel from "@/components/ItemsPanel";
+
+export default function HomePage() {
+  return (
+    <main className="page">
+      <header className="page-header">
+        <h1>{{ project_name }}</h1>
+        <p className="tagline">{{ description }}</p>
+      </header>
+
+      <ItemsPanel />
+
+      <footer className="page-footer">
+        API: <code>/api/items</code> · Health: <code>/api/health</code>
+      </footer>
+    </main>
+  );
+}

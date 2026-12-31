@@ -1,0 +1,37 @@
+"use client";
+
+// Renders the items list, including the empty state.
+export default function ItemList({ items, onDelete, deletingId }) {
+  if (items.length === 0) {
+    return (
+      <p className="empty-state">
+        No items yet. Add the first one with the form above.
+      </p>
+    );
+  }
+  return (
+    <ul className="item-list">
+      {items.map((item) => (
+        <li key={item.id} className="item-card">
+          <div className="item-main">
+            <span className="item-name">{item.name}</span>
+            {item.description ? (
+              <span className="item-description">{item.description}</span>
+            ) : null}
+          </div>
+          <span className="item-quantity" title="Quantity">
+            ×{item.quantity}
+          </span>
+          <button
+            type="button"
+            className="button button-danger"
+            disabled={deletingId === item.id}
+            onClick={() => onDelete(item)}
+          >
+            {deletingId === item.id ? "Deleting…" : "Delete"}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}

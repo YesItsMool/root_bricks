@@ -1,3 +1,43 @@
+{% if 'nextjs' in bricks -%}
+# {{ project_name }} frontend — Next.js production server.
+# Build context is the project root (see docker-compose.yml).
+FROM node:{{ node_version }}-alpine AS build
+
+WORKDIR /app
+
+COPY frontend/package.json ./package.json
+RUN npm install --no-audit --no-fund
+
+COPY frontend/ ./
+
+# Baked into the bundle at build time; empty means same-origin /api,
+# rewritten server-side to API_PROXY_TARGET at runtime.
+ARG NEXT_PUBLIC_API_URL=""
+ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
+RUN npm run build
+
+FROM node:{{ node_version }}-alpine
+
+ENV NODE_ENV=production
+
+WORKDIR /app
+
+COPY frontend/package.json ./package.json
+RUN npm install --omit=dev --no-audit --no-fund && npm cache clean --force
+
+COPY --from=build /app/.next ./.next
+COPY --from=build /app/public ./public
+COPY --from=build /app/next.config.mjs ./next.config.mjs
+
+USER node
+
+EXPOSE {{ frontend_port }}
+
+HEALTHCHECK --interval=10s --timeout=5s --retries=5 \
+    CMD node -e "fetch('http://127.0.0.1:' + (process.env.FRONTEND_PORT || {{ frontend_port }}) + '/').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+
+CMD ["sh", "-c", "exec ./node_modules/.bin/next start -H 0.0.0.0 -p ${FRONTEND_PORT:-{{ frontend_port }}}"]
+{% else -%}
 # {{ project_name }} frontend — Vite build served by nginx.
 # Build context is the project root (see docker-compose.yml).
 FROM node:{{ node_version }}-alpine AS build
@@ -25,3 +65,4 @@ HEALTHCHECK --interval=10s --timeout=5s --retries=5 \
     CMD wget -q -O /dev/null http://127.0.0.1/
 
 CMD ["nginx", "-g", "daemon off;"]
+{% endif -%}

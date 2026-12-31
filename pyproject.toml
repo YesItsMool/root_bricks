@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "root_bricks"
-version = "0.3.0.dev1"
+version = "0.3.0.dev2"
 description = "Composable project-assembly platform: bricks (backend, frontend, database, docker, CI, testing) combined through a dependency graph into a complete, linked project, with plan/diff/apply tooling."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -101,6 +101,7 @@ fail_under = 70
 [tool.ruff]
 line-length = 100
 target-version = "py310"
+extend-exclude = ["build"]  # generated build artifacts, not source
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]  # legacy debt via per-file-ignores below
@@ -142,3 +143,5 @@ select = ["E", "F", "I", "UP", "B", "SIM"]  # legacy debt via per-file-ignores b
 "tests/test_urls_template.py" = ["E501", "F401", "I001", "UP", "B", "SIM"]
 "tests/test_vue_*.py" = ["E501", "F401", "I001", "UP", "B", "SIM"]
 "tests/test_commands.py" = ["E501", "F401", "I001", "UP", "B", "SIM"]
+"setup.py" = ["I001", "SIM115"]
+"docs/conf.py" = ["I001"]

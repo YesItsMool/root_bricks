@@ -28,12 +28,27 @@ Invoke-Step "Backend tests (node:test)" {
     Push-Location backend
     try { npm test } finally { Pop-Location }
 }
+{% endif %}{% if 'nestjs' in bricks %}
+Invoke-Step "Backend tests (Jest unit + e2e)" {
+    Push-Location backend
+    try { npm test; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; npm run test:e2e } finally { Pop-Location }
+}
 {% endif %}{% if 'react-vite' in bricks %}
 Invoke-Step "Frontend production build" {
     Push-Location frontend
     try { npm run build } finally { Pop-Location }
 }
-{% endif %}{% if 'fastapi' not in bricks and 'express' not in bricks and 'django' not in bricks and 'flask' not in bricks and 'react-vite' not in bricks %}
+{% endif %}{% if 'nextjs' in bricks %}
+Invoke-Step "Frontend tests + production build (Next.js)" {
+    Push-Location frontend
+    try { npm test; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; npm run build } finally { Pop-Location }
+}
+{% endif %}{% if 'vue' in bricks %}
+Invoke-Step "Frontend tests + production build (Vue)" {
+    Push-Location frontend
+    try { npm test; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; npm run build } finally { Pop-Location }
+}
+{% endif %}{% if 'fastapi' not in bricks and 'express' not in bricks and 'django' not in bricks and 'flask' not in bricks and 'nestjs' not in bricks and 'react-vite' not in bricks and 'nextjs' not in bricks and 'vue' not in bricks %}
 Write-Host "No test suites in this project composition."
 {% endif %}
 Write-Host "All checks passed."

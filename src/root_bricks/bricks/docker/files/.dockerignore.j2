@@ -8,6 +8,8 @@
 {% if 'fastapi' in bricks or 'django' in bricks or 'flask' in bricks %}**/__pycache__
 **/.venv
 **/.pytest_cache
-{% endif %}{% if 'express' in bricks or 'react-vite' in bricks %}**/node_modules
-{% endif %}{% if 'react-vite' in bricks %}frontend/dist
+{% endif %}{% if 'express' in bricks or 'react-vite' in bricks or 'nestjs' in bricks or 'nextjs' in bricks or 'vue' in bricks %}**/node_modules
+{% endif %}{% if 'nestjs' in bricks %}backend/dist
+{% endif %}{% if 'nextjs' in bricks %}frontend/.next
+{% endif %}{% if 'react-vite' in bricks or 'vue' in bricks %}frontend/dist
 {% endif %}.root-bricks

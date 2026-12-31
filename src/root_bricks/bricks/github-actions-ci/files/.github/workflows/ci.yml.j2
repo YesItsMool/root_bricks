@@ -109,6 +109,28 @@ jobs:
           find src tests -name '*.js' -print0 | xargs -0 -n1 node --check
       - name: Test
         run: npm test
+{% endif %}{% if 'nestjs' in bricks %}
+  backend:
+    name: Backend (NestJS)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "{{ node_version }}"
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Typecheck
+        run: npx tsc --noEmit -p tsconfig.json
+      - name: Unit tests
+        run: npm test
+      - name: End-to-end tests
+        run: npm run test:e2e
+      - name: Build
+        run: npm run build
 {% endif %}{% if 'react-vite' in bricks %}
   frontend:
     name: Frontend (React + Vite)
@@ -126,6 +148,46 @@ jobs:
       - name: Build
         env:
           VITE_API_URL: "{{ api_base_url | default('http://localhost:8000') }}"
+        run: npm run build
+{% endif %}{% if 'nextjs' in bricks %}
+  frontend:
+    name: Frontend (Next.js)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "{{ node_version }}"
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Test
+        run: npm test
+      - name: Build
+        env:
+          NEXT_PUBLIC_API_URL: "{{ api_base_url | default('http://localhost:3001') }}"
+        run: npm run build
+{% endif %}{% if 'vue' in bricks %}
+  frontend:
+    name: Frontend (Vue 3 + Vite)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "{{ node_version }}"
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Test
+        run: npm test
+      - name: Build
+        env:
+          VITE_API_URL: "{{ api_base_url | default('http://localhost:3000') }}"
         run: npm run build
 {% endif %}{% if 'docker' in bricks %}
   docker:

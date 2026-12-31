@@ -1,0 +1,23 @@
+{
+  "name": "{{ project_slug }}-frontend",
+  "version": "0.1.0",
+  "description": "{{ description | json_escape }}",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">={{ node_version }}"
+  },
+  "scripts": {
+    "dev": "next dev -p {{ frontend_port }}",
+    "build": "next build",
+    "start": "next start -p {{ frontend_port }}",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "next": "^15.3.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  }{% if author %},
+  "author": "{{ author | json_escape }}"{% endif %},
+  "license": "{% if license == 'proprietary' %}UNLICENSED{% else %}{{ license }}{% endif %}"
+}

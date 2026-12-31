@@ -1,0 +1,44 @@
+# {{ project_name }} — Frontend (Vue 3 + Vite)
+
+{{ description }}
+
+## Run
+
+```bash
+npm install
+npm run dev        # http://localhost:{{ frontend_port }}
+```
+
+The dev server proxies `/api` to {{ api_base_url | default('http://localhost:3000') }}, so start the backend
+first (see `../backend/README.md`).
+
+## Build
+
+```bash
+npm run build      # static output in dist/
+npm run preview    # serve the production build locally
+```
+
+`VITE_API_URL` is read at build time: set it to the public API origin, or
+leave it empty when the frontend and API share an origin (the Docker nginx
+image proxies `/api` to the backend container). See `.env.example`.
+
+## Test
+
+```bash
+npm test           # node --test unit tests for the API client
+```
+
+## Layout
+
+| Path | Responsibility |
+| --- | --- |
+| `src/main.js` | Vue app mount |
+| `src/App.vue` | Root component: header, items view, footer |
+| `src/views/ItemsView.vue` | Items page: search, error banner, loading state |
+| `src/composables/useItems.js` | Items state + load/create/delete actions |
+| `src/api/client.js` | Fetch wrapper with server error messages |
+| `src/components/ItemList.vue` | Item rendering + empty state |
+| `src/components/ItemForm.vue` | Add-item form with client-side validation |
+| `src/styles.css` | All styling (no framework) |
+| `tests/client.test.mjs` | API client error-parsing tests |

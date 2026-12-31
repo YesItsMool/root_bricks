@@ -1,0 +1,35 @@
+import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+
+import { ItemsService } from '../items/items.service';
+
+export interface HealthResponse {
+  status: string;
+  project: string;
+  environment: string;
+}
+
+export interface ReadyResponse {
+  status: string;
+  items: number;
+}
+
+@Injectable()
+export class HealthService {
+  constructor(
+    private readonly config: ConfigService,
+    private readonly items: ItemsService,
+  ) {}
+
+  check(): HealthResponse {
+    return {
+      status: 'ok',
+      project: this.config.get<string>('projectName') ?? "{{ project_name | json_escape }}",
+      environment: this.config.get<string>('environment') ?? 'development',
+    };
+  }
+
+  ready(): ReadyResponse {
+    return { status: 'ready', items: this.items.count() };
+  }
+}

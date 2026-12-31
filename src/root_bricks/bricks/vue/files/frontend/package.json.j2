@@ -1,0 +1,24 @@
+{
+  "name": "{{ project_slug }}-frontend",
+  "version": "0.1.0",
+  "description": "{{ description | json_escape }}",
+  "type": "module",
+  "engines": {
+    "node": ">={{ node_version }}"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "vue": "^3.5.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^5.2.0",
+    "vite": "^5.4.0"
+  }{% if author %},
+  "author": "{{ author | json_escape }}"{% endif %},
+  "license": "{% if license == 'proprietary' %}UNLICENSED{% else %}{{ license }}{% endif %}"
+}

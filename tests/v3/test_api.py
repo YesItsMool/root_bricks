@@ -31,6 +31,9 @@ def test_list_bricks_and_presets(standard_registry: Registry) -> None:
         "django-api",
         "flask-react",
         "flask-api",
+        "nestjs-nextjs",
+        "nestjs-vue",
+        "nestjs-api",
     }
 
 

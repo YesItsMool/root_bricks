@@ -1,0 +1,109 @@
+// Unit tests for the items business rules. The service and repository are
+// constructed directly — no Nest container, no HTTP. Run with `npm test`.
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
+
+import { QueryItemsDto } from './dto/query-items.dto';
+import { ItemsRepository } from './items.repository';
+import { ItemsService } from './items.service';
+
+function query(overrides: Partial<QueryItemsDto> = {}): QueryItemsDto {
+  return Object.assign(new QueryItemsDto(), overrides);
+}
+
+describe('ItemsService', () => {
+  let service: ItemsService;
+
+  beforeEach(() => {
+    service = new ItemsService(new ItemsRepository());
+    service.reset({ seed: false });
+  });
+
+  it('creates an item with defaults and fetches it back', () => {
+    const created = service.create({ name: 'Keyboard' });
+    expect(created.id).toBe(1);
+    expect(created.name).toBe('Keyboard');
+    expect(created.description).toBe('');
+    expect(created.quantity).toBe(0);
+    expect(created.created_at).toBe(created.updated_at);
+    expect(service.get(created.id)).toEqual(created);
+    expect(service.list(query())).toHaveLength(1);
+  });
+
+  it('trims names and descriptions on create', () => {
+    const created = service.create({
+      name: '  Mouse  ',
+      description: '  Wireless  ',
+      quantity: 3,
+    });
+    expect(created.name).toBe('Mouse');
+    expect(created.description).toBe('Wireless');
+    expect(created.quantity).toBe(3);
+  });
+
+  it('rejects duplicate names case-insensitively with 409', () => {
+    service.create({ name: 'Monitor' });
+    expect(() => service.create({ name: 'monitor' })).toThrow(
+      ConflictException,
+    );
+    expect(() => service.create({ name: ' MONITOR ' })).toThrow(
+      /already exists/,
+    );
+  });
+
+  it('throws NotFoundException for a missing item', () => {
+    expect(() => service.get(999)).toThrow(NotFoundException);
+    expect(() => service.get(999)).toThrow('item 999 not found');
+    expect(() => service.remove(999)).toThrow(NotFoundException);
+  });
+
+  it('searches by name/description and paginates', () => {
+    service.create({ name: 'Red keyboard', quantity: 1 });
+    service.create({ name: 'Blue mouse', description: 'Pairs with a keyboard' });
+    service.create({ name: 'Green cable' });
+
+    const found = service.list(query({ q: 'KEYBOARD' }));
+    expect(found.map((item) => item.name)).toEqual([
+      'Red keyboard',
+      'Blue mouse',
+    ]);
+
+    const page = service.list(query({ limit: 2, offset: 1 }));
+    expect(page.map((item) => item.name)).toEqual(['Blue mouse', 'Green cable']);
+    expect(service.list(query({ limit: 1 }))).toHaveLength(1);
+  });
+
+  it('updates fields and rejects renaming onto another item', () => {
+    const first = service.create({ name: 'Desk' });
+    const second = service.create({ name: 'Chair', quantity: 2 });
+
+    const updated = service.update(second.id, { quantity: 10 });
+    expect(updated.quantity).toBe(10);
+    expect(updated.name).toBe('Chair');
+
+    const renamed = service.update(second.id, { name: 'chair' });
+    expect(renamed.name).toBe('chair');
+
+    expect(() => service.update(first.id, { name: 'CHAIR' })).toThrow(
+      ConflictException,
+    );
+  });
+
+  it('rejects an update with no fields', () => {
+    const created = service.create({ name: 'Lamp' });
+    expect(() => service.update(created.id, {})).toThrow(BadRequestException);
+    expect(() => service.update(created.id, {})).toThrow(
+      'provide at least one field to update',
+    );
+  });
+
+  it('deletes an item', () => {
+    const created = service.create({ name: 'Shelf' });
+    service.remove(created.id);
+    expect(service.count()).toBe(0);
+    expect(() => service.get(created.id)).toThrow(NotFoundException);
+  });
+});

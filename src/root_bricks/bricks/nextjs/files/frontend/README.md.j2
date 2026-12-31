@@ -1,0 +1,75 @@
+# {{ project_name }} — Frontend (Next.js)
+
+{{ description }}
+
+Next.js 15 App Router in plain JavaScript: `app/page.jsx` and
+`app/layout.jsx` are server components, the interactive items UI is a
+client component, and all backend calls go through `lib/api.js`.
+
+## Run
+
+Start the backend first (see `../backend/README.md`) — the page loads its
+items from the API and shows an error banner with a Retry button while
+the backend is down.
+
+```bash
+npm install
+npm run dev        # http://localhost:{{ frontend_port }}
+```
+
+In development the browser calls same-origin `/api/...` and Next.js
+proxies those requests to the backend
+({{ api_base_url | default('http://localhost:3001') }} by default), so no
+CORS setup is needed.
+
+## Build and start
+
+```bash
+npm run build      # production build in .next/
+npm start          # serve it on http://localhost:{{ frontend_port }}
+```
+
+## Test
+
+```bash
+npm test           # node:test unit tests for lib/api.js (no network)
+```
+
+## Environment
+
+Copy `.env.example` to `.env.local` to override. Note the two variables
+work very differently:
+
+| Variable | Where it runs | When it is read |
+| --- | --- | --- |
+| `NEXT_PUBLIC_API_URL` | Browser | Baked in at **build time** |
+| `API_PROXY_TARGET` | Next.js server only | When the server **starts** |
+
+Two ways for the browser to reach the API:
+
+- **Rewrite proxy (default, recommended).** Leave `NEXT_PUBLIC_API_URL`
+  empty or unset. The browser calls same-origin `/api/...` and the
+  rewrites in `next.config.mjs` forward to `API_PROXY_TARGET`. This works
+  in dev and in Docker Compose, where `API_PROXY_TARGET` can point at the
+  backend service name (e.g. `http://backend:3001`) — a hostname only the
+  Next.js server can resolve, never the browser. Changing
+  `API_PROXY_TARGET` needs a server restart, not a rebuild.
+- **Direct.** Set `NEXT_PUBLIC_API_URL` to a public backend origin
+  (e.g. `{{ api_base_url | default('http://localhost:3001') }}`) and the
+  browser calls it directly, bypassing the rewrites. Because the value is
+  baked into the client bundle at build time, changing it requires a
+  rebuild, and the backend must allow CORS from this frontend's origin.
+
+## Layout
+
+| Path | Responsibility |
+| --- | --- |
+| `app/layout.jsx` | Root layout (server): metadata, global CSS |
+| `app/page.jsx` | Home page (server): header, items panel, footer |
+| `app/globals.css` | All styling (no framework), light/dark aware |
+| `components/ItemsPanel.jsx` | Client state: loading, error, items, add/delete |
+| `components/ItemForm.jsx` | Add-item form with client-side validation |
+| `components/ItemList.jsx` | Item rendering + empty state |
+| `lib/api.js` | Fetch wrapper, error parsing, payload validation |
+| `tests/api.test.mjs` | Unit tests for the pure helpers in `lib/api.js` |
+| `next.config.mjs` | `/api` rewrite proxy to `API_PROXY_TARGET` |

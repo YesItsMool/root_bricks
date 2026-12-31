@@ -24,8 +24,11 @@ Architecture: docs/ARCHITECTURE.md. Research: docs/RESEARCH.md.
 - [x] Django + Flask backends (0.3.0.dev1) with presets django-api,
       django-react-postgres, flask-api, flask-react; Django persists via
       the ORM (SQLite/PostgreSQL), Flask mirrors the layered structure
-- [ ] More backends (NestJS, Spring), frontends (Next.js, Vue, Angular),
-      databases (MySQL, SQLite, Redis)
+- [x] NestJS backend + Next.js/Vue frontends (0.3.0.dev2) with presets
+      nestjs-api, nestjs-nextjs, nestjs-vue; generated apps installed and
+      run (Jest unit+e2e, Next/Vue production builds)
+- [ ] More backends (Spring), frontends (Angular), databases (MySQL,
+      SQLite, Redis)
 - [ ] Persistence wiring in generated apps (SQLAlchemy / Mongoose
       repositories replacing the in-memory seam)
 

@@ -35,7 +35,14 @@ def _spec(preset: str, target: Path | None = None) -> ProjectSpec:
 
 @pytest.mark.parametrize(
     "preset",
-    ["fastapi-react-postgres", "mern", "django-react-postgres", "flask-react"],
+    [
+        "fastapi-react-postgres",
+        "mern",
+        "django-react-postgres",
+        "flask-react",
+        "nestjs-nextjs",
+        "nestjs-vue",
+    ],
 )
 def test_preset_matches_golden_snapshot(preset: str) -> None:
     golden = json.loads((GOLDEN_DIR / f"{preset}.json").read_text(encoding="utf-8"))
@@ -54,9 +61,12 @@ def test_registry_has_core_bricks_and_presets() -> None:
         "flask",
         "github-actions-ci",
         "mongodb",
+        "nestjs",
+        "nextjs",
         "postgres",
         "react-vite",
         "testing",
+        "vue",
     }
     assert {p.name for p in list_presets()} == {
         "mern",
@@ -67,6 +77,9 @@ def test_registry_has_core_bricks_and_presets() -> None:
         "django-api",
         "flask-react",
         "flask-api",
+        "nestjs-nextjs",
+        "nestjs-vue",
+        "nestjs-api",
     }
 
 
@@ -81,6 +94,9 @@ def test_registry_has_core_bricks_and_presets() -> None:
         "django-api",
         "flask-react",
         "flask-api",
+        "nestjs-nextjs",
+        "nestjs-vue",
+        "nestjs-api",
     ],
 )
 def test_preset_creates_linked_project(tmp_path: Path, preset: str) -> None:
@@ -93,10 +109,23 @@ def test_preset_creates_linked_project(tmp_path: Path, preset: str) -> None:
     assert lock is not None and len(lock["files"]) == len(result.written)
     # Frontend is wired to the backend and CORS allows the frontend origin.
     env_example = (target / ".env.example").read_text(encoding="utf-8")
-    if preset in ("fastapi-react-postgres", "mern", "django-react-postgres", "flask-react"):
+    if preset in (
+        "fastapi-react-postgres",
+        "mern",
+        "django-react-postgres",
+        "flask-react",
+        "nestjs-vue",
+    ):
         assert "VITE_API_URL=http://localhost:" in env_example
         vite = (target / "frontend" / "vite.config.js").read_text(encoding="utf-8")
         assert "localhost:" in vite and "/api" in vite
+    if preset == "nestjs-nextjs":
+        # Next.js: browser calls same-origin /api; the server rewrites it.
+        assert "API_PROXY_TARGET=http://localhost:3001" in env_example
+        next_config = (target / "frontend" / "next.config.mjs").read_text(
+            encoding="utf-8"
+        )
+        assert "/api/:path*" in next_config and "API_PROXY_TARGET" in next_config
     compose = (target / "docker-compose.yml").read_text(encoding="utf-8")
     assert "backend:" in compose and "healthcheck" in compose
 

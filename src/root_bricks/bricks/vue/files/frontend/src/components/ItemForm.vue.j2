@@ -1,0 +1,86 @@
+<!-- Add-item form with client-side validation mirroring the API rules
+     (non-blank name, quantity >= 0). The server remains the source of truth.
+     Emits `create` with the payload; the parent calls the exposed reset()
+     only after the create succeeds, so a failed submit keeps the input. -->
+<script setup>
+import { ref } from "vue";
+
+defineProps({
+  submitting: { type: Boolean, default: false },
+});
+
+const emit = defineEmits(["create"]);
+
+const name = ref("");
+const description = ref("");
+const quantity = ref("0");
+const formError = ref("");
+
+function reset() {
+  name.value = "";
+  description.value = "";
+  quantity.value = "0";
+  formError.value = "";
+}
+
+defineExpose({ reset });
+
+function handleSubmit() {
+  const trimmedName = name.value.trim();
+  const parsedQuantity = Number(quantity.value);
+  if (!trimmedName) {
+    formError.value = "Name must not be blank.";
+    return;
+  }
+  if (!Number.isInteger(parsedQuantity) || parsedQuantity < 0) {
+    formError.value = "Quantity must be a whole number of 0 or more.";
+    return;
+  }
+  formError.value = "";
+  emit("create", {
+    name: trimmedName,
+    description: description.value.trim(),
+    quantity: parsedQuantity,
+  });
+}
+</script>
+
+<template>
+  <form class="item-form" @submit.prevent="handleSubmit">
+    <div class="field">
+      <label for="item-name">Name</label>
+      <input
+        id="item-name"
+        v-model="name"
+        maxlength="120"
+        placeholder="e.g. Mechanical keyboard"
+      />
+    </div>
+    <div class="field field-wide">
+      <label for="item-description">Description</label>
+      <input
+        id="item-description"
+        v-model="description"
+        maxlength="1000"
+        placeholder="Optional details"
+      />
+    </div>
+    <div class="field field-narrow">
+      <label for="item-quantity">Quantity</label>
+      <input
+        id="item-quantity"
+        v-model="quantity"
+        type="number"
+        min="0"
+        step="1"
+      />
+    </div>
+    <button
+      type="submit"
+      class="button button-primary"
+      :disabled="submitting"
+      v-text="submitting ? 'Adding…' : 'Add item'"
+    ></button>
+    <p v-if="formError" class="form-error" role="alert" v-text="formError"></p>
+  </form>
+</template>

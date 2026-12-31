@@ -1,0 +1,121 @@
+// API client for the backend items resource.
+//
+// NEXT_PUBLIC_API_URL is baked in at build time. When it is empty or unset
+// the app calls same-origin /api, which Next.js rewrites proxy to the
+// backend (see next.config.mjs) — that is the default in dev and Docker.
+// Set NEXT_PUBLIC_API_URL to a public backend origin to call it directly
+// from the browser instead (the backend must then allow CORS).
+//
+// Server error messages are surfaced verbatim so users see the real reason:
+// FastAPI/Express send { detail: "..." }, NestJS sends
+// { message: "..." } or { message: ["...", "..."] } for validation errors.
+
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
+
+export class ApiError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
+// Pure helper: extract a human-readable message from an error response body.
+export function parseErrorMessage(body, status) {
+  if (body && typeof body === "object") {
+    if (typeof body.detail === "string" && body.detail.trim()) {
+      return body.detail;
+    }
+    if (Array.isArray(body.detail)) {
+      // FastAPI validation errors: [{ loc: [...], msg: "..." }, ...]
+      const messages = body.detail
+        .map((entry) => (entry && typeof entry.msg === "string" ? entry.msg : ""))
+        .filter(Boolean);
+      if (messages.length > 0) return messages.join("; ");
+    }
+    if (typeof body.message === "string" && body.message.trim()) {
+      return body.message;
+    }
+    if (Array.isArray(body.message)) {
+      // NestJS validation errors: { message: ["...", "..."] }
+      const messages = body.message.filter(
+        (entry) => typeof entry === "string" && entry.trim(),
+      );
+      if (messages.length > 0) return messages.join("; ");
+    }
+  }
+  return status
+    ? `Request failed with status ${status}`
+    : "Request failed. Please try again.";
+}
+
+// Pure helper: validate and clean an item payload before sending it.
+// Mirrors the API rules (non-blank name, quantity a whole number >= 0);
+// the server remains the source of truth. Throws Error with a message
+// suitable for showing in the form.
+export function validateItemPayload({ name, description, quantity } = {}) {
+  const trimmedName = typeof name === "string" ? name.trim() : "";
+  if (!trimmedName) {
+    throw new Error("Name must not be blank.");
+  }
+  const trimmedDescription =
+    typeof description === "string" ? description.trim() : "";
+  let parsedQuantity = 0;
+  if (quantity !== undefined && quantity !== null && quantity !== "") {
+    parsedQuantity =
+      typeof quantity === "boolean" ? Number.NaN : Number(quantity);
+  }
+  if (!Number.isInteger(parsedQuantity) || parsedQuantity < 0) {
+    throw new Error("Quantity must be a whole number of 0 or more.");
+  }
+  return {
+    name: trimmedName,
+    description: trimmedDescription,
+    quantity: parsedQuantity,
+  };
+}
+
+async function request(path, options = {}) {
+  const { headers, ...rest } = options;
+  let response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      ...rest,
+      headers: { "content-type": "application/json", ...headers },
+    });
+  } catch {
+    throw new ApiError(
+      0,
+      "Could not reach the backend. Is it running on {{ api_base_url | default('http://localhost:3001') }}?",
+    );
+  }
+  if (response.status === 204) return null;
+  const body = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new ApiError(
+      response.status,
+      parseErrorMessage(body, response.status),
+    );
+  }
+  return body;
+}
+
+export function listItems(query = "") {
+  const suffix = query ? `?q=${encodeURIComponent(query)}` : "";
+  return request(`/api/items${suffix}`);
+}
+
+export function createItem(payload) {
+  return request("/api/items", {
+    method: "POST",
+    body: JSON.stringify(validateItemPayload(payload)),
+  });
+}
+
+export function deleteItem(id) {
+  return request(`/api/items/${id}`, { method: "DELETE" });
+}
+
+export function checkHealth() {
+  return request("/api/health");
+}
