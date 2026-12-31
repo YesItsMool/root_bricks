@@ -1,0 +1,110 @@
+// Mongoose repository tests. Schema checks run anywhere; persistence
+// checks need a real MongoDB: set MONGODB_URI_TEST (generated CI points
+// it at a MongoDB service container). Without it they skip loudly
+// instead of pretending an in-memory fake proves persistence.
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+
+process.env.NODE_ENV = "test";
+
+const { Item } = await import("../src/models/item.js");
+const repo = await import("../src/repositories/mongoose-items.js");
+
+const testUri = process.env.MONGODB_URI_TEST;
+let dbReady = false;
+
+// Each test file gets its own database so parallel test files never
+// delete each other's data.
+function testDbUri(suffix) {
+  const url = new URL(testUri);
+  url.pathname = `${url.pathname.replace(/\/$/, "")}${suffix}`;
+  return url.toString();
+}
+
+before(async () => {
+  if (!testUri) return;
+  const { connectMongo } = await import("../src/db/mongo.js");
+  await connectMongo(testDbUri("_repo"));
+  dbReady = true;
+});
+
+after(async () => {
+  if (!dbReady) return;
+  const { disconnectMongo } = await import("../src/db/mongo.js");
+  await disconnectMongo();
+});
+
+function dbTest(name, fn) {
+  test(name, async (t) => {
+    if (!dbReady) {
+      return t.skip("set MONGODB_URI_TEST to a real MongoDB to run this");
+    }
+    await repo.resetItems({ seed: false });
+    await fn();
+  });
+}
+
+test("item schema mirrors API limits and unique-name index", () => {
+  assert.equal(Item.schema.path("name").options.maxlength, 120);
+  assert.equal(Item.schema.path("description").options.maxlength, 1000);
+  assert.equal(Item.schema.path("quantity").options.max, 100000);
+  const indexes = Item.schema.indexes();
+  const uniqueName = indexes.find(
+    ([fields, options]) => fields.name === 1 && options.unique,
+  );
+  assert.ok(uniqueName, "unique name index exists");
+  assert.equal(uniqueName[1].collation.strength, 2);
+  const doc = new Item({ name: "Probe", description: "", quantity: 1 });
+  const json = doc.toJSON();
+  assert.equal(typeof json.id, "string");
+  assert.equal(json._id, undefined);
+});
+
+dbTest("seed only when empty, then CRUD round-trips", async () => {
+  await repo.seedItemsIfEmpty();
+  await repo.seedItemsIfEmpty();
+  assert.equal(await repo.countItemRecords(), 2);
+
+  const created = await repo.createItemRecord({
+    name: "Persisted",
+    description: "real mongo",
+    quantity: 7,
+  });
+  assert.equal(typeof created.id, "string");
+  assert.equal((await repo.getItemById(created.id)).quantity, 7);
+  assert.equal((await repo.findItemByName("persisted")).id, created.id);
+
+  const updated = await repo.updateItemRecord(created.id, { quantity: 8 });
+  assert.equal(updated.quantity, 8);
+  assert.ok(updated.updated_at >= created.updated_at);
+
+  const found = await repo.listItems({ query: "PERSIST", limit: 10, offset: 0 });
+  assert.deepEqual(found.map((item) => item.name), ["Persisted"]);
+
+  assert.equal(await repo.deleteItemRecord(created.id), true);
+  assert.equal(await repo.getItemById(created.id), null);
+  assert.equal(await repo.deleteItemRecord(created.id), false);
+});
+
+dbTest("database enforces case-insensitive unique names", async () => {
+  await repo.createItemRecord({ name: "Monitor", description: "", quantity: 1 });
+  await assert.rejects(
+    repo.createItemRecord({ name: "monitor", description: "", quantity: 2 }),
+    repo.DuplicateItemNameError,
+  );
+  const other = await repo.createItemRecord({
+    name: "Keyboard",
+    description: "",
+    quantity: 1,
+  });
+  await assert.rejects(
+    repo.updateItemRecord(other.id, { name: "MONITOR" }),
+    repo.DuplicateItemNameError,
+  );
+});
+
+dbTest("invalid ids read as missing, ping works", async () => {
+  assert.equal(await repo.getItemById("not-an-id"), null);
+  assert.equal(await repo.deleteItemRecord("not-an-id"), false);
+  assert.equal(await repo.pingItems(), true);
+});

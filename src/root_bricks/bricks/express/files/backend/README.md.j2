@@ -29,6 +29,10 @@ npm test           # node:test + fetch against the app on an ephemeral port
 | `src/config.js` | Environment-driven configuration |
 | `src/routes/` | HTTP handlers (`health`, `items`) |
 | `src/services/items.js` | Business rules: validation, duplicates, search |
+{% if 'mongodb' in bricks %}| `src/models/item.js` | Mongoose schema (limits + unique-name index) |
+| `src/repositories/mongoose-items.js` | MongoDB persistence for items |
+{% else %}| `src/repositories/memory-items.js` | In-memory items store (resets on restart) |
+{% endif %}
 | `src/middleware/` | 404 handler and central error handler |
 {% if 'mongodb' in bricks %}| `src/db/mongo.js` | Mongoose connection lifecycle |
 {% endif %}
@@ -38,10 +42,14 @@ From the environment (see the root `.env.example`): `BACKEND_PORT`
 (default {{ backend_port }}), `CORS_ORIGINS` (comma-separated allow-list){% if 'mongodb' in bricks %},
 `MONGODB_URI`{% endif %}{% if 'postgres' in bricks or 'mysql' in bricks %}, `DATABASE_URL`{% endif %}{% if 'redis' in bricks %}, `REDIS_URL`, `REDIS_CACHE_TTL`{% endif %}.
 {% if 'mongodb' in bricks %}
-On startup the server connects to MongoDB via Mongoose and fails fast if it
-cannot; the items service is in-memory today and is the seam where a
-Mongoose-backed implementation plugs in. Collection setup and seed data live
-in `../db/mongodb/init.js`.
+Items persist in MongoDB through Mongoose (`src/models/item.js` +
+`src/repositories/mongoose-items.js`): names are unique case-insensitively
+at the database level, demo items seed only when the collection is empty,
+and data survives restarts. On startup the server connects, builds indexes
+and fails fast if MongoDB is unreachable. Collection setup also lives in
+`../db/mongodb/init.js` (Compose runs it on first database creation; either
+order works). Tests need a real MongoDB: set `MONGODB_URI_TEST` (CI uses a
+MongoDB service container) or the item tests skip.
 {% endif %}
 {% if 'mysql' in bricks %}
 `DATABASE_URL` (`mysql://…`) is exposed via `src/config.js` and the

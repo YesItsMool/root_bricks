@@ -13,12 +13,17 @@ import {
 export const itemsRouter = Router();
 
 function parseId(raw) {
-  const id = Number(raw);
+{% if 'mongodb' in bricks %}  // MongoDB ids are 24-hex ObjectId strings.
+  if (!/^[0-9a-fA-F]{24}$/.test(raw)) {
+    throw new HttpError(404, `item ${raw} not found`);
+  }
+  return raw;
+{% else %}  const id = Number(raw);
   if (!Number.isInteger(id) || id < 1) {
     throw new HttpError(404, `item ${raw} not found`);
   }
   return id;
-}
+{% endif %}}
 
 function parsePaging(query) {
   const limit = query.limit === undefined ? 50 : Number(query.limit);
@@ -32,51 +37,47 @@ function parsePaging(query) {
   return { limit, offset };
 }
 
-// Express 4 does not forward async/sync throws from handlers consistently
-// for every case we care about, so wrap handlers explicitly.
+// Express 4 does not forward rejected promises from async handlers to
+// the error middleware, so wrap handlers explicitly.
 function handler(fn) {
   return (req, res, next) => {
-    try {
-      fn(req, res, next);
-    } catch (error) {
-      next(error);
-    }
+    Promise.resolve(fn(req, res, next)).catch(next);
   };
 }
 
 itemsRouter.get(
   "/",
-  handler((req, res) => {
+  handler(async (req, res) => {
     const { limit, offset } = parsePaging(req.query);
-    res.json(listItems({ query: req.query.q || "", limit, offset }));
+    res.json(await listItems({ query: req.query.q || "", limit, offset }));
   }),
 );
 
 itemsRouter.post(
   "/",
-  handler((req, res) => {
-    res.status(201).json(createItem(req.body || {}));
+  handler(async (req, res) => {
+    res.status(201).json(await createItem(req.body || {}));
   }),
 );
 
 itemsRouter.get(
   "/:id",
-  handler((req, res) => {
-    res.json(getItem(parseId(req.params.id)));
+  handler(async (req, res) => {
+    res.json(await getItem(parseId(req.params.id)));
   }),
 );
 
 itemsRouter.patch(
   "/:id",
-  handler((req, res) => {
-    res.json(updateItem(parseId(req.params.id), req.body || {}));
+  handler(async (req, res) => {
+    res.json(await updateItem(parseId(req.params.id), req.body || {}));
   }),
 );
 
 itemsRouter.delete(
   "/:id",
-  handler((req, res) => {
-    deleteItem(parseId(req.params.id));
+  handler(async (req, res) => {
+    await deleteItem(parseId(req.params.id));
     res.status(204).end();
   }),
 );

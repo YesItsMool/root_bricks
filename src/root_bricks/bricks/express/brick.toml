@@ -28,3 +28,19 @@ description = "Node.js version used in Docker and CI."
 [[conditional]]
 path = "backend/src/db/mongo.js"
 when = "'mongodb' in bricks"
+
+[[conditional]]
+path = "backend/src/models/item.js"
+when = "'mongodb' in bricks"
+
+[[conditional]]
+path = "backend/src/repositories/mongoose-items.js"
+when = "'mongodb' in bricks"
+
+[[conditional]]
+path = "backend/src/repositories/memory-items.js"
+when = "'mongodb' not in bricks"
+
+[[conditional]]
+path = "backend/tests/mongoose-repository.test.js"
+when = "'mongodb' in bricks"

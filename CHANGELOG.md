@@ -3,6 +3,45 @@
 All notable changes to root_bricks. Format follows
 [Keep a Changelog](https://keepachangelog.com/); versions follow SemVer.
 
+## [0.3.0.dev5] - unreleased (feature/platform-v3, Wave 2 Node persistence)
+
+### Added
+- Real MongoDB persistence for Express, replacing the in-memory seam:
+  Express + MongoDB now persists through a Mongoose model
+  (`src/models/item.js`: API-matching field limits, case-insensitive
+  unique-name collation index matching `db/mongodb/init.js`, string
+  `id` API shape) and repository
+  (`src/repositories/mongoose-items.js`: seed-only-when-empty,
+  duplicate-key race -> API 409, regex-escaped search, readiness ping).
+  The items service is async over a repository surface; without the
+  mongodb brick an in-memory repository with the same surface stays
+  (numeric ids, resets on restart). Startup connects, builds indexes,
+  seeds if empty, then listens; `/api/health/ready` counts through the
+  store. Item ids are ObjectId-shaped when MongoDB is selected.
+- Generated tests: item + repository suites run against a real MongoDB
+  when `MONGODB_URI_TEST` is set (each test file isolates in its own
+  database) and skip loudly without it; generated CI now provides a
+  MongoDB 7 service container for Express + MongoDB projects.
+- Golden snapshot `mern` regenerated deliberately (46 files, +3
+  persistence files and wiring); the other eight goldens are
+  byte-identical.
+
+### Verified
+- Generated MERN backend suite 11/11 against a real mongod (items HTTP
+  suite + repository suite: seed-once, CRUD, DB-enforced
+  case-insensitive uniqueness, invalid ids, ping); Express without a
+  database brick 7/7 on the memory repository. Persistence across a
+  process restart proven live: item created over HTTP, server killed
+  and rebooted, item read back, demo seeds not duplicated. Without
+  `MONGODB_URI_TEST` the Mongo suites skip (2 pass, 9 skipped) instead
+  of faking persistence. Docker images not built (no Docker CLI),
+  Windows/macOS not run-tested.
+- NestJS repository swap and an Express SQL driver are the remaining
+  persistence items (next wave, before Wave 3 auth bricks).
+
+### Changed
+- Version 0.3.0.dev5. Nothing published; `main` untouched.
+
 ## [0.3.0.dev4] - unreleased (feature/platform-v3, Wave 2 persistence wiring)
 
 ### Added

@@ -3,9 +3,11 @@
 import { app } from "./app.js";
 import { config } from "./config.js";
 {% if 'mongodb' in bricks %}import { connectMongo, disconnectMongo } from "./db/mongo.js";
+import { seedItemsIfEmpty } from "./services/items.js";
 {% endif %}
 async function main() {
 {% if 'mongodb' in bricks %}  await connectMongo();
+  await seedItemsIfEmpty();
 {% endif %}  const server = app.listen(config.port, config.host, () => {
     console.log(
       `${config.projectName} backend listening on http://${config.host}:${config.port}`,

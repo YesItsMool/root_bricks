@@ -8,10 +8,10 @@ vars already wired, generated code layered (routes/services/models) and
 tested, plus a manifest + lockfile so the project can be inspected,
 validated, extended and upgraded over its life.
 
-> Status: **0.3.0.dev4 — v3 redesign in progress** (Wave 1 foundation +
-> Wave 2 brick library: 17 bricks, 15 presets; FastAPI/Flask now persist
+> Status: **0.3.0.dev5 — v3 redesign in progress** (Wave 1 foundation +
+> Wave 2 brick library: 17 bricks, 15 presets; FastAPI/Flask persist
 > through SQLAlchemy repositories on PostgreSQL/MySQL/SQLite, Django via
-> its ORM; see [ROADMAP.md](ROADMAP.md)).
+> its ORM, Express via Mongoose on MongoDB; see [ROADMAP.md](ROADMAP.md)).
 > The v2 template engine and the legacy generator still work; see
 > "Compatibility" below.
 

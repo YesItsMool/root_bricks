@@ -39,8 +39,13 @@ Architecture: docs/ARCHITECTURE.md. Research: docs/RESEARCH.md.
       seed-only-when-empty, CI runs suites against real DB services);
       FastAPI + SQLite keeps its stdlib repository; new flask-sqlite
       preset (15 presets)
-- [ ] Persistence wiring, Node stacks: Express + Mongoose (MongoDB) /
-      SQL driver, NestJS repository swap
+- [x] Persistence wiring, Express + Mongoose (0.3.0.dev5): MongoDB
+      model/repository (case-insensitive unique name at the DB level,
+      seed-only-when-empty, duplicate race -> 409, CI runs the suite
+      against a real MongoDB service); memory repository (same async
+      surface) when no database brick is selected
+- [ ] Persistence wiring, remaining Node: NestJS repository swap,
+      Express SQL driver (MySQL/PostgreSQL)
 
 ## Wave 3 — Generated-app depth
 - [ ] Auth bricks (JWT, session, OAuth), observability, lint/format, docs

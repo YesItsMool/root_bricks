@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "root_bricks"
-version = "0.3.0.dev4"
+version = "0.3.0.dev5"
 description = "Composable project-assembly platform: bricks (backend, frontend, database, docker, CI, testing) combined through a dependency graph into a complete, linked project, with plan/diff/apply tooling."
 readme = "README.md"
 requires-python = ">=3.10"

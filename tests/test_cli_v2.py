@@ -10,7 +10,7 @@ def test_version(capsys):
     with pytest.raises(SystemExit) as exc:
         app_main(["--version"])
     assert exc.value.code == 0
-    assert "root-bricks 0.3.0.dev4" in capsys.readouterr().out
+    assert "root-bricks 0.3.0.dev5" in capsys.readouterr().out
 
 
 def test_list(capsys):

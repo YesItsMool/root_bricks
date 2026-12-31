@@ -14,6 +14,12 @@ healthRouter.get("/health", (req, res) => {
   });
 });
 
-healthRouter.get("/health/ready", (req, res) => {
-  res.json({ status: "ready", items: countItems() });
+healthRouter.get("/health/ready", async (req, res, next) => {
+  try {
+    // Readiness includes the store: with MongoDB this fails (500 via
+    // the error handler) when the database is unreachable.
+    res.json({ status: "ready", items: await countItems() });
+  } catch (error) {
+    next(error);
+  }
 });

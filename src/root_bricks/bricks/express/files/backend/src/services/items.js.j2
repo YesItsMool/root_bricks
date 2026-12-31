@@ -1,16 +1,34 @@
-// Item business rules over an in-memory store.
-//
-// The store is seeded with two demo items so a fresh project shows real data
-// in the frontend immediately. Swap this module for a database-backed one
-// with the same function surface; routes do not change.
-
-const seedItems = [
-  { name: "Welcome item", description: "Seeded by root_bricks — edit or delete me.", quantity: 1 },
-  { name: "Second item", description: "Try creating your own item from the frontend form.", quantity: 5 },
-];
-
-let items = new Map();
-let nextId = 1;
+// Item business rules over the items repository{% if 'mongodb' in bricks %}
+// (Mongoose/MongoDB: data survives restarts){% else %}
+// (in-memory: data resets on restart; add the mongodb brick for real
+// persistence){% endif %}. Routes stay thin; validation and HTTP-shaped
+// errors live here, storage lives in the repository.
+{% if 'mongodb' in bricks %}import {
+  DuplicateItemNameError,
+  countItemRecords,
+  createItemRecord,
+  deleteItemRecord,
+  findItemByName,
+  getItemById,
+  listItems as listItemRecords,
+  resetItems,
+  seedItemsIfEmpty,
+  updateItemRecord,
+} from "../repositories/mongoose-items.js";
+{% else %}import {
+  DuplicateItemNameError,
+  countItemRecords,
+  createItemRecord,
+  deleteItemRecord,
+  findItemByName,
+  getItemById,
+  listItems as listItemRecords,
+  resetItems,
+  seedItemsIfEmpty,
+  updateItemRecord,
+} from "../repositories/memory-items.js";
+{% endif %}
+export { resetItems, seedItemsIfEmpty };
 
 export class HttpError extends Error {
   constructor(status, message) {
@@ -19,35 +37,10 @@ export class HttpError extends Error {
   }
 }
 
-function nowIso() {
-  return new Date().toISOString();
-}
-
-function insert({ name, description, quantity }) {
-  const timestamp = nowIso();
-  const item = {
-    id: nextId,
-    name,
-    description,
-    quantity,
-    created_at: timestamp,
-    updated_at: timestamp,
-  };
-  items.set(item.id, item);
-  nextId += 1;
-  return item;
-}
-
-export function resetItems({ seed = false } = {}) {
-  items = new Map();
-  nextId = 1;
-  if (seed) {
-    for (const item of seedItems) insert(item);
-  }
-}
-
-resetItems({ seed: true });
-
+{% if 'mongodb' not in bricks %}// Seed demo data so a fresh project shows real data immediately.
+// (With MongoDB, src/index.js seeds after connecting instead.)
+await seedItemsIfEmpty();
+{% endif %}
 function validateName(name) {
   if (typeof name !== "string" || name.trim() === "") {
     throw new HttpError(400, "name is required and must not be blank");
@@ -78,80 +71,82 @@ function validateQuantity(quantity) {
   return quantity;
 }
 
-function findByName(name) {
-  const needle = name.toLowerCase();
-  for (const item of items.values()) {
-    if (item.name.toLowerCase() === needle) return item;
+async function assertNameAvailable(name, exceptId = null) {
+  const existing = await findItemByName(name);
+  if (existing && String(existing.id) !== String(exceptId)) {
+    throw new HttpError(409, `an item named '${name}' already exists`);
   }
-  return null;
 }
 
-export function listItems({ query = "", limit = 50, offset = 0 } = {}) {
-  let result = [...items.values()].sort((a, b) => a.id - b.id);
-  const needle = String(query).trim().toLowerCase();
-  if (needle) {
-    result = result.filter(
-      (item) =>
-        item.name.toLowerCase().includes(needle) ||
-        item.description.toLowerCase().includes(needle),
-    );
+function translateDuplicate(error, name) {
+  // The pre-check above covers the common path; the repository's unique
+  // constraint is the backstop for races, still surfaced as 409.
+  if (error instanceof DuplicateItemNameError) {
+    return new HttpError(409, `an item named '${name}' already exists`);
   }
-  return result.slice(offset, offset + limit);
+  return error;
 }
 
-export function getItem(id) {
-  const item = items.get(id);
+export async function listItems({ query = "", limit = 50, offset = 0 } = {}) {
+  return listItemRecords({ query, limit, offset });
+}
+
+export async function getItem(id) {
+  const item = await getItemById(id);
   if (!item) {
     throw new HttpError(404, `item ${id} not found`);
   }
   return item;
 }
 
-export function createItem(payload = {}) {
+export async function createItem(payload = {}) {
   const name = validateName(payload.name);
-  if (findByName(name)) {
-    throw new HttpError(409, `an item named '${name}' already exists`);
-  }
-  return insert({
+  const fields = {
     name,
     description: validateDescription(payload.description),
     quantity: validateQuantity(payload.quantity),
-  });
+  };
+  await assertNameAvailable(name);
+  try {
+    return await createItemRecord(fields);
+  } catch (error) {
+    throw translateDuplicate(error, name);
+  }
 }
 
-export function updateItem(id, payload = {}) {
-  const item = getItem(id);
-  const hasField =
-    payload.name !== undefined ||
-    payload.description !== undefined ||
-    payload.quantity !== undefined;
-  if (!hasField) {
-    throw new HttpError(400, "provide at least one field to update");
-  }
-  if (payload.name !== undefined) {
-    const name = validateName(payload.name);
-    const existing = findByName(name);
-    if (existing && existing.id !== item.id) {
-      throw new HttpError(409, `an item named '${name}' already exists`);
-    }
-    item.name = name;
-  }
+export async function updateItem(id, payload = {}) {
+  const item = await getItem(id);
+  const fields = {};
+  if (payload.name !== undefined) fields.name = validateName(payload.name);
   if (payload.description !== undefined) {
-    item.description = validateDescription(payload.description);
+    fields.description = validateDescription(payload.description);
   }
   if (payload.quantity !== undefined) {
-    item.quantity = validateQuantity(payload.quantity);
+    fields.quantity = validateQuantity(payload.quantity);
   }
-  item.updated_at = nowIso();
-  return item;
+  if (Object.keys(fields).length === 0) {
+    throw new HttpError(400, "provide at least one field to update");
+  }
+  if (fields.name !== undefined) {
+    await assertNameAvailable(fields.name, item.id);
+  }
+  try {
+    const updated = await updateItemRecord(item.id, fields);
+    if (!updated) {
+      throw new HttpError(404, `item ${id} not found`);
+    }
+    return updated;
+  } catch (error) {
+    throw translateDuplicate(error, fields.name);
+  }
 }
 
-export function deleteItem(id) {
-  if (!items.delete(id)) {
+export async function deleteItem(id) {
+  if (!(await deleteItemRecord(id))) {
     throw new HttpError(404, `item ${id} not found`);
   }
 }
 
-export function countItems() {
-  return items.size;
+export async function countItems() {
+  return countItemRecords();
 }

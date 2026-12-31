@@ -66,7 +66,10 @@ src/config.js          every knob comes from the environment
 src/routes/            HTTP layer: parsing, status codes
 src/services/          business rules (validation, duplicates, search)
 src/middleware/        404 and central error handling
-{% if 'mongodb' in bricks %}src/db/mongo.js        mongoose connection lifecycle
+{% if 'mongodb' in bricks %}src/db/mongo.js        mongoose connection lifecycle (+ index build)
+src/models/item.js     mongoose schema: limits + unique-name index
+src/repositories/      mongoose-items.js — MongoDB persistence
+{% else %}src/repositories/      memory-items.js — in-memory store (same surface)
 {% endif %}```
 
 `app.js` never binds a port, so tests can mount it on an ephemeral port and
@@ -152,7 +155,11 @@ replaces the in-memory one.{% endif %}
 validator, a unique case-insensitive name index and seed documents. The
 backend reads `MONGODB_URI` from the environment; Docker Compose rewrites
 the host to the `mongodb` service name and gates backend startup on the
-database healthcheck.
+database healthcheck.{% if 'express' in bricks %} The backend persists
+through its Mongoose repository (`src/repositories/mongoose-items.js`);
+the schema/indexes it builds match `init.js`, so either may run first,
+demo documents seed only when the collection is empty, and a
+duplicate-name race surfaces as the API's 409.{% endif %}
 {% endif %}{% if 'mysql' in bricks %}
 ### Database (MySQL)
 

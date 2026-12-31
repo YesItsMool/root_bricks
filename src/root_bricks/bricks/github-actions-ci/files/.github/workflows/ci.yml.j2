@@ -185,7 +185,17 @@ jobs:
   backend:
     name: Backend (Express)
     runs-on: ubuntu-latest
-    defaults:
+{% if 'mongodb' in bricks %}    services:
+      mongodb:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 })'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+{% endif %}    defaults:
       run:
         working-directory: backend
     steps:
@@ -199,7 +209,9 @@ jobs:
         run: |
           find src tests -name '*.js' -print0 | xargs -0 -n1 node --check
       - name: Test
-        run: npm test
+{% if 'mongodb' in bricks %}        env:
+          MONGODB_URI_TEST: "mongodb://127.0.0.1:27017/{{ package_name }}_test"
+{% endif %}        run: npm test
 {% endif %}{% if 'nestjs' in bricks %}
   backend:
     name: Backend (NestJS)
