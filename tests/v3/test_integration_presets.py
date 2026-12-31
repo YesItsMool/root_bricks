@@ -44,6 +44,7 @@ def _spec(preset: str, target: Path | None = None) -> ProjectSpec:
         "nestjs-vue",
         "django-react-mysql",
         "fastapi-sqlite-redis",
+        "flask-sqlite",
     ],
 )
 def test_preset_matches_golden_snapshot(preset: str) -> None:
@@ -88,6 +89,7 @@ def test_registry_has_core_bricks_and_presets() -> None:
         "django-react-mysql",
         "fastapi-sqlite-redis",
         "django-sqlite",
+        "flask-sqlite",
     }
 
 
@@ -108,6 +110,7 @@ def test_registry_has_core_bricks_and_presets() -> None:
         "django-react-mysql",
         "fastapi-sqlite-redis",
         "django-sqlite",
+        "flask-sqlite",
     ],
 )
 def test_preset_creates_linked_project(tmp_path: Path, preset: str) -> None:

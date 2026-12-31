@@ -8,8 +8,14 @@ CLI or worker later.
 from __future__ import annotations
 
 from app.models.item import Item
-from app.repositories.items import InMemoryItemRepository, item_repository
-from app.schemas.item import ItemCreate, ItemUpdate
+{% if 'postgres' in bricks or 'mysql' in bricks or 'sqlite' in bricks %}from app.repositories.items import InMemoryItemRepository
+from app.repositories.sqlalchemy_items import (
+    DuplicateItemNameError,
+    SQLAlchemyItemRepository,
+    item_repository,
+)
+{% else %}from app.repositories.items import InMemoryItemRepository, item_repository
+{% endif %}from app.schemas.item import ItemCreate, ItemUpdate
 
 
 class ItemNotFoundError(Exception):
@@ -31,8 +37,12 @@ class DuplicateItemError(Exception):
 class ItemService:
     """CRUD + search over the item repository."""
 
-    def __init__(self, repository: InMemoryItemRepository | None = None) -> None:
-        self._repository = repository or item_repository
+{% if 'postgres' in bricks or 'mysql' in bricks or 'sqlite' in bricks %}    def __init__(
+        self,
+        repository: InMemoryItemRepository | SQLAlchemyItemRepository | None = None,
+    ) -> None:
+{% else %}    def __init__(self, repository: InMemoryItemRepository | None = None) -> None:
+{% endif %}        self._repository = repository or item_repository
 
     def list_items(
         self, *, query: str | None = None, limit: int = 50, offset: int = 0
@@ -57,12 +67,20 @@ class ItemService:
     def create_item(self, payload: ItemCreate) -> Item:
         if self._repository.find_by_name(payload.name) is not None:
             raise DuplicateItemError(payload.name)
-        return self._repository.add(
+{% if 'postgres' in bricks or 'mysql' in bricks or 'sqlite' in bricks %}        try:
+            return self._repository.add(
+                name=payload.name,
+                description=payload.description,
+                quantity=payload.quantity,
+            )
+        except DuplicateItemNameError:
+            raise DuplicateItemError(payload.name) from None
+{% else %}        return self._repository.add(
             name=payload.name,
             description=payload.description,
             quantity=payload.quantity,
         )
-
+{% endif %}
     def update_item(self, item_id: int, payload: ItemUpdate) -> Item:
         item = self.get_item(item_id)
         if payload.name is not None:
@@ -74,8 +92,12 @@ class ItemService:
             item.description = payload.description.strip()
         if payload.quantity is not None:
             item.quantity = payload.quantity
-        return self._repository.save(item)
-
+{% if 'postgres' in bricks or 'mysql' in bricks or 'sqlite' in bricks %}        try:
+            return self._repository.save(item)
+        except DuplicateItemNameError:
+            raise DuplicateItemError(item.name) from None
+{% else %}        return self._repository.save(item)
+{% endif %}
     def delete_item(self, item_id: int) -> None:
         if not self._repository.delete(item_id):
             raise ItemNotFoundError(item_id)

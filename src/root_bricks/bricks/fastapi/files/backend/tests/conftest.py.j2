@@ -1,7 +1,30 @@
 """Shared fixtures: a TestClient against a freshly reset repository."""
 
 from __future__ import annotations
-{% if 'sqlite' in bricks or 'redis' in bricks %}
+{% if 'postgres' in bricks or 'mysql' in bricks %}
+import os
+import tempfile
+
+import pytest
+from fastapi.testclient import TestClient
+
+# Point the SQLAlchemy repository at a throwaway SQLite file before the
+# app (and its process-wide repository) is imported, so tests need no
+# database server. CI sets DATABASE_URL to a real service instead and
+# the same suite then runs against PostgreSQL/MySQL.
+os.environ.setdefault(
+    "DATABASE_URL",
+    "sqlite:///" + tempfile.mkdtemp(prefix="root-bricks-test-") + "/test.db",
+)
+{% if 'redis' in bricks %}
+# Tests must not depend on a Redis server: empty URL forces the
+# in-memory fallback (test_cache.py covers the Redis path with a fake).
+os.environ.setdefault("REDIS_URL", "")
+{% endif %}
+{% if 'redis' in bricks %}from app.core.cache import items_cache
+{% endif %}from app.main import create_app
+from app.repositories.sqlalchemy_items import item_repository
+{% elif 'sqlite' in bricks or 'redis' in bricks %}
 import os
 {% if 'sqlite' in bricks %}import tempfile
 {% endif %}

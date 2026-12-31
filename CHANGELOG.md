@@ -3,6 +3,52 @@
 All notable changes to root_bricks. Format follows
 [Keep a Changelog](https://keepachangelog.com/); versions follow SemVer.
 
+## [0.3.0.dev4] - unreleased (feature/platform-v3, Wave 2 persistence wiring)
+
+### Added
+- Real database persistence for the Python backends, replacing the
+  in-memory seam: FastAPI + PostgreSQL/MySQL and Flask +
+  PostgreSQL/MySQL/SQLite now persist through a sync SQLAlchemy 2.0
+  repository (`app/repositories/sqlalchemy_items.py`, same surface as
+  the in-memory repository; sync because the service layer is sync).
+  `DATABASE_URL` selects the engine (`postgresql://` -> psycopg 3,
+  `mysql://` -> PyMySQL + utf8mb4, `sqlite:///` file), the `items`
+  table it creates matches `db/<engine>/init.sql` column for column
+  (case-insensitive unique name, CHECK constraints, indexes) so the
+  Compose init script and `create_all` may run in either order, demo
+  rows seed only when the table is empty, connect retries while the
+  database boots, and a duplicate-name race surfaces as the API's 409
+  via `DuplicateItemNameError` instead of a 500. Without a SQL
+  database brick the in-memory repository stays; FastAPI + SQLite
+  keeps its stdlib `sqlite3` repository unchanged.
+- Generated tests isolate on a throwaway SQLite file by default, and
+  generated CI now runs the FastAPI/Flask suites against real
+  PostgreSQL/MySQL service containers when those bricks are selected
+  (the same suite, `DATABASE_URL` pointed at the service). Each
+  generated app also gains repository-level tests (URL normalization,
+  seed-once + restart persistence, CRUD, DB-enforced uniqueness,
+  reset).
+- Preset `flask-sqlite` (17 bricks, 15 presets): zero-setup real file
+  persistence. Golden snapshot added (42 files);
+  `fastapi-react-postgres` golden regenerated deliberately (57 files,
+  +2 persistence files and wiring); the other seven goldens are
+  byte-identical.
+
+### Verified
+- Generated FastAPI+PostgreSQL-configured suite 21/21 and Flask+SQLite
+  27/27 (repository tests included), ruff clean in both; Flask+
+  PostgreSQL-configured 27/27 and FastAPI+MySQL+Redis 24/24 also run.
+  Persistence across a process restart proven for Flask+SQLite (real
+  `backend/data/app.db`) and for the FastAPI SQLAlchemy repository
+  pointed at a SQLite file. Live PostgreSQL/MySQL servers were NOT
+  run (none on the VM; generated CI services cover them), Docker
+  images not built, Windows/macOS not run-tested.
+- Express + Mongoose and the NestJS repository swap are the remaining
+  persistence items (next wave, before Wave 3 auth bricks).
+
+### Changed
+- Version 0.3.0.dev4. Nothing published; `main` untouched.
+
 ## [0.3.0.dev3] - unreleased (feature/platform-v3, Wave 2 expansion part C)
 
 ### Added

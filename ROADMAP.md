@@ -33,8 +33,14 @@ Architecture: docs/ARCHITECTURE.md. Research: docs/RESEARCH.md.
       (cache-aside, in-memory fallback), Django parses mysql:// via
       PyMySQL; primary databases mutually exclusive, Redis combinable
 - [ ] More backends (Spring), frontends (Angular)
-- [ ] Persistence wiring in generated apps (SQLAlchemy / Mongoose
-      repositories replacing the in-memory seam)
+- [x] Persistence wiring, Python stacks (0.3.0.dev4): FastAPI +
+      PostgreSQL/MySQL and Flask + PostgreSQL/MySQL/SQLite persist via
+      sync SQLAlchemy repositories (schema matches db/*/init.sql,
+      seed-only-when-empty, CI runs suites against real DB services);
+      FastAPI + SQLite keeps its stdlib repository; new flask-sqlite
+      preset (15 presets)
+- [ ] Persistence wiring, Node stacks: Express + Mongoose (MongoDB) /
+      SQL driver, NestJS repository swap
 
 ## Wave 3 — Generated-app depth
 - [ ] Auth bricks (JWT, session, OAuth), observability, lint/format, docs

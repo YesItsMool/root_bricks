@@ -1,0 +1,391 @@
+"""SQLAlchemy-backed item storage (PostgreSQL / MySQL / SQLite).
+
+Same method surface as :class:`InMemoryItemRepository`, so routes and
+services do not change. Synchronous SQLAlchemy 2.0 on purpose: the
+service layer is synchronous (FastAPI runs sync handlers in a
+threadpool, Flask/gunicorn workers are sync), so an async engine would
+force an async rewrite of every layer for no benefit at this scale.
+
+The ``items`` table matches ``db/<engine>/init.sql`` column for column,
+so the schema Compose applies on first boot and the schema
+``create_all`` creates here are interchangeable; whichever runs first
+wins and the other is a no-op. Demo rows are seeded only when the
+table is empty, so a restart never duplicates or resurrects deleted
+seed data. ``DATABASE_URL`` is read from the environment, falling back
+to the URL baked in at scaffold time.
+"""
+
+from __future__ import annotations
+
+import os
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import urlparse
+
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    Index,
+    Integer,
+    String,
+    create_engine,
+    delete,
+    func,
+    select,
+    text,
+)
+from sqlalchemy.engine import Engine
+from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.models.item import Item
+
+_SEED: tuple[tuple[str, str, int], ...] = (
+    ("Welcome item", "Seeded by root_bricks — edit or delete me.", 1),
+    ("Second item", "Try creating your own item from the frontend form.", 5),
+)
+
+
+class DuplicateItemNameError(Exception):
+    """Raised when the database rejects a duplicate item name.
+
+    The service pre-checks names for the normal 409 path; this covers
+    the race where two writers pass the pre-check together and the
+    case-insensitive unique index has the final word.
+    """
+
+    def __init__(self, name: str) -> None:
+        super().__init__(f"an item named {name!r} already exists")
+        self.name = name
+
+
+def normalize_database_url(raw: str) -> str:
+    """Translate a plain ``DATABASE_URL`` into a SQLAlchemy URL.
+
+    ``postgresql://`` / ``postgres://`` select the psycopg 3 driver,
+    ``mysql://`` selects PyMySQL (with utf8mb4), ``sqlite:///`` passes
+    through unchanged. URLs that already name a driver
+    (``postgresql+psycopg://``) are respected as-is.
+    """
+    url = raw.strip()
+    if not url:
+        raise ValueError("DATABASE_URL must not be empty")
+    scheme = urlparse(url).scheme.lower()
+    if "+" in scheme:
+        return url
+    if scheme in {"postgresql", "postgres"}:
+        return "postgresql+psycopg://" + url.split("://", 1)[1]
+    if scheme == "mysql":
+        normalized = "mysql+pymysql://" + url.split("://", 1)[1]
+        if "charset=" not in normalized:
+            separator = "&" if "?" in normalized else "?"
+            normalized += f"{separator}charset=utf8mb4"
+        return normalized
+    if scheme == "sqlite":
+        return url
+    raise ValueError(
+        f"unsupported DATABASE_URL scheme {scheme!r}; "
+        "expected postgresql://, mysql:// or sqlite:///"
+    )
+
+
+def _sqlite_file_path(url: str) -> Path | None:
+    """Filesystem path for a ``sqlite:///`` URL, or None for :memory:."""
+    parsed = urlparse(url)
+    if parsed.scheme != "sqlite" or parsed.path in {"", "/", "/:memory:"}:
+        return None
+    if parsed.path.startswith("//"):
+        return Path(parsed.path[1:])
+    return Path(parsed.path.lstrip("/"))
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _aware(value: datetime) -> datetime:
+    """Attach UTC to naive timestamps (SQLite/MySQL store no offset)."""
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+class _Base(DeclarativeBase):
+    """Declarative base for the items table."""
+
+
+class ItemRow(_Base):
+    """ORM row for ``items``; mirrors ``db/<engine>/init.sql``."""
+
+    __tablename__ = "items"
+    __table_args__ = (
+        CheckConstraint(
+            "length(trim(name)) >= 1", name="items_name_not_blank"
+        ),
+        CheckConstraint(
+            "quantity >= 0 AND quantity <= 100000",
+            name="items_quantity_range",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    description: Mapped[str] = mapped_column(
+        String(1000), nullable=False, default=""
+    )
+    quantity: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=_utcnow,
+        onupdate=_utcnow,
+    )
+
+    def to_item(self) -> Item:
+        return Item(
+            id=self.id,
+            name=self.name,
+            description=self.description,
+            quantity=self.quantity,
+            created_at=_aware(self.created_at),
+            updated_at=_aware(self.updated_at),
+        )
+
+
+# Case-insensitive uniqueness, matching the API's 409 rule. MySQL's
+# init.sql carries the same rule via a generated ``name_lower``
+# column; when that table already exists create_all leaves it (and
+# its indexes) untouched, and on a fresh MySQL 8 database this
+# functional index provides the same guarantee.
+Index(
+    "items_name_unique_idx",
+    func.lower(ItemRow.__table__.c.name),
+    unique=True,
+)
+Index("items_created_at_idx", ItemRow.__table__.c.created_at)
+
+
+class SQLAlchemyItemRepository:
+    """Database-backed item store (one engine, short-lived sessions)."""
+
+    def __init__(
+        self,
+        database_url: str | None = None,
+        *,
+        seed: bool = True,
+        connect_attempts: int = 8,
+    ) -> None:
+        raw = database_url or os.environ.get(
+            "DATABASE_URL", "{{ database_url }}"
+        )
+        self._url = normalize_database_url(raw)
+        self._engine = self._connect(seed=seed, attempts=connect_attempts)
+        self._sessions = sessionmaker(
+            bind=self._engine, expire_on_commit=False
+        )
+
+    # -- engine setup ---------------------------------------------------
+    def _make_engine(self) -> Engine:
+        if self._url.startswith("sqlite"):
+            path = _sqlite_file_path(self._url)
+            if path is not None:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                return create_engine(
+                    self._url,
+                    connect_args={"check_same_thread": False},
+                )
+            # :memory: must share one connection or every session sees
+            # a different empty database.
+            return create_engine(
+                self._url,
+                connect_args={"check_same_thread": False},
+                poolclass=StaticPool,
+            )
+        # Server databases: pre-ping drops connections the server or a
+        # proxy closed while idle instead of failing the request.
+        return create_engine(self._url, pool_pre_ping=True)
+
+    def _connect(self, *, seed: bool, attempts: int) -> Engine:
+        """Create the engine + schema, retrying while the DB boots.
+
+        Compose healthchecks gate startup, but a database that is
+        still accepting its first connections (or a managed instance
+        waking up) should not crash the backend on import.
+        """
+        delay = 0.25
+        last_error: OperationalError | None = None
+        for attempt in range(max(1, attempts)):
+            engine = self._make_engine()
+            try:
+                _Base.metadata.create_all(engine)
+                if seed:
+                    self._seed_if_empty(engine)
+                return engine
+            except OperationalError as exc:
+                last_error = exc
+                engine.dispose()
+                if attempt + 1 < attempts:
+                    time.sleep(delay)
+                    delay = min(delay * 2, 2.0)
+        assert last_error is not None  # attempts >= 1
+        raise last_error
+
+    @staticmethod
+    def _seed_if_empty(engine: Engine) -> None:
+        sessions = sessionmaker(bind=engine, expire_on_commit=False)
+        with sessions() as session:
+            count = session.scalar(
+                select(func.count()).select_from(ItemRow)
+            )
+            if count:
+                return
+            now = _utcnow()
+            session.add_all(
+                ItemRow(
+                    name=name,
+                    description=description,
+                    quantity=quantity,
+                    created_at=now,
+                    updated_at=now,
+                )
+                for name, description, quantity in _SEED
+            )
+            session.commit()
+
+    # -- repository surface (mirrors InMemoryItemRepository) ------------
+    def list_all(self) -> list[Item]:
+        with self._sessions() as session:
+            rows = session.scalars(
+                select(ItemRow).order_by(ItemRow.id)
+            ).all()
+            return [row.to_item() for row in rows]
+
+    def get(self, item_id: int) -> Item | None:
+        with self._sessions() as session:
+            row = session.get(ItemRow, item_id)
+            return row.to_item() if row is not None else None
+
+    def find_by_name(self, name: str) -> Item | None:
+        """Case-insensitive exact-name lookup (duplicate detection)."""
+        needle = name.strip().lower()
+        with self._sessions() as session:
+            row = session.scalar(
+                select(ItemRow).where(func.lower(ItemRow.name) == needle)
+            )
+            return row.to_item() if row is not None else None
+
+    def add(self, *, name: str, description: str, quantity: int) -> Item:
+        now = _utcnow()
+        row = ItemRow(
+            name=name,
+            description=description,
+            quantity=quantity,
+            created_at=now,
+            updated_at=now,
+        )
+        with self._sessions() as session:
+            session.add(row)
+            try:
+                session.commit()
+            except IntegrityError:
+                session.rollback()
+                raise DuplicateItemNameError(name) from None
+            session.refresh(row)
+            return row.to_item()
+
+    def save(self, item: Item) -> Item:
+        """Persist mutations to an existing item."""
+        item.touch()
+        with self._sessions() as session:
+            row = session.get(ItemRow, item.id)
+            if row is None:
+                return item
+            row.name = item.name
+            row.description = item.description
+            row.quantity = item.quantity
+            row.updated_at = item.updated_at
+            try:
+                session.commit()
+            except IntegrityError:
+                session.rollback()
+                raise DuplicateItemNameError(item.name) from None
+            session.refresh(row)
+            return row.to_item()
+
+    def delete(self, item_id: int) -> bool:
+        with self._sessions() as session:
+            row = session.get(ItemRow, item_id)
+            if row is None:
+                return False
+            session.delete(row)
+            session.commit()
+            return True
+
+    def count(self) -> int:
+        with self._sessions() as session:
+            return int(
+                session.scalar(
+                    select(func.count()).select_from(ItemRow)
+                )
+                or 0
+            )
+
+    def ping(self) -> bool:
+        """True when the database answers a trivial query."""
+        try:
+            with self._engine.connect() as connection:
+                connection.execute(text("SELECT 1"))
+            return True
+        except OperationalError:
+            return False
+
+    def reset(self, *, seed: bool = False) -> None:
+        """Clear all items and restart ids (used by tests for isolation)."""
+        dialect = self._engine.dialect.name
+        with self._engine.begin() as connection:
+            if dialect == "postgresql":
+                connection.execute(
+                    text("TRUNCATE TABLE items RESTART IDENTITY CASCADE")
+                )
+            elif dialect == "mysql":
+                connection.execute(text("TRUNCATE TABLE items"))
+            else:
+                connection.execute(delete(ItemRow))
+                if dialect == "sqlite":
+                    # sqlite_sequence exists only for AUTOINCREMENT
+                    # tables (e.g. created by db/sqlite/init.sql);
+                    # plain INTEGER PRIMARY KEY restarts on its own
+                    # once the table is empty.
+                    has_sequence = connection.execute(
+                        text(
+                            "SELECT 1 FROM sqlite_master "
+                            "WHERE type = 'table' "
+                            "AND name = 'sqlite_sequence'"
+                        )
+                    ).scalar()
+                    if has_sequence:
+                        connection.execute(
+                            text(
+                                "DELETE FROM sqlite_sequence "
+                                "WHERE name = 'items'"
+                            )
+                        )
+        if seed:
+            for name, description, quantity in _SEED:
+                self.add(
+                    name=name, description=description, quantity=quantity
+                )
+
+    def close(self) -> None:
+        self._engine.dispose()
+
+
+# Process-wide repository instance used by the service layer.
+item_repository = SQLAlchemyItemRepository()

@@ -57,7 +57,8 @@ ruff check app tests wsgi.py
 | `app/errors.py` | JSON `{"detail": ...}` error handlers |
 | `app/routes/` | HTTP blueprints (`health`, `items`) |
 | `app/services/items.py` | Business rules: duplicates, search, CRUD |
-| `app/repositories/items.py` | Storage (in-memory, thread-safe) |
+| `app/repositories/items.py` | Storage (in-memory, thread-safe) |{% if 'postgres' in bricks or 'mysql' in bricks or 'sqlite' in bricks %}
+| `app/repositories/sqlalchemy_items.py` | Storage (SQLAlchemy, real database) |{% endif %}
 | `app/models/item.py` | Domain entity |
 | `app/schemas/item.py` | Payload validation |
 | `tests/` | Test-client tests for health and items CRUD |
@@ -70,23 +71,26 @@ Settings come from the environment (see the root `.env.example`):
 `SECRET_KEY` has a development-only fallback so a fresh project boots with
 zero setup — always set a real one in production.
 
-The repository layer is in-memory today (thread-safe, seeded with two demo
+{% if 'postgres' in bricks or 'mysql' in bricks or 'sqlite' in bricks %}Items persist in the real database selected by `DATABASE_URL` through
+the SQLAlchemy repository (`app/repositories/sqlalchemy_items.py`, sync
+engine): it creates the `items` table if missing and seeds demo rows
+only when empty, so data survives restarts. Tests point `DATABASE_URL`
+at a throwaway SQLite file unless CI provides a real database service.
+{% else %}The repository layer is in-memory today (thread-safe, seeded with two demo
 items) and is the seam where a database-backed implementation plugs in
 without touching routes or services: implement the same method surface as
 `InMemoryItemRepository` and pass it to `ItemService`.
-{% if 'postgres' in bricks %}
-`DATABASE_URL` is parsed and exposed via settings for that database-backed
-repository implementation. Schema and seed data live in
-`../db/postgres/init.sql`.
+{% endif %}{% if 'postgres' in bricks %}
+The PostgreSQL schema matches `../db/postgres/init.sql`, so the
+Compose init script and the repository may run in either order.
 {% endif %}{% if 'mysql' in bricks %}
-`DATABASE_URL` (`mysql://…`) is parsed and exposed via settings and the
-`pymysql` driver is installed for the database-backed repository
-implementation. Schema and seed data live in `../db/mysql/init.sql`.
+The MySQL schema matches `../db/mysql/init.sql` (case-insensitive
+unique name included), so the Compose init script and the repository
+may run in either order.
 {% endif %}{% if 'sqlite' in bricks %}
-`DATABASE_URL` (`sqlite:///./data/app.db`) is parsed and exposed via
-settings for a SQLite-backed repository implementation; the `data/`
-directory is git-ignored and Compose persists it in a volume. Schema
-and seed data live in `../db/sqlite/init.sql`.
+The SQLite file under `backend/data/` is the database (created on
+first boot, git-ignored, persisted in Compose via a volume); schema
+contract in `../db/sqlite/init.sql`.
 {% endif %}{% if 'redis' in bricks %}
 `REDIS_URL` / `REDIS_CACHE_TTL` are exposed via settings and the
 `redis` client is installed for a cache-aside layer; see

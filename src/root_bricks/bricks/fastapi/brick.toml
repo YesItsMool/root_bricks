@@ -34,6 +34,14 @@ path = "backend/tests/test_sqlite_repository.py"
 when = "'sqlite' in bricks"
 
 [[conditional]]
+path = "backend/app/repositories/sqlalchemy_items.py"
+when = "'postgres' in bricks or 'mysql' in bricks"
+
+[[conditional]]
+path = "backend/tests/test_sqlalchemy_repository.py"
+when = "'postgres' in bricks or 'mysql' in bricks"
+
+[[conditional]]
 path = "backend/app/core/cache.py"
 when = "'redis' in bricks"
 

@@ -9,7 +9,13 @@ from __future__ import annotations
 
 {% if 'redis' in bricks %}from app.core.cache import ItemsCache, items_cache
 {% endif %}from app.models.item import Item
-{% if 'sqlite' in bricks %}from app.repositories.items import InMemoryItemRepository
+{% if 'postgres' in bricks or 'mysql' in bricks %}from app.repositories.items import InMemoryItemRepository
+from app.repositories.sqlalchemy_items import (
+    DuplicateItemNameError,
+    SQLAlchemyItemRepository,
+    item_repository,
+)
+{% elif 'sqlite' in bricks %}from app.repositories.items import InMemoryItemRepository
 from app.repositories.sqlite_items import SQLiteItemRepository, item_repository
 {% else %}from app.repositories.items import InMemoryItemRepository, item_repository
 {% endif %}from app.schemas.item import ItemCreate, ItemUpdate
@@ -34,9 +40,9 @@ class DuplicateItemError(Exception):
 class ItemService:
     """CRUD + search over the item repository."""
 
-{% if 'redis' in bricks or 'sqlite' in bricks %}    def __init__(
+{% if 'redis' in bricks or 'sqlite' in bricks or 'postgres' in bricks or 'mysql' in bricks %}    def __init__(
         self,
-        repository: {% if 'sqlite' in bricks %}InMemoryItemRepository | SQLiteItemRepository{% else %}InMemoryItemRepository{% endif %} | None = None,
+        repository: {% if 'postgres' in bricks or 'mysql' in bricks %}InMemoryItemRepository | SQLAlchemyItemRepository{% elif 'sqlite' in bricks %}InMemoryItemRepository | SQLiteItemRepository{% else %}InMemoryItemRepository{% endif %} | None = None,
 {% if 'redis' in bricks %}        cache: ItemsCache | None = None,
 {% endif %}    ) -> None:
         self._repository = repository or item_repository
@@ -73,7 +79,17 @@ class ItemService:
     def create_item(self, payload: ItemCreate) -> Item:
         if self._repository.find_by_name(payload.name) is not None:
             raise DuplicateItemError(payload.name)
-{% if 'redis' in bricks %}        created = self._repository.add(
+{% if 'postgres' in bricks or 'mysql' in bricks %}        try:
+            created = self._repository.add(
+                name=payload.name,
+                description=payload.description,
+                quantity=payload.quantity,
+            )
+        except DuplicateItemNameError:
+            raise DuplicateItemError(payload.name) from None
+{% if 'redis' in bricks %}        self._cache.invalidate()
+{% endif %}        return created
+{% elif 'redis' in bricks %}        created = self._repository.add(
             name=payload.name,
             description=payload.description,
             quantity=payload.quantity,
@@ -97,7 +113,13 @@ class ItemService:
             item.description = payload.description.strip()
         if payload.quantity is not None:
             item.quantity = payload.quantity
-{% if 'redis' in bricks %}        saved = self._repository.save(item)
+{% if 'postgres' in bricks or 'mysql' in bricks %}        try:
+            saved = self._repository.save(item)
+        except DuplicateItemNameError:
+            raise DuplicateItemError(item.name) from None
+{% if 'redis' in bricks %}        self._cache.invalidate()
+{% endif %}        return saved
+{% elif 'redis' in bricks %}        saved = self._repository.save(item)
         self._cache.invalidate()
         return saved
 {% else %}        return self._repository.save(item)

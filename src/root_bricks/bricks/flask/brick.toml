@@ -24,3 +24,11 @@ type = "str"
 default = "3.12"
 prompt = "Python version"
 description = "Python version used in Docker and CI."
+
+[[conditional]]
+path = "backend/app/repositories/sqlalchemy_items.py"
+when = "'postgres' in bricks or 'mysql' in bricks or 'sqlite' in bricks"
+
+[[conditional]]
+path = "backend/tests/test_sqlalchemy_repository.py"
+when = "'postgres' in bricks or 'mysql' in bricks or 'sqlite' in bricks"

@@ -22,8 +22,10 @@ ruff check app tests
 
 Tests in `backend/tests/` drive the real app through FastAPI's `TestClient`
 (health, items CRUD, validation, duplicate-name 409s, 404s, search and
-pagination). A fixture resets the in-memory repository before each test, so
-tests are isolated and order-independent. No database or network is needed.
+pagination). A fixture resets the {% if 'postgres' in bricks or 'mysql' in bricks %}database repository (throwaway
+SQLite file locally; CI sets `DATABASE_URL` to a real service) plus
+repository-level persistence tests{% else %}in-memory repository{% endif %} before each test, so
+tests are isolated and order-independent.{% if 'postgres' in bricks or 'mysql' in bricks %}{% else %} No database or network is needed.{% endif %}
 {% endif %}{% if 'django' in bricks %}
 ## Backend (Django)
 
@@ -51,7 +53,9 @@ ruff check app tests wsgi.py
 
 Tests in `backend/tests/` drive the real app through Flask's test client
 (health, items CRUD, validation, duplicate-name 409s, 404s, search and
-pagination, CORS). A fixture resets the in-memory repository before each
+pagination, CORS). A fixture resets the {% if 'postgres' in bricks or 'mysql' in bricks or 'sqlite' in bricks %}database repository (throwaway
+SQLite file locally; CI sets `DATABASE_URL` to a real service) plus
+repository-level persistence tests{% else %}in-memory repository{% endif %} before each
 test, so tests are isolated and order-independent.
 {% endif %}{% if 'express' in bricks %}
 ## Backend (Express)

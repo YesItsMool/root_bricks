@@ -12,7 +12,9 @@ requires-python = ">=3.10"
     "fastapi>=0.110",
     "uvicorn[standard]>=0.29",
     "pydantic-settings>=2.2",
-{% if 'mysql' in bricks %}    "pymysql>=1.1",
+{% if 'postgres' in bricks or 'mysql' in bricks %}    "sqlalchemy>=2.0",
+{% endif %}{% if 'postgres' in bricks %}    "psycopg[binary]>=3.1",
+{% endif %}{% if 'mysql' in bricks %}    "pymysql>=1.1",
 {% endif %}{% if 'redis' in bricks %}    "redis>=5.0",
 {% endif %}]
 

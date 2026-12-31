@@ -223,6 +223,23 @@ BUILTIN_PRESETS: tuple[Preset, ...] = (
         variables={"backend_port": 8000},
     ),
     Preset(
+        name="flask-sqlite",
+        description=(
+            "Flask + SQLite (real file persistence via SQLAlchemy, "
+            "zero setup), with Docker, GitHub Actions CI and the "
+            "testing toolkit."
+        ),
+        bricks=(
+            "base",
+            "flask",
+            "sqlite",
+            "docker",
+            "github-actions-ci",
+            "testing",
+        ),
+        variables={"backend_port": 5000},
+    ),
+    Preset(
         name="nestjs-api",
         description=(
             "NestJS (TypeScript) API only (no frontend), with Docker, "

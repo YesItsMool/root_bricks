@@ -41,15 +41,19 @@ app/main.py            app factory, CORS, routers, error mapping
 app/core/config.py     pydantic-settings; every knob comes from the env
 app/api/routes/        HTTP layer: parsing, status codes, response models
 app/services/          business rules (validation, duplicates, search)
-app/repositories/      storage; in-memory today, swap for SQL without
+{% if 'postgres' in bricks or 'mysql' in bricks %}app/repositories/      storage; SQLAlchemy repository on the real
+                       database (DATABASE_URL), in-memory fallback class
+                       kept for tests/doubles
+{% else %}app/repositories/      storage; in-memory today, swap for SQL without
                        touching routes or services
-app/models/            domain entities
+{% endif %}app/models/            domain entities
 app/schemas/           request/response contracts (pydantic)
 ```
 
 Routes never touch storage directly and services never see HTTP objects,
 which is what makes the test suite fast: tests drive the real app through
-FastAPI's `TestClient` against a reset in-memory repository.
+FastAPI's `TestClient` against a reset {% if 'postgres' in bricks or 'mysql' in bricks %}database repository
+(throwaway SQLite locally, the real service in CI){% else %}in-memory repository{% endif %}.
 {% endif %}{% if 'express' in bricks %}
 ### Backend (`backend/`, Express)
 
@@ -99,14 +103,18 @@ app/__init__.py        app factory: CORS, blueprints, error mapping
 app/config.py          every knob comes from the environment
 app/routes/            HTTP layer: parsing, status codes
 app/services/          business rules (validation, duplicates, search)
-app/repositories/      storage; in-memory today, swap for SQL without
+{% if 'postgres' in bricks or 'mysql' in bricks or 'sqlite' in bricks %}app/repositories/      storage; SQLAlchemy repository on the real
+                       database (DATABASE_URL), in-memory fallback class
+                       kept for tests/doubles
+{% else %}app/repositories/      storage; in-memory today, swap for SQL without
                        touching routes or services
-app/models/            domain entities
+{% endif %}app/models/            domain entities
 app/schemas/           payload validation (strict types, unknown fields)
 ```
 
 The factory never binds a port, so tests drive the real app through Flask's
-test client against a reset in-memory repository.
+test client against a reset {% if 'postgres' in bricks or 'mysql' in bricks or 'sqlite' in bricks %}database repository
+(throwaway SQLite locally, the real service in CI){% else %}in-memory repository{% endif %}.
 {% endif %}{% if 'nestjs' in bricks %}
 ### Backend (`backend/`, NestJS)
 
@@ -133,8 +141,10 @@ service and end-to-end tests (supertest) drive the real HTTP surface.
 unique name index, a `created_at` index and seed rows. The backend reads
 `DATABASE_URL` from the environment; Docker Compose rewrites the host to the
 `postgres` service name and gates backend startup on the database
-healthcheck. The repository layer is the seam where a SQL implementation
-replaces the in-memory one.
+healthcheck.{% if 'fastapi' in bricks or 'flask' in bricks %} The backend persists through its SQLAlchemy
+repository (`app/repositories/sqlalchemy_items.py`); the table it
+creates matches `init.sql`, so either may run first.{% else %} The repository layer is the seam where a SQL implementation
+replaces the in-memory one.{% endif %}
 {% endif %}{% if 'mongodb' in bricks %}
 ### Database (MongoDB)
 
@@ -151,7 +161,9 @@ unique name (stored generated column), a `created_at` index and seed
 rows. The backend reads `DATABASE_URL` from the environment; Docker
 Compose rewrites the host to the `mysql` service name and gates backend
 startup on the database healthcheck.{% if 'django' in bricks %} Django persists through the ORM
-(PyMySQL driver, migrations own the schema).{% else %} The repository layer is the seam
+(PyMySQL driver, migrations own the schema).{% elif 'fastapi' in bricks or 'flask' in bricks %} The backend persists through its
+SQLAlchemy repository (PyMySQL driver); the table it creates matches
+`init.sql`, so either may run first.{% else %} The repository layer is the seam
 where a MySQL implementation replaces the in-memory one.{% endif %}
 {% endif %}{% if 'sqlite' in bricks %}
 ### Database (SQLite)
@@ -162,6 +174,8 @@ to `backend/`, git-ignored, persisted in Compose via a named volume at
 contract.{% if 'django' in bricks %} Django persists through the ORM and creates the data
 directory on boot.{% elif 'fastapi' in bricks %} The FastAPI repository
 (`app/repositories/sqlite_items.py`, stdlib `sqlite3`, WAL) creates the
+schema on first boot and seeds only when empty, so data survives
+restarts.{% elif 'flask' in bricks %} The Flask SQLAlchemy repository creates the
 schema on first boot and seeds only when empty, so data survives
 restarts.{% endif %}
 {% endif %}{% if 'redis' in bricks %}
@@ -207,7 +221,8 @@ allow-list, defaulting to the local frontend origin.
 
 ## Growing this project
 
-- Replace the in-memory repository with a database-backed one behind the
-  same interface; routes and services stay untouched.
+{% if ('fastapi' in bricks and ('postgres' in bricks or 'mysql' in bricks)) or ('flask' in bricks and ('postgres' in bricks or 'mysql' in bricks or 'sqlite' in bricks)) %}- Add Alembic migrations when the schema outgrows `create_all`; the
+  repository interface already isolates storage from routes/services.{% else %}- Replace the in-memory repository with a database-backed one behind the
+  same interface; routes and services stay untouched.{% endif %}
 - Add resources as new route + service + schema modules following `items`.
 - Put authentication in middleware/dependencies, not inside handlers.

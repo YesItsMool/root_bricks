@@ -37,6 +37,7 @@ def test_list_bricks_and_presets(standard_registry: Registry) -> None:
         "django-react-mysql",
         "fastapi-sqlite-redis",
         "django-sqlite",
+        "flask-sqlite",
     }
 
 

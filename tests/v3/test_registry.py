@@ -245,6 +245,7 @@ class TestRegistry:
             "django-react-mysql",
             "fastapi-sqlite-redis",
             "django-sqlite",
+            "flask-sqlite",
         }
         assert presets["mern"].bricks == (
             "base",

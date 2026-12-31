@@ -26,8 +26,35 @@ jobs:
   backend:
     name: Backend (FastAPI)
     runs-on: ubuntu-latest
-{% if 'redis' in bricks %}    services:
-      redis:
+{% if 'postgres' in bricks or 'mysql' in bricks or 'redis' in bricks %}    services:
+{% if 'postgres' in bricks %}      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: "{{ project_slug }}"
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U app"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+{% endif %}{% if 'mysql' in bricks %}      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: "{{ package_name }}"
+          MYSQL_USER: app
+          MYSQL_PASSWORD: app
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h localhost -u app -papp"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+{% endif %}{% if 'redis' in bricks %}      redis:
         image: redis:7-alpine
         ports:
           - 6379:6379
@@ -36,7 +63,7 @@ jobs:
           --health-interval 5s
           --health-timeout 3s
           --health-retries 10
-{% endif %}    defaults:
+{% endif %}{% endif %}    defaults:
       run:
         working-directory: backend
     steps:
@@ -53,9 +80,11 @@ jobs:
       - name: Lint
         run: ruff check app tests
       - name: Test
-{% if 'redis' in bricks %}        env:
-          REDIS_URL: redis://127.0.0.1:6379/0
-{% endif %}        run: python -m pytest -q
+{% if 'postgres' in bricks or 'mysql' in bricks or 'redis' in bricks %}        env:
+{% if 'postgres' in bricks %}          DATABASE_URL: "postgresql://app:app@127.0.0.1:5432/{{ project_slug }}"
+{% endif %}{% if 'mysql' in bricks %}          DATABASE_URL: "mysql://app:app@127.0.0.1:3306/{{ package_name }}"
+{% endif %}{% if 'redis' in bricks %}          REDIS_URL: redis://127.0.0.1:6379/0
+{% endif %}{% endif %}        run: python -m pytest -q
 {% endif %}{% if 'django' in bricks %}
   backend:
     name: Backend (Django)
@@ -102,7 +131,35 @@ jobs:
   backend:
     name: Backend (Flask)
     runs-on: ubuntu-latest
-    defaults:
+{% if 'postgres' in bricks or 'mysql' in bricks %}    services:
+{% if 'postgres' in bricks %}      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: "{{ project_slug }}"
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U app"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+{% endif %}{% if 'mysql' in bricks %}      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: "{{ package_name }}"
+          MYSQL_USER: app
+          MYSQL_PASSWORD: app
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h localhost -u app -papp"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+{% endif %}{% endif %}    defaults:
       run:
         working-directory: backend
     steps:
@@ -119,7 +176,11 @@ jobs:
       - name: Lint
         run: ruff check app tests wsgi.py
       - name: Test
-        run: python -m pytest -q
+{% if 'postgres' in bricks %}        env:
+          DATABASE_URL: "postgresql://app:app@127.0.0.1:5432/{{ project_slug }}"
+{% endif %}{% if 'mysql' in bricks %}        env:
+          DATABASE_URL: "mysql://app:app@127.0.0.1:3306/{{ package_name }}"
+{% endif %}        run: python -m pytest -q
 {% endif %}{% if 'express' in bricks %}
   backend:
     name: Backend (Express)
