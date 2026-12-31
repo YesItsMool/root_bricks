@@ -3,7 +3,7 @@
 All notable changes to root_bricks. Format follows
 [Keep a Changelog](https://keepachangelog.com/); versions follow SemVer.
 
-## [0.2.0] - unreleased (feature/platform-v2)
+## [0.2.0] - 2026-12-31
 
 ### Added
 - v2 scaffolding engine (`root_bricks.scaffold`), cross-platform by design

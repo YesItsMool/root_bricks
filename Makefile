@@ -48,20 +48,17 @@ clean-test: ## remove test and coverage artifacts
 	rm -fr htmlcov/
 	rm -fr .pytest_cache
 
-lint/flake8: ## check style with flake8
-	flake8 root_bricks tests
+lint: ## check style with ruff
+	ruff check src tests
 
-
-lint: lint/flake8 ## check style
-
-test: ## run tests quickly with the default Python
-	python setup.py test
+test: ## run tests quickly with pytest
+	pytest
 
 test-all: ## run tests on every Python version with tox
 	tox
 
-coverage: ## check code coverage quickly with the default Python
-	coverage run --source root_bricks setup.py test
+coverage: ## check code coverage quickly with pytest
+	coverage run -m pytest
 	coverage report -m
 	coverage html
 	$(BROWSER) htmlcov/index.html
@@ -69,7 +66,7 @@ coverage: ## check code coverage quickly with the default Python
 docs: ## generate Sphinx HTML documentation, including API docs
 	rm -f docs/root_bricks.rst
 	rm -f docs/modules.rst
-	sphinx-apidoc -o docs/ root_bricks
+	sphinx-apidoc -o docs/ src/root_bricks
 	$(MAKE) -C docs clean
 	$(MAKE) -C docs html
 	$(BROWSER) docs/_build/html/index.html
@@ -81,9 +78,9 @@ release: dist ## package and upload a release
 	twine upload dist/*
 
 dist: clean ## builds source and wheel package
-	python setup.py sdist
-	python setup.py bdist_wheel
+	python -m build
+	python -m twine check dist/*
 	ls -l dist
 
 install: clean ## install the package to the active Python's site-packages
-	python setup.py install
+	python -m pip install .

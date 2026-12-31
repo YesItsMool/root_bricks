@@ -7,8 +7,8 @@ template engine.
 ## Now (0.2.x)
 - [x] 9 built-in templates, linked MERN, dry-run/force safety, doctor,
       validate, custom local templates, answers file, config defaults
-- [ ] Install safe CI (docs/ci/) - matrix Windows/macOS/Linux x Python
-      3.10-3.13; publish to PyPI only on release/tag
+- [x] Install safe CI (`.github/workflows/python-package.yml`) - matrix
+      Windows/macOS/Linux x Python 3.10-3.13; publish only on release
 - [ ] Real-machine smoke tests on Windows and macOS
 - [ ] Tier the legacy stack matrix: Tier 1 boot-tested and marketed,
       Tier 2 labelled experimental

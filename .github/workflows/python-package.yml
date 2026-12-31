@@ -2,43 +2,164 @@ name: Python package
 
 on:
   push:
-    branches: [ main ]
+    branches: [main, "feature/**"]
   pull_request:
-    branches: [ main ]
+    branches: [main]
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
+  test:
+    name: Test (${{ matrix.os }}, Python ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
 
     steps:
-    - uses: actions/checkout@v3
+      - name: Check out repository
+        uses: actions/checkout@v7
 
-    - name: Set up Python
-      uses: actions/setup-python@v4
-      with:
-        python-version: '3.x'
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
 
-    - name: Install dependencies
-      run: |
-        python -m pip install --upgrade pip
-        pip install setuptools wheel
-        pip install -r requirements_dev.txt
+      - name: Install package and dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]" build twine
 
-    - name: Lint with ruff
-      run: |
-        pip install ruff
-        ruff check src tests
+      - name: Lint with ruff
+        run: ruff check src tests
 
-    - name: Test with pytest
-      run: |
-        pip install pytest
-        pytest
+      - name: Run pytest
+        run: pytest -q
 
-    - name: Build package
-      run: python setup.py sdist bdist_wheel
+      - name: Cross-platform CLI and scaffold smoke test
+        run: |
+          python -c "
+          import subprocess, sys, tempfile
+          from pathlib import Path
 
-    - name: Publish to PyPI
-      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-      uses: pypa/gh-action-pypi-publish@v1.5.0
-      with:
-        password: ${{ secrets.PYPI_API_TOKEN }}
+          py = sys.executable
+          subprocess.run([py, '-m', 'root_bricks', '--version'], check=True)
+          subprocess.run([py, '-m', 'root_bricks', 'list'], check=True)
+          subprocess.run([py, '-m', 'root_bricks', 'doctor'], check=True)
+          subprocess.run([py, '-m', 'root_bricks', 'create', 'mern', 'smoke-shop', '--dry-run'], check=True)
+
+          templates = [
+              'mern', 'python-package', 'fastapi', 'flask',
+              'express', 'react-vite', 'ml', 'cli-tool', 'static-site',
+          ]
+          with tempfile.TemporaryDirectory() as tmp:
+              for tmpl in templates:
+                  name = f'smoke-{tmpl}'
+                  subprocess.run([py, '-m', 'root_bricks', 'create', tmpl, name, '-o', tmp, '--author', 'CI'], check=True)
+                  subprocess.run([py, '-m', 'root_bricks', 'validate', str(Path(tmp) / name)], check=True)
+          print('All 9 templates scaffolded and validated cleanly.')
+          "
+
+      - name: Build and verify distributions
+        run: |
+          python -m build
+          python -m twine check dist/*
+
+      - name: Smoke-test built wheel in clean venv
+        run: |
+          python -c "
+          import os, subprocess, sys, tempfile
+          from pathlib import Path
+
+          wheel = next(Path('dist').glob('*.whl'))
+          with tempfile.TemporaryDirectory() as tmp:
+              venv_dir = Path(tmp) / 'venv'
+              subprocess.run([sys.executable, '-m', 'venv', str(venv_dir)], check=True)
+              bin_dir = venv_dir / ('Scripts' if os.name == 'nt' else 'bin')
+              vpy = str(bin_dir / ('python.exe' if os.name == 'nt' else 'python'))
+              vcli = str(bin_dir / ('root-bricks.exe' if os.name == 'nt' else 'root-bricks'))
+              subprocess.run([vpy, '-m', 'pip', 'install', '--quiet', str(wheel)], check=True)
+              subprocess.run([vcli, '--version'], check=True)
+              subprocess.run([vcli, 'doctor'], check=True)
+          print('Wheel install smoke test passed.')
+          "
+
+      - name: Upload dist artifact
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
+        uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  release-assets:
+    name: Build & attach GitHub Release assets
+    if: github.event_name == 'release' && github.event.action == 'published'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Check out release tag
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Build and verify distributions
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install build twine
+          python -m build
+          python -m twine check dist/*
+
+      - name: Upload distributions to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" dist/* --clobber
+
+  publish-pypi:
+    name: Publish to PyPI (Trusted Publishing)
+    # Opt-in once PyPI Trusted Publishing is configured for this repo:
+    # set repository variable ENABLE_PYPI_PUBLISH=true.
+    if: github.event_name == 'release' && github.event.action == 'published' && vars.ENABLE_PYPI_PUBLISH == 'true'
+    needs: test
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+
+    steps:
+      - name: Check out release tag
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Build and verify distributions
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install build twine
+          python -m build
+          python -m twine check dist/*
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@v1.14.3
