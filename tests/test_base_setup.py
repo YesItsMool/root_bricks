@@ -61,8 +61,8 @@ class TestBaseSetup(unittest.TestCase):
         _create_docker_configuration(details)
 
         # Check that Dockerfile and docker-compose.yml were created
-        mock_file.assert_any_call('mybaseapp/Dockerfile', 'w')
-        mock_file.assert_any_call('mybaseapp/docker-compose.yml', 'w')
+        mock_file.assert_any_call(os.path.join('mybaseapp', 'Dockerfile'), 'w')
+        mock_file.assert_any_call(os.path.join('mybaseapp', 'docker-compose.yml'), 'w')
 
         # Ensure that content was written to both files
         mock_file().write.assert_called()

@@ -1,5 +1,11 @@
 # root_bricks
 
+[![CI](https://github.com/YesItsMool/root_bricks/actions/workflows/python-package.yml/badge.svg)](https://github.com/YesItsMool/root_bricks/actions/workflows/python-package.yml)
+[![Docs](https://img.shields.io/badge/Docs-GitHub%20Pages-2563eb)](https://yesitsmool.github.io/root_bricks/)
+[![llms.txt](https://img.shields.io/badge/AI-llms.txt-7c3aed)](https://yesitsmool.github.io/root_bricks/llms.txt)
+[![Release](https://img.shields.io/github/v/release/YesItsMool/root_bricks)](https://github.com/YesItsMool/root_bricks/releases/latest)
+[![License: GPL v3+](https://img.shields.io/badge/License-GPLv3%2B-blue.svg)](LICENSE)
+
 A composable project-assembly platform. Instead of picking one monolithic
 template, you compose **bricks** — backend, frontend, database, docker, CI,
 testing — and root_bricks resolves them through a dependency graph into a
@@ -12,6 +18,8 @@ validated, extended and upgraded over its life.
 > Wave 2 brick library: 17 bricks, 18 presets; FastAPI/Flask persist
 > through SQLAlchemy repositories on PostgreSQL/MySQL/SQLite, Django via
 > its ORM, Express via Mongoose on MongoDB and a SQL repository on PostgreSQL/MySQL/SQLite; see [ROADMAP.md](ROADMAP.md)).
+> Stable release `v0.2.0`: **[Live Docs](https://yesitsmool.github.io/root_bricks/)** &bull;
+> **[Complete Manual PDF](https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-v0.2.0-Complete-Manual.pdf)**.
 > The v2 template engine and the legacy generator still work; see
 > "Compatibility" below.
 
@@ -143,6 +151,22 @@ mypy src                   # strict on new code; legacy overrides documented
 Architecture and decision records: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 Wave plan: [ROADMAP.md](ROADMAP.md). Changelog: [CHANGELOG.md](CHANGELOG.md).
 Contributing: [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Use with AI Assistants & Coding Agents
+
+`root_bricks` includes standard machine-readable docs and instruction files so
+**Gemini, Claude Code, ChatGPT/Codex, DeepSeek, Cursor, and GitHub Copilot**
+can understand and run it safely:
+
+- [`llms.txt`](https://yesitsmool.github.io/root_bricks/llms.txt) &amp;
+  [`llms-full.txt`](https://yesitsmool.github.io/root_bricks/llms-full.txt) —
+  [`llmstxt.org`](https://llmstxt.org/) index and complete single-file Markdown
+  reference for LLMs and AI search.
+- [`AGENTS.md`](AGENTS.md), [`CLAUDE.md`](CLAUDE.md), [`GEMINI.md`](GEMINI.md),
+  [`.github/copilot-instructions.md`](.github/copilot-instructions.md), and
+  [`.cursor/rules/root-bricks.mdc`](.cursor/rules/root-bricks.mdc).
+- [`skills/root-bricks/SKILL.md`](skills/root-bricks/SKILL.md) — reusable Agent
+  Skill (`doctor` → `create --dry-run` → `create` → `validate`).
 
 ## License
 

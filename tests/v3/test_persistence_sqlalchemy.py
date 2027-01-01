@@ -161,6 +161,13 @@ def _run_generated_suite(backend: Path) -> subprocess.CompletedProcess[str]:
 def test_generated_app_suite_passes(
     preset: str, tmp_path: Path
 ) -> None:
+    pytest.importorskip("sqlalchemy")
+    if preset.startswith("fastapi"):
+        pytest.importorskip("fastapi")
+        pytest.importorskip("httpx")
+    elif preset.startswith("flask"):
+        pytest.importorskip("flask")
+        pytest.importorskip("flask_cors")
     target = tmp_path / "demo-app"
     create_project(_spec(preset=preset, target=target), run_hooks=False)
     result = _run_generated_suite(target / "backend")
@@ -172,6 +179,9 @@ def test_flask_sqlite_persistence_across_processes(
     tmp_path: Path,
 ) -> None:
     """Create in one process, read it back in a fresh process."""
+    pytest.importorskip("flask")
+    pytest.importorskip("flask_cors")
+    pytest.importorskip("sqlalchemy")
     target = tmp_path / "demo-app"
     create_project(
         _spec(preset="flask-sqlite", target=target), run_hooks=False

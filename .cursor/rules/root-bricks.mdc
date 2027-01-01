@@ -1,0 +1,18 @@
+---
+description: Guidance for using and contributing to root_bricks (cross-platform project scaffolder)
+globs:
+  - "**/*"
+alwaysApply: true
+---
+
+# root_bricks Rules
+
+Read `AGENTS.md` for full details.
+
+- To scaffold a new project (`mern`, `python-package`, `fastapi`, `flask`, `express`, `react-vite`, `ml`, `cli-tool`, `static-site`), run:
+  1. `root-bricks doctor`
+  2. `root-bricks create <template> <name> --dry-run`
+  3. `root-bricks create <template> <name> -o <parent> --author "<name>" --license MIT --git`
+  4. `root-bricks validate <parent>/<name>`
+- Fallback when `root-bricks` is not on `PATH`: `python -m root_bricks ...` (`py -m root_bricks ...` on Windows).
+- When modifying `root_bricks`: use `pathlib`, UTF-8 encoding, `\n` newlines, Windows-safe names, no remote hooks, no secrets, and verify with `ruff check src tests` and `pytest -q`.

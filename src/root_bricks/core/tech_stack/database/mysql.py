@@ -75,8 +75,8 @@ skip-external-locking
 sql_mode        = NO_ENGINE_SUBSTITUTION,STRICT_TRANS_TABLES
 """
 
-        # Use user directory if no root privileges
-        if os.geteuid() != 0:
+        # Use user directory if no root privileges (or on Windows without geteuid)
+        if not (hasattr(os, 'geteuid') and os.geteuid() == 0):
             user_config_dir = os.path.expanduser(f"~/{details['project_name']}/mysql")
             os.makedirs(user_config_dir, exist_ok=True)
             config_path = os.path.join(user_config_dir, 'mysql.cnf')

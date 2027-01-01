@@ -18,7 +18,7 @@ class TestMongoDBSetup(unittest.TestCase):
         _check_mongodb_installed()
         mock_subprocess.assert_called_once_with(['mongod', '--version'], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
-    @patch('os.geteuid', return_value=0)
+    @patch('os.geteuid', return_value=0, create=True)
     @patch('os.makedirs')
     @patch('builtins.open', new_callable=mock_open)
     def test_create_mongodb_configuration(self, mock_file, mock_makedirs, mock_geteuid):

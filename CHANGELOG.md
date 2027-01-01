@@ -320,7 +320,7 @@ bricks platform. v2 (PR #15) kept as reference only, unmerged.
   (`run`/`interactive`) unchanged; all 222 legacy tests still pass.
 - Nothing published; `main` untouched (old workflow auto-publishes to PyPI).
 
-## [0.2.0] - unreleased (feature/platform-v2)
+## [0.2.0] - 2026-12-31
 
 ### Added
 - v2 scaffolding engine (`root_bricks.scaffold`), cross-platform by design

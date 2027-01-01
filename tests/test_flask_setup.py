@@ -21,12 +21,14 @@ class TestFlaskSetup(unittest.TestCase):
 
     @patch('os.makedirs', return_value=None)
     def test_create_flask_project(self, mock_makedirs):
+        import os
         _create_flask_project('myflaskapp')
-        mock_makedirs.assert_called_once_with('myflaskapp/backend/app', exist_ok=True)
+        mock_makedirs.assert_called_once_with(os.path.join('myflaskapp', 'backend', 'app'), exist_ok=True)
 
     @patch('root_bricks.core.tech_stack.backend.flask.render_template')
     @patch('root_bricks.core.tech_stack.backend.flask._get_jinja_env')
     def test_render_flask_templates(self, mock_get_env, mock_render_template):
+        import os
         details = {
             'project_name': 'myflaskapp',
             'environment': 'development',
@@ -41,25 +43,25 @@ class TestFlaskSetup(unittest.TestCase):
             env=mock_env,
             template_name='backend/flask/app.py.j2',
             context=details,
-            output_path='myflaskapp/backend/app/app.py'
+            output_path=os.path.join('myflaskapp', 'backend', 'app', 'app.py')
         )
         mock_render_template.assert_any_call(
             env=mock_env,
             template_name='backend/flask/config.py.j2',
             context=details,
-            output_path='myflaskapp/backend/app/config.py'
+            output_path=os.path.join('myflaskapp', 'backend', 'app', 'config.py')
         )
         mock_render_template.assert_any_call(
             env=mock_env,
             template_name='backend/flask/run.py.j2',
             context=details,
-            output_path='myflaskapp/backend/run.py'
+            output_path=os.path.join('myflaskapp', 'backend', 'run.py')
         )
         mock_render_template.assert_any_call(
             env=mock_env,
             template_name='backend/flask/requirements.txt.j2',
             context=details,
-            output_path='myflaskapp/backend/requirements.txt'
+            output_path=os.path.join('myflaskapp', 'backend', 'requirements.txt')
         )
 
     @patch('builtins.open', new_callable=MagicMock)
