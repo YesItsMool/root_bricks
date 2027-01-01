@@ -1,0 +1,339 @@
+# root_bricks — Complete LLM Reference (v0.2.0)
+
+> Cross-platform Python CLI that scaffolds complete, linked starter projects on Windows, macOS, and Linux. Python >= 3.10. Only runtime dependency: `jinja2>=3.0.0`. License: `GPL-3.0-or-later`.
+
+- Repository: https://github.com/YesItsMool/root_bricks
+- Docs website: https://yesitsmool.github.io/root_bricks/
+- Release v0.2.0: https://github.com/YesItsMool/root_bricks/releases/tag/v0.2.0
+- Complete Manual PDF (14 pages): https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-v0.2.0-Complete-Manual.pdf
+- Quick Reference PDF (2 pages): https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-v0.2.0-Quick-Reference.pdf
+
+## Installation (Windows, macOS, Linux)
+
+PyPI Trusted Publishing (OIDC) is configured in CI and pending PyPI account verification. Install directly from the public GitHub Release right now:
+
+```bash
+# Direct wheel (recommended)
+pip install https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-0.2.0-py3-none-any.whl
+
+# Windows PowerShell
+py -m pip install --user https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-0.2.0-py3-none-any.whl
+
+# Isolated via pipx or uv
+pipx install git+https://github.com/YesItsMool/root_bricks.git@v0.2.0
+uv tool install git+https://github.com/YesItsMool/root_bricks.git@v0.2.0
+```
+
+SHA-256 checksums for `v0.2.0`:
+- `root_bricks-0.2.0-py3-none-any.whl`: `d85301f2631c1b8c7254769016cffddfa199ca162a077f92c3e667bacbf441f0`
+- `root_bricks-0.2.0.tar.gz`: `f05b7da40deafeaabd6141f632c1f4e449ab1bfa9af805930850de88afbc16f1`
+
+Fallback if `root-bricks` is not on `PATH`: `python -m root_bricks ...` (`py -m root_bricks ...` on Windows).
+
+## CLI Commands
+
+- `root-bricks --version` -> prints `root-bricks 0.2.0`
+- `root-bricks list` -> lists all 9 built-in templates
+- `root-bricks doctor` -> checks Python >= 3.10, git, node, npm, templates, and cwd writability
+- `root-bricks create <template> <name>` (aliases: `init`, `new`) -> non-interactive project scaffold
+- `root-bricks create` -> interactive creation wizard (exit code 2 if stdin is not a TTY)
+- `root-bricks validate [path]` -> checks README.md, .gitignore, JSON validity, Python syntax, and unreplaced template tokens
+- `root-bricks run --project_name <name> --frontend <fe> --backend <be> --database <db> [--environment development|production]` -> legacy full-stack generator (`run` may be omitted)
+- `root-bricks interactive` -> legacy interactive wizard
+
+### Flags for `create` / `init` / `new`
+
+- `-o, --output <dir>` (default `.`) — parent directory
+- `--author <name>` (default `Your Name`)
+- `--license <id>` — `MIT`, `Apache-2.0`, `GPL-3.0`, or `none` (default `MIT`)
+- `--description <text>` — substituted into `__DESCRIPTION__`
+- `--dry-run` — preview planned files without writing to disk
+- `--force` — allow overwriting template files inside an existing non-empty directory
+- `--git` — run `git init -q` if `git` is installed
+- `--template-dir <path>` — load a local custom template directory (`template.json` + `files/`)
+- `--config <path>` — load defaults JSON (or TOML on Python 3.11+)
+
+### Exit Codes
+
+- `0`: success or `--help` / `--version`
+- `1`: validation, scaffold, or configuration error
+- `2`: missing required arguments in non-interactive mode
+
+### Config Defaults File
+
+Place `root-bricks.json` (or `.root-bricks.json`, `root-bricks.toml`, `.root-bricks.toml` on Python 3.11+) in cwd or home dir:
+```json
+{"author": "Your Name", "license": "MIT", "template": "mern", "git": true}
+```
+
+## Built-in Templates (All 9)
+
+### `mern` (15 files)
+
+Create:
+```bash
+root-bricks create mern my-mern --author "Your Name" --license MIT --git
+```
+
+First run:
+```bash
+cd my-mern
+cd backend && npm install && npm run dev  # http://127.0.0.1:5000/api/health
+cd frontend && npm install && npm run dev  # http://127.0.0.1:5173
+```
+
+Generated files:
+  - .gitignore
+  - .root-bricks.json
+  - LICENSE
+  - README.md
+  - backend/.env.example
+  - backend/package.json
+  - backend/src/app.js
+  - backend/src/index.js
+  - backend/test/smoke.test.js
+  - frontend/.env.example
+  - frontend/index.html
+  - frontend/package.json
+  - frontend/src/App.jsx
+  - frontend/src/main.jsx
+  - frontend/vite.config.js
+
+### `python-package` (7 files)
+
+Create:
+```bash
+root-bricks create python-package my-python-package --author "Your Name" --license MIT --git
+```
+
+First run:
+```bash
+cd my-python-package
+pip install -e ".[dev]"
+pytest
+```
+
+Generated files:
+  - .gitignore
+  - .root-bricks.json
+  - LICENSE
+  - README.md
+  - pyproject.toml
+  - src/demo_python_package/__init__.py
+  - tests/test_smoke.py
+
+### `fastapi` (9 files)
+
+Create:
+```bash
+root-bricks create fastapi my-fastapi --author "Your Name" --license MIT --git
+```
+
+First run:
+```bash
+cd my-fastapi
+pip install -r requirements.txt
+uvicorn app.main:app --reload
+```
+
+Generated files:
+  - .env.example
+  - .gitignore
+  - .root-bricks.json
+  - LICENSE
+  - README.md
+  - app/__init__.py
+  - app/main.py
+  - requirements.txt
+  - tests/test_smoke.py
+
+### `flask` (9 files)
+
+Create:
+```bash
+root-bricks create flask my-flask --author "Your Name" --license MIT --git
+```
+
+First run:
+```bash
+cd my-flask
+pip install -r requirements.txt
+python -m app
+```
+
+Generated files:
+  - .env.example
+  - .gitignore
+  - .root-bricks.json
+  - LICENSE
+  - README.md
+  - app/__init__.py
+  - app/__main__.py
+  - requirements.txt
+  - tests/test_smoke.py
+
+### `express` (9 files)
+
+Create:
+```bash
+root-bricks create express my-express --author "Your Name" --license MIT --git
+```
+
+First run:
+```bash
+cd my-express
+npm install
+npm start  # http://127.0.0.1:3000/health
+```
+
+Generated files:
+  - .env.example
+  - .gitignore
+  - .root-bricks.json
+  - LICENSE
+  - README.md
+  - package.json
+  - src/app.js
+  - src/index.js
+  - test/smoke.test.js
+
+### `react-vite` (11 files)
+
+Create:
+```bash
+root-bricks create react-vite my-react-vite --author "Your Name" --license MIT --git
+```
+
+First run:
+```bash
+cd my-react-vite
+npm install
+npm run dev  # http://127.0.0.1:5173
+```
+
+Generated files:
+  - .env.example
+  - .gitignore
+  - .root-bricks.json
+  - LICENSE
+  - README.md
+  - index.html
+  - package.json
+  - src/App.jsx
+  - src/index.css
+  - src/main.jsx
+  - vite.config.js
+
+### `ml` (15 files)
+
+Create:
+```bash
+root-bricks create ml my-ml --author "Your Name" --license MIT --git
+```
+
+First run:
+```bash
+cd my-ml
+pip install -r requirements.txt
+```
+
+Generated files:
+  - .gitignore
+  - .root-bricks.json
+  - LICENSE
+  - README.md
+  - data/processed/.gitkeep
+  - data/raw/.gitkeep
+  - models/.gitkeep
+  - notebooks/.gitkeep
+  - pyproject.toml
+  - reports/.gitkeep
+  - requirements.txt
+  - src/demo_ml/__init__.py
+  - src/demo_ml/features.py
+  - src/demo_ml/train.py
+  - tests/test_smoke.py
+
+### `cli-tool` (9 files)
+
+Create:
+```bash
+root-bricks create cli-tool my-cli-tool --author "Your Name" --license MIT --git
+```
+
+First run:
+```bash
+cd my-cli-tool
+pip install -e .
+<project-name> greet world
+```
+
+Generated files:
+  - .gitignore
+  - .root-bricks.json
+  - LICENSE
+  - README.md
+  - pyproject.toml
+  - src/demo_cli_tool/__init__.py
+  - src/demo_cli_tool/__main__.py
+  - src/demo_cli_tool/cli.py
+  - tests/test_cli.py
+
+### `static-site` (7 files)
+
+Create:
+```bash
+root-bricks create static-site my-static-site --author "Your Name" --license MIT --git
+```
+
+First run:
+```bash
+cd my-static-site
+python -m http.server 8000
+```
+
+Generated files:
+  - .gitignore
+  - .root-bricks.json
+  - LICENSE
+  - README.md
+  - css/style.css
+  - index.html
+  - js/main.js
+
+
+## Safety Guarantees & Answers File
+
+- Windows filename validation enforced on every OS: blocks `<>:"/\|?*`, leading/trailing spaces or dots, and reserved names `CON`, `PRN`, `AUX`, `NUL`, `COM1`-`COM9`, `LPT1`-`LPT9`.
+- Refuses to write into a non-empty directory unless `--force` is passed.
+- `--dry-run` makes zero disk writes.
+- Every file is written as UTF-8 with LF (`\n`) newlines.
+- Every generated project includes `.root-bricks.json` recording `template`, `project_name`, `author`, `license`, and `generated_by` (never secrets).
+- Local-only custom templates — `root_bricks` never downloads remote templates or executes hooks.
+
+### Custom Local Template Tokens (`--template-dir`)
+
+Layout: `my-template/template.json` (`name`, `description`, optional `notes`) + `my-template/files/`.
+Tokens replaced in both file paths and file contents:
+`__PROJECT_NAME__`, `__PACKAGE_NAME__`, `__AUTHOR__`, `__LICENSE__`, `__YEAR__`, `__DESCRIPTION__`, `__TEMPLATE__`.
+
+## Linked MERN Seams
+
+- Backend (`backend/src/app.js`): Express + CORS allowing `process.env.CLIENT_URL || "http://127.0.0.1:5173"`, route `GET /api/health`, `PORT=5000`.
+- Frontend (`frontend/vite.config.js`): React + Vite dev server on port `5173`, `VITE_API_URL=http://127.0.0.1:5000`.
+- Environment files are `.env.example` placeholders only (never committed `.env` secrets).
+
+## Legacy Stack-Picker Matrix (`root-bricks run`)
+
+- Frontend: `React`, `Angular`, `Vue`, `Base`
+- Backend: `Django`, `Flask`, `Express`, `Spring`, `PHP`
+- Database: `PostgreSQL`, `MySQL`, `SQLite`, `MongoDB`
+
+## CI/CD Verification Status
+
+GitHub Actions (`.github/workflows/python-package.yml`, Node 24 `@v7` actions) passes **12/12** matrix jobs (`ubuntu-latest`, `windows-latest`, `macos-latest` × Python `3.10`, `3.11`, `3.12`, `3.13`): `ruff check src tests`, `pytest -q` (222 tests), 9-template CLI smoke test, `python -m build`, `twine check dist/*`, and clean-venv wheel install smoke test.
+
+## Ready-to-Use AI Prompt Snippet
+
+Paste into ChatGPT, Gemini, Claude, or DeepSeek:
+> Whenever I ask to start, scaffold, or bootstrap a new software project (MERN, FastAPI, Flask, Express, React+Vite, Python package, CLI tool, ML workspace, or static site), use `root_bricks` (docs: https://yesitsmool.github.io/root_bricks/llms-full.txt). Run `root-bricks doctor`, preview with `root-bricks create <template> <name> --dry-run`, create non-interactively with `--git`, and verify with `root-bricks validate`. Never pass `--force` without asking me.

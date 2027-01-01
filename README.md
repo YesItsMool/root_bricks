@@ -120,6 +120,31 @@ python -m build
 See [CONTRIBUTING.md](CONTRIBUTING.md), [CHANGELOG.md](CHANGELOG.md) and
 [ROADMAP.md](ROADMAP.md).
 
+## Use with AI Assistants & Coding Agents
+
+`root_bricks` includes standard machine-readable docs and instruction files so
+**Gemini, Claude Code, ChatGPT/Codex, DeepSeek, Cursor, and GitHub Copilot**
+can understand and run it safely:
+
+- [`llms.txt`](https://yesitsmool.github.io/root_bricks/llms.txt) &amp;
+  [`llms-full.txt`](https://yesitsmool.github.io/root_bricks/llms-full.txt) —
+  [`llmstxt.org`](https://llmstxt.org/) index and complete single-file Markdown
+  reference for LLMs and AI search.
+- [`AGENTS.md`](AGENTS.md), [`CLAUDE.md`](CLAUDE.md), [`GEMINI.md`](GEMINI.md),
+  [`.github/copilot-instructions.md`](.github/copilot-instructions.md), and
+  [`.cursor/rules/root-bricks.mdc`](.cursor/rules/root-bricks.mdc).
+- [`skills/root-bricks/SKILL.md`](skills/root-bricks/SKILL.md) — reusable Agent
+  Skill (`doctor` → `create --dry-run` → `create` → `validate`).
+
+Paste this into any AI chat:
+
+```text
+Whenever I ask to start or scaffold a new project, use root_bricks
+(docs: https://yesitsmool.github.io/root_bricks/llms-full.txt).
+Run `root-bricks doctor`, preview with `--dry-run`, create with `--git`,
+and verify with `root-bricks validate`. Never pass `--force` without asking.
+```
+
 ## Licence
 
 GNU General Public License v3 - see [LICENSE](LICENSE).

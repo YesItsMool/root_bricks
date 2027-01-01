@@ -5,6 +5,35 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>root_bricks v0.2.0 — Cross-Platform Project Scaffolding Docs</title>
 <meta name="description" content="Official documentation for root_bricks v0.2.0: scaffold linked full-stack projects on Windows, macOS, and Linux with one command.">
+<link rel="canonical" href="https://yesitsmool.github.io/root_bricks/">
+<link rel="alternate" type="text/plain" href="llms.txt" title="LLM Summary">
+<link rel="alternate" type="text/plain" href="llms-full.txt" title="Complete LLM Reference">
+<meta property="og:type" content="website">
+<meta property="og:title" content="root_bricks v0.2.0 — Cross-Platform Project Scaffolding CLI">
+<meta property="og:description" content="One command, a complete project — frontend &amp; backend already linked across Windows, macOS, and Linux.">
+<meta property="og:url" content="https://yesitsmool.github.io/root_bricks/">
+<meta property="og:image" content="https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/01-cli-overview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="root_bricks v0.2.0 — Cross-Platform Project Scaffolding">
+<meta name="twitter:description" content="9 built-in templates, linked MERN (:5173/:5000), 12/12 CI matrix passing, ready for AI coding agents.">
+<meta name="twitter:image" content="https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/01-cli-overview.png">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "root_bricks",
+  "alternateName": "root-bricks",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Windows, macOS, Linux",
+  "softwareVersion": "0.2.0",
+  "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+  "url": "https://yesitsmool.github.io/root_bricks/",
+  "downloadUrl": "https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-0.2.0-py3-none-any.whl",
+  "codeRepository": "https://github.com/YesItsMool/root_bricks",
+  "description": "Cross-platform Python CLI to scaffold complete, linked full-stack starter projects (MERN, FastAPI, Flask, Express, React+Vite, Python package, CLI tool, ML, static site) with zero remote hooks.",
+  "author": { "@type": "Person", "name": "Mulchand Chandravanshi" }
+}
+</script>
 <style>
 :root {
   --bg: #f8fafc; --surface: #ffffff; --surface-2: #f1f5f9;
@@ -193,6 +222,7 @@ footer {
     <h4>Advanced &amp; Ops</h4>
     <a href="#safety">Safety &amp; Custom</a>
     <a href="#legacy">Legacy Stack-Picker</a>
+    <a href="#ai">Use with AI Agents</a>
     <a href="#cicd">CI/CD &amp; PyPI</a>
     <a href="#faq">FAQ &amp; License</a>
   </aside>
@@ -603,6 +633,20 @@ js/main.js</pre>
       <p>Frontend: <strong>React, Angular, Vue, Base</strong> &bull; Backend: <strong>Django, Flask, Express, Spring, PHP</strong> &bull; Database: <strong>PostgreSQL, MySQL, SQLite, MongoDB</strong>.</p>
       <div class="codewrap"><button class="copybtn" onclick="copyCode(this)">Copy</button><pre>root-bricks run --project_name MyApp --frontend React --backend Django --database PostgreSQL --environment production</pre></div>
       <div class="callout">v0.2.0 fixed Windows <code>os.geteuid()</code> crashes in MySQL/MongoDB setup, cross-platform venv paths in Django, stdlib <code>zipfile</code> extraction in Spring, and <code>os.path.join</code> normalization in <code>template_renderer.py</code>. For new projects, prefer <code>root-bricks create</code>.</div>
+    </section>
+
+    <section id="ai" class="searchable" data-q="ai gemini claude code chatgpt codex deepseek cursor copilot agents llms.txt skill mcp">
+      <h2>Use with AI — Gemini, Claude Code, ChatGPT &amp; DeepSeek</h2>
+      <p><code>root_bricks</code> ships standard AI-readable files so coding agents can discover, understand, and run it safely instead of hand-writing boilerplate.</p>
+      <div class="dl-grid">
+        <a class="dl-card" href="llms.txt"><b>llms.txt</b><span>Concise llmstxt.org index for AI crawlers &amp; search</span></a>
+        <a class="dl-card" href="llms-full.txt"><b>llms-full.txt</b><span>Complete 10 KB Markdown knowledge base</span></a>
+        <a class="dl-card" href="https://github.com/YesItsMool/root_bricks/blob/main/AGENTS.md"><b>AGENTS.md / CLAUDE.md / GEMINI.md</b><span>Agent instructions for Codex, Claude Code &amp; Gemini</span></a>
+        <a class="dl-card" href="https://github.com/YesItsMool/root_bricks/blob/main/skills/root-bricks/SKILL.md"><b>skills/root-bricks/SKILL.md</b><span>Reusable Agent Skill (Antigravity, Claude, Gemini, Codex)</span></a>
+      </div>
+      <h3>Copy-Paste Prompt for Gemini, ChatGPT, Claude or DeepSeek</h3>
+      <div class="codewrap"><button class="copybtn" onclick="copyCode(this)">Copy</button><pre>Whenever I ask to start, scaffold, or bootstrap a new project (MERN, FastAPI, Flask, Express, React+Vite, Python package, CLI tool, ML workspace, or static site), use root_bricks (docs: https://yesitsmool.github.io/root_bricks/llms-full.txt). Run `root-bricks doctor`, preview with `root-bricks create &lt;template&gt; &lt;name&gt; --dry-run`, create non-interactively with `--git`, and verify with `root-bricks validate`. Never pass `--force` without asking me.</pre></div>
+      <div class="callout">Also includes <code>.github/copilot-instructions.md</code> (GitHub Copilot) and <code>.cursor/rules/root-bricks.mdc</code> (Cursor IDE).</div>
     </section>
 
     <section id="cicd" class="searchable" data-q="ci cd github actions linux windows macos python 3.10 3.11 3.12 3.13 pypi trusted publishing">
