@@ -20,9 +20,18 @@ def test_config_path_env_override(tmp_path):
     assert config_path({"ROOT_BRICKS_CONFIG": str(target)}) == target
 
 
-def test_config_path_xdg(tmp_path):
-    env = {"XDG_CONFIG_HOME": str(tmp_path)}
-    assert config_path(env) == tmp_path / "root-bricks" / "config.toml"
+def test_config_path_xdg(monkeypatch):
+    from pathlib import PurePosixPath
+
+    class _FakePosixPath(PurePosixPath):
+        def expanduser(self):
+            return self
+
+    monkeypatch.setattr(config_module.os, "name", "posix")
+    monkeypatch.setattr(config_module, "Path", _FakePosixPath)
+    env = {"XDG_CONFIG_HOME": "/home/test/.config"}
+    expected = PurePosixPath("/home/test/.config/root-bricks/config.toml")
+    assert config_path(env) == expected
 
 
 def test_config_path_windows_appdata(monkeypatch):

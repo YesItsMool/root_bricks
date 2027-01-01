@@ -110,6 +110,7 @@ def make_brick(bricks_root: Path) -> Callable[..., Path]:
         (brick_dir / "brick.toml").write_text(
             toml if toml is not None else brick_toml(name, **toml_kwargs),
             encoding="utf-8",
+            newline="\n",
         )
         if write_files_dir:
             files_dir = brick_dir / "files"
@@ -120,7 +121,7 @@ def make_brick(bricks_root: Path) -> Callable[..., Path]:
                 if isinstance(content, bytes):
                     destination.write_bytes(content)
                 else:
-                    destination.write_text(content, encoding="utf-8")
+                    destination.write_text(content, encoding="utf-8", newline="\n")
         return brick_dir
 
     return _make

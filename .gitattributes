@@ -1,0 +1,19 @@
+# Normalize text files to LF across Linux, macOS, and Windows checkouts
+# so raw byte copies in brick templates produce deterministic SHA-256 hashes.
+* text=auto eol=lf
+
+# Windows batch scripts require CRLF line endings.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary formats must never be newline-converted.
+*.bin binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.zip binary
+*.whl binary
+*.gz binary

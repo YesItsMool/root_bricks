@@ -96,8 +96,12 @@ class TestBuildPlan:
     ) -> None:
         target = tmp_path / "out"
         (target / "backend" / "app").mkdir(parents=True)
-        (target / "README.md").write_text("# demo-app\n\n\n")  # same as rendered
-        (target / "backend" / "app" / "main.py").write_text("old\n")
+        (target / "README.md").write_text(
+            "# demo-app\n\n\n", encoding="utf-8", newline="\n"
+        )  # same as rendered
+        (target / "backend" / "app" / "main.py").write_text(
+            "old\n", encoding="utf-8", newline="\n"
+        )
         plan = build_plan(_spec(tmp_path, bricks=("fastapi",)), standard_registry)
         by_path = {a.path: a.action for a in plan.actions}
         assert by_path["README.md"] == "unchanged"
@@ -107,7 +111,7 @@ class TestBuildPlan:
     def test_diff(self, standard_registry: Registry, tmp_path: Path) -> None:
         target = tmp_path / "out"
         target.mkdir()
-        (target / "README.md").write_text("# old\n")
+        (target / "README.md").write_text("# old\n", encoding="utf-8", newline="\n")
         plan = build_plan(_spec(tmp_path, bricks=("base",)), standard_registry)
         diff = plan.diff()
         assert "--- a/README.md" in diff
@@ -133,6 +137,9 @@ class TestApply:
         assert set(result.written) == {a.path for a in plan.actions}
         assert result.skipped == ()
 
+    @pytest.mark.skipif(
+        os.name == "nt", reason="POSIX executable mode bits are not supported on Windows"
+    )
     def test_executable_mode_applied(
         self, make_brick: Callable, make_registry: Callable, tmp_path: Path
     ) -> None:

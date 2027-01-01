@@ -56,7 +56,7 @@ def test_report_not_ok_on_failure():
 def _make_project(tmp_path, *, tamper=False):
     project = tmp_path / "proj"
     (project / ".root-bricks").mkdir(parents=True)
-    (project / "README.md").write_text("# proj\n", encoding="utf-8")
+    (project / "README.md").write_text("# proj\n", encoding="utf-8", newline="\n")
     digest = hashlib.sha256(b"# proj\n").hexdigest()
     if tamper:
         digest = "0" * 64
