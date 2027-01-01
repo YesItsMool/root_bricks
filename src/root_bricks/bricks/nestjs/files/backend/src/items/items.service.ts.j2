@@ -1,6 +1,9 @@
-// Item business rules over the repository. Shape/length/range validation
-// lives in the DTOs; the rules that need the store (duplicate names,
-// existence, at-least-one-field patches) live here.
+// Item business rules over the repository{% if 'mongodb' in bricks %}
+// (Mongoose/MongoDB: data survives restarts){% else %}
+// (in-memory: data resets on restart; add the mongodb brick for real
+// persistence){% endif %}. Shape/length/range validation lives in the
+// DTOs; the rules that need the store (duplicate names, existence,
+// at-least-one-field patches) live here.
 import {
   BadRequestException,
   ConflictException,
@@ -12,54 +15,59 @@ import { CreateItemDto } from './dto/create-item.dto';
 import { QueryItemsDto } from './dto/query-items.dto';
 import { UpdateItemDto } from './dto/update-item.dto';
 import { Item } from './entities/item.entity';
-import { ItemsRepository } from './items.repository';
+import {
+  DuplicateItemNameError,
+  ItemId,
+  ItemsRepository,
+} from './items.repository';
 
 @Injectable()
 export class ItemsService {
   constructor(private readonly repository: ItemsRepository) {}
 
   // Test seam: clear the store, optionally re-seeding the demo items.
-  reset(options: { seed?: boolean } = {}): void {
-    this.repository.reset(options);
+  async reset(options: { seed?: boolean } = {}): Promise<void> {
+    await this.repository.reset(options);
   }
 
-  list(query: QueryItemsDto): Item[] {
-    let result = this.repository.findAll();
-    const needle = (query.q ?? '').trim().toLowerCase();
-    if (needle) {
-      result = result.filter(
-        (item) =>
-          item.name.toLowerCase().includes(needle) ||
-          item.description.toLowerCase().includes(needle),
-      );
-    }
-    const limit = query.limit ?? 50;
-    const offset = query.offset ?? 0;
-    return result.slice(offset, offset + limit);
+  async list(query: QueryItemsDto): Promise<Item[]> {
+    return this.repository.list({
+      q: query.q,
+      limit: query.limit ?? 50,
+      offset: query.offset ?? 0,
+    });
   }
 
-  get(id: number): Item {
-    const item = this.repository.findById(id);
+  async get(id: ItemId): Promise<Item> {
+    const item = await this.repository.findById(id);
     if (!item) {
       throw new NotFoundException(`item ${id} not found`);
     }
     return item;
   }
 
-  create(dto: CreateItemDto): Item {
+  async create(dto: CreateItemDto): Promise<Item> {
     const name = dto.name.trim();
-    if (this.repository.findByName(name)) {
+    if (await this.repository.findByName(name)) {
       throw new ConflictException(`an item named '${name}' already exists`);
     }
-    return this.repository.insert({
-      name,
-      description: (dto.description ?? '').trim(),
-      quantity: dto.quantity ?? 0,
-    });
+    try {
+      return await this.repository.insert({
+        name,
+        description: (dto.description ?? '').trim(),
+        quantity: dto.quantity ?? 0,
+      });
+    } catch (error) {
+      // Unique-constraint race backstop: still a 409, never a 500.
+      if (error instanceof DuplicateItemNameError) {
+        throw new ConflictException(error.message);
+      }
+      throw error;
+    }
   }
 
-  update(id: number, dto: UpdateItemDto): Item {
-    const item = this.get(id);
+  async update(id: ItemId, dto: UpdateItemDto): Promise<Item> {
+    const item = await this.get(id);
     const hasField =
       dto.name !== undefined ||
       dto.description !== undefined ||
@@ -70,30 +78,38 @@ export class ItemsService {
     let name: string | undefined;
     if (dto.name !== undefined) {
       name = dto.name.trim();
-      const existing = this.repository.findByName(name);
-      if (existing && existing.id !== item.id) {
+      const existing = await this.repository.findByName(name);
+      if (existing && String(existing.id) !== String(item.id)) {
         throw new ConflictException(`an item named '${name}' already exists`);
       }
     }
-    const updated = this.repository.update(id, {
-      name,
-      description:
-        dto.description === undefined ? undefined : dto.description.trim(),
-      quantity: dto.quantity,
-    });
+    let updated: Item | null;
+    try {
+      updated = await this.repository.update(id, {
+        name,
+        description:
+          dto.description === undefined ? undefined : dto.description.trim(),
+        quantity: dto.quantity,
+      });
+    } catch (error) {
+      if (error instanceof DuplicateItemNameError) {
+        throw new ConflictException(error.message);
+      }
+      throw error;
+    }
     if (!updated) {
       throw new NotFoundException(`item ${id} not found`);
     }
     return updated;
   }
 
-  remove(id: number): void {
-    if (!this.repository.delete(id)) {
+  async remove(id: ItemId): Promise<void> {
+    if (!(await this.repository.delete(id))) {
       throw new NotFoundException(`item ${id} not found`);
     }
   }
 
-  count(): number {
+  async count(): Promise<number> {
     return this.repository.count();
   }
 }

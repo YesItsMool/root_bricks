@@ -1,8 +1,9 @@
 // Item shape returned by the API. Field names are snake_case for the
 // timestamps to match the other root_bricks backends and the frontend.
 export interface Item {
-  id: number;
-  name: string;
+{% if 'mongodb' in bricks %}  id: string;
+{% else %}  id: number;
+{% endif %}  name: string;
   description: string;
   quantity: number;
   created_at: string;

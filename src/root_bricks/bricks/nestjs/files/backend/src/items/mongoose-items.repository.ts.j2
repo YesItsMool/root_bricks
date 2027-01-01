@@ -1,0 +1,171 @@
+// Mongoose-backed items repository: real MongoDB persistence behind the
+// ItemsRepository surface. Connects on module init, builds indexes,
+// seeds only when empty, and disconnects on shutdown. Duplicate-key
+// races become DuplicateItemNameError for the service to map to 409.
+import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import mongoose from 'mongoose';
+
+import { Item } from './entities/item.entity';
+import { ItemDocument, ItemModel } from './item.schema';
+import {
+  DuplicateItemNameError,
+  ItemPatch,
+  ItemsRepository,
+  ListOptions,
+  NewItem,
+  seedItems,
+} from './items.repository';
+
+function serialize(doc: ItemDocument | null): Item | null {
+  if (!doc) {
+    return null;
+  }
+  return {
+    id: String(doc._id),
+    name: doc.name,
+    description: doc.description,
+    quantity: doc.quantity,
+    created_at: new Date(doc.created_at).toISOString(),
+    updated_at: new Date(doc.updated_at).toISOString(),
+  };
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function isDuplicateKey(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    (error as { code?: unknown }).code === 11000
+  );
+}
+
+@Injectable()
+export class MongooseItemsRepository
+  extends ItemsRepository
+  implements OnModuleInit, OnModuleDestroy
+{
+  constructor(private readonly config: ConfigService) {
+    super();
+  }
+
+  async onModuleInit(): Promise<void> {
+    const uri = this.config.get<string>('mongodbUri');
+    if (!uri) {
+      throw new Error('mongodbUri is not configured (set MONGODB_URI)');
+    }
+    if (mongoose.connection.readyState === 0) {
+      await mongoose.connect(uri, { serverSelectionTimeoutMS: 5000 });
+    }
+    // Build the unique/collation indexes before serving traffic, then
+    // seed demo data only into an empty collection.
+    await ItemModel.init();
+    await this.seedIfEmpty();
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    await mongoose.disconnect();
+  }
+
+  async reset(options: { seed?: boolean } = {}): Promise<void> {
+    await ItemModel.deleteMany({});
+    if (options.seed) {
+      await ItemModel.insertMany(seedItems);
+    }
+  }
+
+  async seedIfEmpty(): Promise<void> {
+    if ((await ItemModel.estimatedDocumentCount()) > 0) {
+      return;
+    }
+    try {
+      await ItemModel.insertMany(seedItems, { ordered: false });
+    } catch (error) {
+      // A racing seed loses on the unique index; that is fine.
+      if (!isDuplicateKey(error)) {
+        throw error;
+      }
+    }
+  }
+
+  async insert(data: NewItem): Promise<Item> {
+    try {
+      const doc = await ItemModel.create(data);
+      return serialize(doc) as Item;
+    } catch (error) {
+      if (isDuplicateKey(error)) {
+        throw new DuplicateItemNameError(data.name);
+      }
+      throw error;
+    }
+  }
+
+  async list(options: ListOptions = {}): Promise<Item[]> {
+    const filter: Record<string, unknown> = {};
+    const needle = (options.q ?? '').trim();
+    if (needle) {
+      const pattern = new RegExp(escapeRegExp(needle), 'i');
+      filter.$or = [{ name: pattern }, { description: pattern }];
+    }
+    const docs = await ItemModel.find(filter)
+      .sort({ _id: 1 })
+      .skip(options.offset ?? 0)
+      .limit(options.limit ?? 50);
+    return docs.map((doc) => serialize(doc) as Item);
+  }
+
+  async findById(id: string): Promise<Item | null> {
+    if (!mongoose.isValidObjectId(id)) {
+      return null;
+    }
+    return serialize(await ItemModel.findById(id));
+  }
+
+  async findByName(name: string): Promise<Item | null> {
+    // Collation strength 2 = case-insensitive exact match, same rule as
+    // the unique index.
+    const doc = await ItemModel.findOne({ name }).collation({
+      locale: 'en',
+      strength: 2,
+    });
+    return serialize(doc);
+  }
+
+  async update(id: string, patch: ItemPatch): Promise<Item | null> {
+    if (!mongoose.isValidObjectId(id)) {
+      return null;
+    }
+    try {
+      const doc = await ItemModel.findByIdAndUpdate(id, patch, {
+        new: true,
+        runValidators: true,
+      });
+      return serialize(doc);
+    } catch (error) {
+      if (isDuplicateKey(error)) {
+        throw new DuplicateItemNameError(patch.name ?? '');
+      }
+      throw error;
+    }
+  }
+
+  async delete(id: string): Promise<boolean> {
+    if (!mongoose.isValidObjectId(id)) {
+      return false;
+    }
+    const result = await ItemModel.deleteOne({ _id: id });
+    return result.deletedCount > 0;
+  }
+
+  async count(): Promise<number> {
+    return ItemModel.countDocuments();
+  }
+
+  async ping(): Promise<boolean> {
+    await mongoose.connection.db?.admin().ping();
+    return true;
+  }
+}

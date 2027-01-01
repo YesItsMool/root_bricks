@@ -1,5 +1,8 @@
 // End-to-end tests: real HTTP through supertest against the full Nest app.
-// Run with `npm run test:e2e`.
+// Run with `npm run test:e2e`.{% if 'mongodb' in bricks %}
+// Items persist in MongoDB, so this suite needs a real server: set
+// MONGODB_URI_TEST (generated CI provides a MongoDB service). Without
+// it the suite skips loudly instead of faking persistence.{% endif %}
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
@@ -8,7 +11,10 @@ import { AppModule } from '../src/app.module';
 import { HttpExceptionFilter } from '../src/common/http-exception.filter';
 import { ItemsService } from '../src/items/items.service';
 
-describe('App (e2e)', () => {
+{% if 'mongodb' in bricks %}const describeE2e = process.env.MONGODB_URI_TEST ? describe : describe.skip;
+{% else %}const describeE2e = describe;
+{% endif %}
+describeE2e('App (e2e)', () => {
   let app: INestApplication;
 
   beforeAll(async () => {
@@ -33,8 +39,8 @@ describe('App (e2e)', () => {
     await app.close();
   });
 
-  beforeEach(() => {
-    app.get(ItemsService).reset({ seed: false });
+  beforeEach(async () => {
+    await app.get(ItemsService).reset({ seed: false });
   });
 
   function createItem(name = 'Keyboard', quantity = 3) {
@@ -103,9 +109,15 @@ describe('App (e2e)', () => {
 
   it('missing items return 404 with a detail message', async () => {
     const response = await request(app.getHttpServer())
-      .get('/api/items/999')
+{% if 'mongodb' in bricks %}      .get('/api/items/507f1f77bcf86cd799439011')
+      .expect(404);
+    expect(response.body.detail).toBe(
+      'item 507f1f77bcf86cd799439011 not found',
+    );
+{% else %}      .get('/api/items/999')
       .expect(404);
     expect(response.body.detail).toBe('item 999 not found');
+{% endif %}
   });
 
   it('search, update and delete', async () => {

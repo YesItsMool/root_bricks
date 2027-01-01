@@ -8,10 +8,10 @@ vars already wired, generated code layered (routes/services/models) and
 tested, plus a manifest + lockfile so the project can be inspected,
 validated, extended and upgraded over its life.
 
-> Status: **0.3.0.dev5 — v3 redesign in progress** (Wave 1 foundation +
-> Wave 2 brick library: 17 bricks, 15 presets; FastAPI/Flask persist
+> Status: **0.3.0.dev7 — v3 redesign in progress** (Wave 1 foundation +
+> Wave 2 brick library: 17 bricks, 18 presets; FastAPI/Flask persist
 > through SQLAlchemy repositories on PostgreSQL/MySQL/SQLite, Django via
-> its ORM, Express via Mongoose on MongoDB; see [ROADMAP.md](ROADMAP.md)).
+> its ORM, Express via Mongoose on MongoDB and a SQL repository on PostgreSQL/MySQL/SQLite; see [ROADMAP.md](ROADMAP.md)).
 > The v2 template engine and the legacy generator still work; see
 > "Compatibility" below.
 
@@ -78,10 +78,10 @@ ProjectSpec ──► resolve ──► variables ──► render ──► pla
 |---|---|---|
 | `base` | base | README, LICENSE, .gitignore, .env.example, architecture doc — all conditional on the selected stack |
 | `fastapi` | backend | Layered FastAPI app (routes/services/models/schemas/repositories), pydantic-settings config, CORS from env, items CRUD, TestClient test suite |
-| `express` | backend | ESM Express app (routes/services/middleware), node:test suite, Mongoose wiring when `mongodb` is selected |
+| `express` | backend | ESM Express app (routes/services/middleware), node:test suite, Mongoose on MongoDB, SQL repository on PostgreSQL/MySQL/SQLite |
 | `django` | backend | Django project + `items` app (models/services/serializers/views), real ORM persistence (SQLite locally, PostgreSQL/MySQL via `DATABASE_URL`), migrations, seed command, CORS middleware, Django test suite |
 | `flask` | backend | Layered Flask app (factory/blueprints/services/repositories/schemas), flask-cors, strict payload validation, pytest suite |
-| `nestjs` | backend | NestJS (TypeScript) modules/controllers/services, class-validator DTOs, `{detail}` exception filter, Jest unit + supertest e2e suites |
+| `nestjs` | backend | NestJS (TypeScript) modules/controllers/services, Mongoose persistence with the mongodb brick, class-validator DTOs, `{detail}` exception filter, Jest unit + supertest e2e suites |
 | `react-vite` | frontend | React + Vite app, `/api` proxy to the backend, API client, item list UI with loading/error states |
 | `nextjs` | frontend | Next.js App Router app, server-side `/api` rewrites to the backend, items panel UI, node:test client tests |
 | `vue` | frontend | Vue 3 + Vite app (views/components/composables), `/api` proxy, items UI, node:test client tests |
@@ -94,10 +94,11 @@ ProjectSpec ──► resolve ──► variables ──► render ──► pla
 | `github-actions-ci` | ci | Conditional CI jobs per selected stack + dependabot |
 | `testing` | testing | Makefile targets, test scripts (sh + PowerShell), testing guide, pre-commit |
 
-Presets (17 bricks, 14 presets): `mern`, `fastapi-react-postgres`,
+Presets (17 bricks, 18 presets): `mern`, `fastapi-react-postgres`,
 `fastapi-api`, `express-api`, `django-react-postgres`, `django-api`,
 `flask-react`, `flask-api`, `nestjs-nextjs`, `nestjs-vue`, `nestjs-api`,
-`django-react-mysql`, `fastapi-sqlite-redis`, `django-sqlite`.
+`nestjs-mongodb`, `django-react-mysql`, `fastapi-sqlite-redis`,
+`django-sqlite`, `flask-sqlite`, `express-postgres`, `express-sqlite`.
 
 Generated apps are verified in this repo's own test suite: the generated
 FastAPI/Flask test suites run under pytest, the generated Django suite runs

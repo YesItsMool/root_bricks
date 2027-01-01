@@ -17,7 +17,7 @@ export class HealthController {
   }
 
   @Get('ready')
-  ready(): ReadyResponse {
+  ready(): Promise<ReadyResponse> {
     return this.health.ready();
   }
 }

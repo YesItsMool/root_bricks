@@ -29,7 +29,7 @@ export class HealthService {
     };
   }
 
-  ready(): ReadyResponse {
-    return { status: 'ready', items: this.items.count() };
+  async ready(): Promise<ReadyResponse> {
+    return { status: 'ready', items: await this.items.count() };
   }
 }

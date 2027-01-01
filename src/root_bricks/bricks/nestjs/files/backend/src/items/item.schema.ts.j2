@@ -1,0 +1,60 @@
+// Mongoose schema for the items collection. Field limits mirror the DTO
+// validation and the $jsonSchema validator in db/mongodb/init.js, so the
+// database rejects what the API rejects.
+import mongoose from 'mongoose';
+
+export interface ItemDocument extends mongoose.Document {
+  name: string;
+  description: string;
+  quantity: number;
+  created_at: Date;
+  updated_at: Date;
+}
+
+const itemSchema = new mongoose.Schema<ItemDocument>(
+  {
+    name: {
+      type: String,
+      required: true,
+      trim: true,
+      minlength: 1,
+      maxlength: 120,
+    },
+    description: {
+      type: String,
+      default: '',
+      maxlength: 1000,
+    },
+    quantity: {
+      type: Number,
+      default: 0,
+      min: 0,
+      max: 100000,
+      validate: {
+        validator: Number.isInteger,
+        message: 'quantity must be an integer',
+      },
+    },
+  },
+  {
+    collection: 'items',
+    timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' },
+    versionKey: false,
+  },
+);
+
+// Names are unique case-insensitively (API 409 rule). The collation index
+// matches db/mongodb/init.js, so either may create it first.
+itemSchema.index(
+  { name: 1 },
+  {
+    name: 'items_name_unique_idx',
+    unique: true,
+    collation: { locale: 'en', strength: 2 },
+  },
+);
+itemSchema.index({ created_at: -1 }, { name: 'items_created_at_idx' });
+
+export const ItemModel: mongoose.Model<ItemDocument> =
+  (mongoose.models.Item as mongoose.Model<ItemDocument> | undefined) ??
+  mongoose.model<ItemDocument>('Item', itemSchema);

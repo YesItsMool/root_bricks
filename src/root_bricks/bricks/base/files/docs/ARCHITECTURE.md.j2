@@ -69,6 +69,7 @@ src/middleware/        404 and central error handling
 {% if 'mongodb' in bricks %}src/db/mongo.js        mongoose connection lifecycle (+ index build)
 src/models/item.js     mongoose schema: limits + unique-name index
 src/repositories/      mongoose-items.js — MongoDB persistence
+{% elif 'postgres' in bricks or 'mysql' in bricks or 'sqlite' in bricks %}src/repositories/      sql-items.js — SQL persistence (schema + queries)
 {% else %}src/repositories/      memory-items.js — in-memory store (same surface)
 {% endif %}```
 
@@ -134,8 +135,10 @@ src/common/            exception filter normalising errors to {detail}
 
 Controllers are thin HTTP adapters; DTOs (class-validator) reject unknown
 fields and bad types before the service runs; the service owns business
-rules (duplicates, search, pagination) over an in-memory repository that is
-the seam for a database-backed implementation. Unit tests (Jest) cover the
+rules (duplicates, search, pagination) over an async repository surface
+{% if 'mongodb' in bricks %}bound to a Mongoose implementation, so items persist in MongoDB across
+restarts (connect + index build + seed-if-empty on module init){% else %}bound to an in-memory implementation (add the mongodb brick for real
+Mongoose persistence behind the same surface){% endif %}. Unit tests (Jest) cover the
 service and end-to-end tests (supertest) drive the real HTTP surface.
 {% endif %}{% if 'postgres' in bricks %}
 ### Database (PostgreSQL)
@@ -170,6 +173,8 @@ Compose rewrites the host to the `mysql` service name and gates backend
 startup on the database healthcheck.{% if 'django' in bricks %} Django persists through the ORM
 (PyMySQL driver, migrations own the schema).{% elif 'fastapi' in bricks or 'flask' in bricks %} The backend persists through its
 SQLAlchemy repository (PyMySQL driver); the table it creates matches
+`init.sql`, so either may run first.{% elif 'express' in bricks %} The backend persists through its
+SQL repository (mysql2 driver); the table it creates matches
 `init.sql`, so either may run first.{% else %} The repository layer is the seam
 where a MySQL implementation replaces the in-memory one.{% endif %}
 {% endif %}{% if 'sqlite' in bricks %}
@@ -184,7 +189,10 @@ directory on boot.{% elif 'fastapi' in bricks %} The FastAPI repository
 schema on first boot and seeds only when empty, so data survives
 restarts.{% elif 'flask' in bricks %} The Flask SQLAlchemy repository creates the
 schema on first boot and seeds only when empty, so data survives
-restarts.{% endif %}
+restarts.{% elif 'express' in bricks %} The Express SQL repository
+(`src/repositories/sql-items.js`, Node's built-in `node:sqlite`, WAL)
+creates the schema on first boot and seeds only when empty, so data
+survives restarts.{% endif %}
 {% endif %}{% if 'redis' in bricks %}
 ### Cache (Redis)
 

@@ -118,9 +118,9 @@ HEALTHCHECK --interval=10s --timeout=5s --retries=5 \
 
 CMD ["node", "dist/main.js"]
 {% elif 'express' in bricks -%}
-# {{ project_name }} backend — Express on Node.js {{ node_version }}.
+# {{ project_name }} backend — Express on Node.js {% if 'sqlite' in bricks %}22 (node:sqlite needs >= 22.5){% else %}{{ node_version }}{% endif %}.
 # Build context is the project root (see docker-compose.yml).
-FROM node:{{ node_version }}-alpine
+FROM node:{% if 'sqlite' in bricks %}22{% else %}{{ node_version }}{% endif %}-alpine
 
 ENV NODE_ENV=production
 

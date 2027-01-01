@@ -7,8 +7,8 @@ import {
   HttpCode,
   HttpStatus,
   Param,
-  ParseIntPipe,
-  Patch,
+{% if 'mongodb' not in bricks %}  ParseIntPipe,
+{% endif %}  Patch,
   Post,
   Query,
 } from '@nestjs/common';
@@ -24,32 +24,35 @@ export class ItemsController {
   constructor(private readonly items: ItemsService) {}
 
   @Get()
-  list(@Query() query: QueryItemsDto): Item[] {
+  list(@Query() query: QueryItemsDto): Promise<Item[]> {
     return this.items.list(query);
   }
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
-  create(@Body() dto: CreateItemDto): Item {
+  create(@Body() dto: CreateItemDto): Promise<Item> {
     return this.items.create(dto);
   }
 
   @Get(':id')
-  get(@Param('id', ParseIntPipe) id: number): Item {
-    return this.items.get(id);
+{% if 'mongodb' in bricks %}  get(@Param('id') id: string): Promise<Item> {
+{% else %}  get(@Param('id', ParseIntPipe) id: number): Promise<Item> {
+{% endif %}    return this.items.get(id);
   }
 
   @Patch(':id')
   update(
-    @Param('id', ParseIntPipe) id: number,
-    @Body() dto: UpdateItemDto,
-  ): Item {
+{% if 'mongodb' in bricks %}    @Param('id') id: string,
+{% else %}    @Param('id', ParseIntPipe) id: number,
+{% endif %}    @Body() dto: UpdateItemDto,
+  ): Promise<Item> {
     return this.items.update(id, dto);
   }
 
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  remove(@Param('id', ParseIntPipe) id: number): void {
-    this.items.remove(id);
+{% if 'mongodb' in bricks %}  remove(@Param('id') id: string): Promise<void> {
+{% else %}  remove(@Param('id', ParseIntPipe) id: number): Promise<void> {
+{% endif %}    return this.items.remove(id);
   }
 }

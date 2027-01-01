@@ -3,6 +3,77 @@
 All notable changes to root_bricks. Format follows
 [Keep a Changelog](https://keepachangelog.com/); versions follow SemVer.
 
+## [0.3.0.dev7] - unreleased (feature/platform-v3, Wave 2 Node persistence)
+
+### Added
+- Real SQL persistence for Express, closing the last persistence seam:
+  with the postgres, mysql or sqlite brick, items persist through
+  `src/repositories/sql-items.js` (PostgreSQL via `pg`, MySQL via
+  `mysql2`, SQLite via Node's built-in `node:sqlite` — no extra
+  dependency, Node >= 22.5 pinned in package engines, Dockerfile and
+  CI). The repository creates the `items` table if missing (matching
+  `db/*/init.sql`, case-insensitive unique name at the database
+  level), seeds only when empty, escapes LIKE wildcards in search,
+  and translates unique-name races (PostgreSQL 23505, MySQL
+  ER_DUP_ENTRY, SQLite UNIQUE) into API 409. Startup connects
+  (retrying while the database container boots), seeds, then
+  listens; shutdown closes the pool/file.
+- New `express-postgres` and `express-sqlite` presets (18 presets
+  total). Generated SQLite tests run against a throwaway file with
+  no server; generated PostgreSQL/MySQL tests skip without
+  `DATABASE_URL_TEST` and generated CI provides service containers.
+  All nine golden snapshots are byte-identical.
+
+### Verified
+- Generated Express + SQLite: npm install, own suite 8/8 (7 HTTP +
+  repository seed/CRUD/unique-name/search-escape/ping). Persistence
+  across a process restart proven live: item created over HTTP
+  (duplicate name -> 409), server killed and rebooted, item read
+  back, seeds not duplicated, `/api/health/ready` counts 3.
+  Generated Express + PostgreSQL: suite skips honestly without
+  `DATABASE_URL_TEST` (1 pass, 7 skipped); all three SQL variants
+  pass `node --check`. Live PostgreSQL/MySQL not run (no servers on
+  this VM; generated CI services cover them). Docker images not
+  built (no Docker CLI), Windows/macOS not run-tested.
+- Version 0.3.0.dev7. Nothing published; `main` untouched. Next:
+  Wave 3 auth bricks.
+
+## [0.3.0.dev6] - unreleased (feature/platform-v3, Wave 2 Node persistence)
+
+### Added
+- Real MongoDB persistence for NestJS, replacing the in-memory seam:
+  the items repository is now an abstract async surface
+  (`items.repository.ts`) bound in `items.module.ts` to a Mongoose
+  implementation when the mongodb brick is selected
+  (`mongoose-items.repository.ts` + `item.schema.ts`: API-matching
+  field limits, case-insensitive unique-name collation index matching
+  `db/mongodb/init.js`, string ObjectId `id` shape, connect + index
+  build + seed-only-when-empty on module init, disconnect on shutdown,
+  duplicate-key race -> API 409, regex-escaped search). Without a
+  database brick the in-memory implementation (same surface, numeric
+  ids) stays. The items service/controller and health readiness are
+  async; unit tests run against the memory implementation.
+- New `nestjs-mongodb` preset (16 presets total). Generated e2e tests
+  run against a real MongoDB when `MONGODB_URI_TEST` is set and skip
+  loudly without it; generated CI provides a MongoDB 7 service
+  container for NestJS + MongoDB projects.
+- Golden snapshots `nestjs-nextjs`/`nestjs-vue` regenerated
+  deliberately (async service surface); the other seven goldens are
+  byte-identical.
+
+### Verified
+- Generated NestJS + MongoDB: typecheck clean, unit 8/8, e2e 8/8
+  against a real mongod 8.3.16; without `MONGODB_URI_TEST` e2e skips
+  (8 skipped) instead of faking persistence. Persistence across a
+  process restart proven live: item created over HTTP (duplicate name
+  -> 409), server killed and rebooted, item read back, demo seeds not
+  duplicated, `/api/health/ready` counts through the store.
+  NestJS without a database brick: typecheck clean, unit 8/8, e2e 8/8
+  on the memory repository. Docker images not built (no Docker CLI),
+  Windows/macOS not run-tested.
+- Version 0.3.0.dev6. Nothing published; `main` untouched. Express SQL
+  driver is the remaining persistence item, then Wave 3 auth bricks.
+
 ## [0.3.0.dev5] - unreleased (feature/platform-v3, Wave 2 Node persistence)
 
 ### Added

@@ -24,3 +24,11 @@ type = "str"
 default = "20"
 prompt = "Node.js version"
 description = "Node.js version used in Docker and CI."
+
+[[conditional]]
+path = "backend/src/items/mongoose-items.repository.ts"
+when = "'mongodb' in bricks"
+
+[[conditional]]
+path = "backend/src/items/item.schema.ts"
+when = "'mongodb' in bricks"

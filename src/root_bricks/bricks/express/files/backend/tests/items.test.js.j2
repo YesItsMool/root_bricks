@@ -4,7 +4,15 @@ import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 
 process.env.NODE_ENV = "test";
-
+{% if 'sqlite' in bricks %}// SQLite needs no server: point DATABASE_URL at a throwaway file so
+// tests never touch the dev database (each test file runs in its own
+// process, so parallel files stay isolated).
+const { mkdtempSync } = await import("node:fs");
+const { tmpdir } = await import("node:os");
+const { join } = await import("node:path");
+process.env.DATABASE_URL =
+  `sqlite:///${join(mkdtempSync(join(tmpdir(), "items-http-")), "app.db")}`;
+{% endif %}
 const { createApp } = await import("../src/app.js");
 const { resetItems } = await import("../src/services/items.js");
 {% if 'mongodb' in bricks %}// Items persist in MongoDB: these tests need a real database. Set
@@ -20,6 +28,11 @@ function testDbUri(suffix) {
   url.pathname = `${url.pathname.replace(/\/$/, "")}${suffix}`;
   return url.toString();
 }
+{% elif 'postgres' in bricks or 'mysql' in bricks %}// Items persist in SQL: these tests need a real database. Set
+// DATABASE_URL_TEST (generated CI uses a service container); without
+// it the item tests skip instead of faking persistence.
+const testUrl = process.env.DATABASE_URL_TEST;
+let dbReady = false;
 {% endif %}
 let server;
 let baseUrl;
@@ -28,6 +41,13 @@ before(async () => {
 {% if 'mongodb' in bricks %}  if (testUri) {
     const { connectMongo } = await import("../src/db/mongo.js");
     await connectMongo(testDbUri("_items"));
+    dbReady = true;
+  }
+{% elif 'postgres' in bricks or 'mysql' in bricks %}  if (testUrl) {
+    const { connectSql } = await import(
+      "../src/repositories/sql-items.js"
+    );
+    await connectSql(testUrl);
     dbReady = true;
   }
 {% endif %}  server = createApp().listen(0, "127.0.0.1");
@@ -41,10 +61,12 @@ after(async () => {
     const { disconnectMongo } = await import("../src/db/mongo.js");
     await disconnectMongo();
   }
+{% elif 'postgres' in bricks or 'mysql' in bricks or 'sqlite' in bricks %}  const { closeSql } = await import("../src/repositories/sql-items.js");
+  await closeSql();
 {% endif %}});
 
 beforeEach(async () => {
-{% if 'mongodb' in bricks %}  if (dbReady) await resetItems({ seed: false });
+{% if 'mongodb' in bricks or 'postgres' in bricks or 'mysql' in bricks %}  if (dbReady) await resetItems({ seed: false });
 {% else %}  await resetItems({ seed: false });
 {% endif %}});
 {% if 'mongodb' in bricks %}
@@ -52,6 +74,15 @@ function itemTest(name, fn) {
   test(name, async (t) => {
     if (!dbReady) {
       return t.skip("set MONGODB_URI_TEST to a real MongoDB to run this");
+    }
+    await fn();
+  });
+}
+{% elif 'postgres' in bricks or 'mysql' in bricks %}
+function itemTest(name, fn) {
+  test(name, async (t) => {
+    if (!dbReady) {
+      return t.skip("set DATABASE_URL_TEST to a real database to run this");
     }
     await fn();
   });

@@ -34,10 +34,13 @@ def test_list_bricks_and_presets(standard_registry: Registry) -> None:
         "nestjs-nextjs",
         "nestjs-vue",
         "nestjs-api",
+        "nestjs-mongodb",
         "django-react-mysql",
         "fastapi-sqlite-redis",
         "django-sqlite",
         "flask-sqlite",
+        "express-postgres",
+        "express-sqlite",
     }
 
 

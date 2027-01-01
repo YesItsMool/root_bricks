@@ -1,0 +1,76 @@
+// Repository tests against the real {% if 'postgres' in bricks %}PostgreSQL{% elif 'mysql' in bricks %}MySQL{% else %}SQLite file{% endif %} database.
+{% if 'sqlite' in bricks %}// SQLite needs no server: each test file points DATABASE_URL at its own
+// throwaway file before importing the repository, so parallel test
+// files never delete each other's data.
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+{% endif %}import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+
+process.env.NODE_ENV = "test";
+{% if 'sqlite' in bricks %}process.env.DATABASE_URL =
+  `sqlite:///${join(mkdtempSync(join(tmpdir(), "items-sql-")), "app.db")}`;
+{% endif %}
+const repo = await import("../src/repositories/sql-items.js");
+{% if 'sqlite' not in bricks %}// Set DATABASE_URL_TEST to a real database (generated CI provides a
+// service container); without it these tests skip instead of faking
+// persistence.
+const testUrl = process.env.DATABASE_URL_TEST;
+let dbReady = false;
+{% endif %}
+before(async () => {
+{% if 'sqlite' in bricks %}  await repo.connectSql();
+{% else %}  if (testUrl) {
+    await repo.connectSql(testUrl);
+    dbReady = true;
+  }
+{% endif %}});
+
+after(async () => {
+  await repo.closeSql();
+});
+{% if 'sqlite' not in bricks %}
+function repoTest(name, fn) {
+  test(name, async (t) => {
+    if (!dbReady) {
+      return t.skip("set DATABASE_URL_TEST to a real database to run this");
+    }
+    await fn();
+  });
+}
+{% else %}
+const repoTest = test;
+{% endif %}
+repoTest("seed only when empty, CRUD, unique names, ping", async () => {
+  await repo.resetItems();
+  await repo.seedItemsIfEmpty();
+  await repo.seedItemsIfEmpty(); // second call must not duplicate seeds
+  assert.equal(await repo.countItemRecords(), 2);
+
+  const created = await repo.createItemRecord({
+    name: "Keyboard",
+    description: "A test item",
+    quantity: 3,
+  });
+  assert.ok(Number.isInteger(created.id));
+  assert.ok(created.created_at.endsWith("Z"));
+
+  // Case-insensitive uniqueness is enforced by the database itself.
+  await assert.rejects(
+    repo.createItemRecord({ name: "keyboard", description: "", quantity: 0 }),
+    repo.DuplicateItemNameError,
+  );
+
+  const found = await repo.findItemByName("KEYBOARD");
+  assert.equal(found.id, created.id);
+  const searched = await repo.listItems({ query: "key%" }); // % is literal
+  assert.equal(searched.length, 0);
+  assert.equal((await repo.listItems({ query: "key" })).length, 1);
+
+  const updated = await repo.updateItemRecord(created.id, { quantity: 9 });
+  assert.equal(updated.quantity, 9);
+  assert.equal(await repo.pingItems(), true);
+  assert.equal(await repo.deleteItemRecord(created.id), true);
+  assert.equal(await repo.getItemById(created.id), null);
+});

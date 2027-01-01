@@ -44,8 +44,16 @@ Architecture: docs/ARCHITECTURE.md. Research: docs/RESEARCH.md.
       seed-only-when-empty, duplicate race -> 409, CI runs the suite
       against a real MongoDB service); memory repository (same async
       surface) when no database brick is selected
-- [ ] Persistence wiring, remaining Node: NestJS repository swap,
-      Express SQL driver (MySQL/PostgreSQL)
+- [x] Persistence wiring, NestJS + Mongoose (0.3.0.dev6): abstract
+      repository surface, Mongoose implementation (connect/index/seed
+      on module init, duplicate race -> 409), new nestjs-mongodb
+      preset (16 presets); memory implementation stays without a
+      database brick
+- [x] Persistence wiring, Express SQL (0.3.0.dev7): one SQL repository
+      for PostgreSQL (pg), MySQL (mysql2) and SQLite (node:sqlite),
+      schema matching db/*/init.sql, seed-only-when-empty, duplicate
+      race -> 409; new express-postgres + express-sqlite presets
+      (18 presets). Persistence wiring complete for every backend.
 
 ## Wave 3 — Generated-app depth
 - [ ] Auth bricks (JWT, session, OAuth), observability, lint/format, docs

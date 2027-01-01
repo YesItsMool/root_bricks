@@ -86,10 +86,13 @@ def test_registry_has_core_bricks_and_presets() -> None:
         "nestjs-nextjs",
         "nestjs-vue",
         "nestjs-api",
+        "nestjs-mongodb",
         "django-react-mysql",
         "fastapi-sqlite-redis",
         "django-sqlite",
         "flask-sqlite",
+        "express-postgres",
+        "express-sqlite",
     }
 
 
@@ -107,10 +110,13 @@ def test_registry_has_core_bricks_and_presets() -> None:
         "nestjs-nextjs",
         "nestjs-vue",
         "nestjs-api",
+        "nestjs-mongodb",
         "django-react-mysql",
         "fastapi-sqlite-redis",
         "django-sqlite",
         "flask-sqlite",
+        "express-postgres",
+        "express-sqlite",
     ],
 )
 def test_preset_creates_linked_project(tmp_path: Path, preset: str) -> None:

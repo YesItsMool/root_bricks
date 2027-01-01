@@ -240,6 +240,22 @@ BUILTIN_PRESETS: tuple[Preset, ...] = (
         variables={"backend_port": 5000},
     ),
     Preset(
+        name="nestjs-mongodb",
+        description=(
+            "NestJS (TypeScript) + MongoDB (real Mongoose persistence), "
+            "with Docker, GitHub Actions CI and the testing toolkit."
+        ),
+        bricks=(
+            "base",
+            "nestjs",
+            "mongodb",
+            "docker",
+            "github-actions-ci",
+            "testing",
+        ),
+        variables={"backend_port": 3000},
+    ),
+    Preset(
         name="nestjs-api",
         description=(
             "NestJS (TypeScript) API only (no frontend), with Docker, "
@@ -253,6 +269,40 @@ BUILTIN_PRESETS: tuple[Preset, ...] = (
             "testing",
         ),
         variables={"backend_port": 3000},
+    ),
+    Preset(
+        name="express-postgres",
+        description=(
+            "Express + PostgreSQL (real SQL persistence via the pg "
+            "driver), with Docker, GitHub Actions CI and the testing "
+            "toolkit."
+        ),
+        bricks=(
+            "base",
+            "express",
+            "postgres",
+            "docker",
+            "github-actions-ci",
+            "testing",
+        ),
+        variables={"backend_port": 5000},
+    ),
+    Preset(
+        name="express-sqlite",
+        description=(
+            "Express + SQLite (real file persistence via Node's "
+            "built-in node:sqlite, zero setup), with Docker, GitHub "
+            "Actions CI and the testing toolkit."
+        ),
+        bricks=(
+            "base",
+            "express",
+            "sqlite",
+            "docker",
+            "github-actions-ci",
+            "testing",
+        ),
+        variables={"backend_port": 5000, "node_version": "22"},
     ),
 )
 

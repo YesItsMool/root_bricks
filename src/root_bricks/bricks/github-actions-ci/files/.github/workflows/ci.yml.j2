@@ -185,6 +185,68 @@ jobs:
   backend:
     name: Backend (Express)
     runs-on: ubuntu-latest
+{% if 'mongodb' in bricks or 'postgres' in bricks or 'mysql' in bricks %}    services:
+{% if 'postgres' in bricks %}      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: {{ project_slug }}
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U app"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+{% endif %}{% if 'mysql' in bricks %}      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: {{ package_name }}
+          MYSQL_USER: app
+          MYSQL_PASSWORD: app
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h localhost -u app -papp"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+{% endif %}{% if 'mongodb' in bricks %}      mongodb:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 })'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+{% endif %}{% endif %}    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "{% if 'sqlite' in bricks %}22{% else %}{{ node_version }}{% endif %}"
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Syntax check
+        run: |
+          find src tests -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: Test
+{% if 'mongodb' in bricks %}        env:
+          MONGODB_URI_TEST: "mongodb://127.0.0.1:27017/{{ package_name }}_test"
+{% elif 'postgres' in bricks %}        env:
+          DATABASE_URL_TEST: "postgresql://app:app@127.0.0.1:5432/{{ project_slug }}"
+{% elif 'mysql' in bricks %}        env:
+          DATABASE_URL_TEST: "mysql://app:app@127.0.0.1:3306/{{ package_name }}"
+{% endif %}        run: npm test
+{% endif %}{% if 'nestjs' in bricks %}
+  backend:
+    name: Backend (NestJS)
+    runs-on: ubuntu-latest
 {% if 'mongodb' in bricks %}    services:
       mongodb:
         image: mongo:7
@@ -205,33 +267,14 @@ jobs:
           node-version: "{{ node_version }}"
       - name: Install dependencies
         run: npm install --no-audit --no-fund
-      - name: Syntax check
-        run: |
-          find src tests -name '*.js' -print0 | xargs -0 -n1 node --check
-      - name: Test
-{% if 'mongodb' in bricks %}        env:
-          MONGODB_URI_TEST: "mongodb://127.0.0.1:27017/{{ package_name }}_test"
-{% endif %}        run: npm test
-{% endif %}{% if 'nestjs' in bricks %}
-  backend:
-    name: Backend (NestJS)
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "{{ node_version }}"
-      - name: Install dependencies
-        run: npm install --no-audit --no-fund
       - name: Typecheck
         run: npx tsc --noEmit -p tsconfig.json
       - name: Unit tests
         run: npm test
       - name: End-to-end tests
-        run: npm run test:e2e
+{% if 'mongodb' in bricks %}        env:
+          MONGODB_URI_TEST: "mongodb://127.0.0.1:27017/{{ package_name }}_test"
+{% endif %}        run: npm run test:e2e
       - name: Build
         run: npm run build
 {% endif %}{% if 'react-vite' in bricks %}

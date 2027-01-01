@@ -1,6 +1,7 @@
 // Item business rules over the items repository{% if 'mongodb' in bricks %}
-// (Mongoose/MongoDB: data survives restarts){% else %}
-// (in-memory: data resets on restart; add the mongodb brick for real
+// (Mongoose/MongoDB: data survives restarts){% elif 'postgres' in bricks or 'mysql' in bricks or 'sqlite' in bricks %}
+// (SQL: data survives restarts){% else %}
+// (in-memory: data resets on restart; add a database brick for real
 // persistence){% endif %}. Routes stay thin; validation and HTTP-shaped
 // errors live here, storage lives in the repository.
 {% if 'mongodb' in bricks %}import {
@@ -15,6 +16,18 @@
   seedItemsIfEmpty,
   updateItemRecord,
 } from "../repositories/mongoose-items.js";
+{% elif 'postgres' in bricks or 'mysql' in bricks or 'sqlite' in bricks %}import {
+  DuplicateItemNameError,
+  countItemRecords,
+  createItemRecord,
+  deleteItemRecord,
+  findItemByName,
+  getItemById,
+  listItems as listItemRecords,
+  resetItems,
+  seedItemsIfEmpty,
+  updateItemRecord,
+} from "../repositories/sql-items.js";
 {% else %}import {
   DuplicateItemNameError,
   countItemRecords,
@@ -37,8 +50,8 @@ export class HttpError extends Error {
   }
 }
 
-{% if 'mongodb' not in bricks %}// Seed demo data so a fresh project shows real data immediately.
-// (With MongoDB, src/index.js seeds after connecting instead.)
+{% if 'mongodb' not in bricks and 'postgres' not in bricks and 'mysql' not in bricks and 'sqlite' not in bricks %}// Seed demo data so a fresh project shows real data immediately.
+// (With a database, src/index.js seeds after connecting instead.)
 await seedItemsIfEmpty();
 {% endif %}
 function validateName(name) {
