@@ -2,12 +2,15 @@
 
 ## Install
 
-Requires Python 3.10+ on Windows, macOS or Linux.
+Requires Python 3.10+ on Windows, macOS or Linux. Download the latest
+release wheel from
+[GitHub Releases](https://github.com/YesItsMool/root_bricks/releases/latest)
+or install directly:
 
 ### Windows (PowerShell)
 
 ```powershell
-py -m pip install --user root-bricks
+py -m pip install --user https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-0.2.0-py3-none-any.whl
 root-bricks --version
 root-bricks doctor
 ```
@@ -18,16 +21,16 @@ If `root-bricks` is not found, your Scripts folder is not on PATH;
 ### macOS
 
 ```bash
-python3 -m pip install --user root-bricks
-# or, isolated: brew install pipx && pipx install root-bricks
+python3 -m pip install --user https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-0.2.0-py3-none-any.whl
+# or, isolated: brew install pipx && pipx install git+https://github.com/YesItsMool/root_bricks.git@v0.2.0
 root-bricks doctor
 ```
 
 ### Linux
 
 ```bash
-python3 -m pip install --user root-bricks
-# or: pipx install root-bricks
+python3 -m pip install --user https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-0.2.0-py3-none-any.whl
+# or: pipx install git+https://github.com/YesItsMool/root_bricks.git@v0.2.0
 root-bricks doctor
 ```
 

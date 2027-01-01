@@ -1,5 +1,9 @@
 # root_bricks
 
+[![CI](https://github.com/YesItsMool/root_bricks/actions/workflows/python-package.yml/badge.svg)](https://github.com/YesItsMool/root_bricks/actions/workflows/python-package.yml)
+[![Release](https://img.shields.io/github/v/release/YesItsMool/root_bricks)](https://github.com/YesItsMool/root_bricks/releases/latest)
+[![License: GPL v3+](https://img.shields.io/badge/License-GPLv3%2B-blue.svg)](LICENSE)
+
 **One command, a complete project - frontend and backend already linked.**
 
 `root_bricks` scaffolds ready-to-run projects on **Windows, macOS and
@@ -12,14 +16,20 @@ no wiring ports and API URLs by hand.
 ## Quick start
 
 ```bash
-pip install root-bricks        # or: pipx install root-bricks
+# Install the latest release directly from GitHub
+pip install https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-0.2.0-py3-none-any.whl
+# Or via git (also works with pipx install):
+# pip install git+https://github.com/YesItsMool/root_bricks.git@v0.2.0
+
 root-bricks list               # see templates
 root-bricks create mern my-shop --git
 cd my-shop
 ```
 
 Windows PowerShell, macOS and Linux are all supported; see
-[docs/USAGE.md](docs/USAGE.md) for per-OS install and run instructions.
+[docs/USAGE.md](docs/USAGE.md) for per-OS install and run instructions
+(PyPI publishing via Trusted Publishing is configured and will go live
+once enabled by the maintainer).
 
 ## Templates
 
