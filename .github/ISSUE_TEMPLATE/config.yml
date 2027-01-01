@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation Website
+    url: https://yesitsmool.github.io/root_bricks/
+    about: Browse setup guides, CLI reference, all 9 templates, and troubleshooting.
+  - name: Security Vulnerability (Private)
+    url: https://github.com/YesItsMool/root_bricks/security
+    about: Please report security issues privately via Security Advisories.

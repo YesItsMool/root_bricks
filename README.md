@@ -1,6 +1,7 @@
 # root_bricks
 
 [![CI](https://github.com/YesItsMool/root_bricks/actions/workflows/python-package.yml/badge.svg)](https://github.com/YesItsMool/root_bricks/actions/workflows/python-package.yml)
+[![Docs](https://img.shields.io/badge/Docs-GitHub%20Pages-2563eb)](https://yesitsmool.github.io/root_bricks/)
 [![Release](https://img.shields.io/github/v/release/YesItsMool/root_bricks)](https://github.com/YesItsMool/root_bricks/releases/latest)
 [![License: GPL v3+](https://img.shields.io/badge/License-GPLv3%2B-blue.svg)](LICENSE)
 
@@ -12,14 +13,19 @@ licence, `.env.example`, tests and exact run steps - no template hunting,
 no wiring ports and API URLs by hand.
 
 > Status: beta (0.2.0). Built by Mulchand Chandravanshi.
+> **[Live Docs Website](https://yesitsmool.github.io/root_bricks/)** &bull;
+> **[Complete Manual PDF (14 pages)](https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-v0.2.0-Complete-Manual.pdf)** &bull;
+> **[Quick Reference PDF (2 pages)](https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-v0.2.0-Quick-Reference.pdf)**
 
 ## Quick start
 
 ```bash
 # Install the latest release directly from GitHub
 pip install https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-0.2.0-py3-none-any.whl
-# Or via git (also works with pipx install):
-# pip install git+https://github.com/YesItsMool/root_bricks.git@v0.2.0
+
+# Or isolated via pipx / uv:
+# pipx install git+https://github.com/YesItsMool/root_bricks.git@v0.2.0
+# uv tool install git+https://github.com/YesItsMool/root_bricks.git@v0.2.0
 
 root-bricks list               # see templates
 root-bricks create mern my-shop --git
@@ -27,9 +33,17 @@ cd my-shop
 ```
 
 Windows PowerShell, macOS and Linux are all supported; see
-[docs/USAGE.md](docs/USAGE.md) for per-OS install and run instructions
-(PyPI publishing via Trusted Publishing is configured and will go live
-once enabled by the maintainer).
+[docs/USAGE.md](docs/USAGE.md) or the [live docs site](https://yesitsmool.github.io/root_bricks/)
+for per-OS install and run instructions (PyPI Trusted Publishing is configured
+in CI and will go live once the maintainer's PyPI account verification clears).
+
+## Screenshots
+
+![root_bricks CLI Overview](https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/01-cli-overview.png)
+
+![Linked MERN Scaffold](https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/02-mern-scaffold-and-linking.png)
+
+More screenshots (all 9 templates verified, safety checks, and the 12/12 Linux/Windows/macOS CI matrix) are on the [v0.2.0 Release page](https://github.com/YesItsMool/root_bricks/releases/tag/v0.2.0).
 
 ## Templates
 

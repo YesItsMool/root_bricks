@@ -1,0 +1,670 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>root_bricks v0.2.0 — Cross-Platform Project Scaffolding Docs</title>
+<meta name="description" content="Official documentation for root_bricks v0.2.0: scaffold linked full-stack projects on Windows, macOS, and Linux with one command.">
+<style>
+:root {
+  --bg: #f8fafc; --surface: #ffffff; --surface-2: #f1f5f9;
+  --text: #0f172a; --muted: #475569; --border: #e2e8f0;
+  --accent: #2563eb; --accent-soft: #eff6ff; --code-bg: #0f172a; --code-fg: #e2e8f0;
+}
+[data-theme="dark"] {
+  --bg: #0b1120; --surface: #0f172a; --surface-2: #1e293b;
+  --text: #f1f5f9; --muted: #94a3b8; --border: #263449;
+  --accent: #60a5fa; --accent-soft: rgba(59,130,246,.14); --code-bg: #020617; --code-fg: #e2e8f0;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  background: var(--bg); color: var(--text); line-height: 1.62;
+  transition: background .2s, color .2s;
+}
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.nav {
+  position: sticky; top: 0; z-index: 30;
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  padding: 11px 24px;
+  background: var(--surface); border-bottom: 1px solid var(--border);
+}
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 16.5px; color: var(--text); white-space: nowrap; }
+.nav-right { display: flex; align-items: center; gap: 10px; }
+.search {
+  padding: 7px 12px; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--bg); color: var(--text); width: 220px; font-size: 13px;
+}
+.iconbtn {
+  padding: 6px 11px; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface-2); color: var(--text); cursor: pointer; font-size: 13px; font-weight: 600;
+  white-space: nowrap;
+}
+.iconbtn:hover { border-color: var(--accent); }
+.gh-link {
+  padding: 6px 12px; border-radius: 8px; background: var(--text); color: var(--bg);
+  font-size: 13px; font-weight: 700; white-space: nowrap;
+}
+.gh-link:hover { opacity: .88; text-decoration: none; }
+.layout {
+  display: grid; grid-template-columns: 245px minmax(0, 1fr);
+  max-width: 1340px; margin: 0 auto; gap: 26px; padding: 22px 24px 64px;
+}
+aside {
+  position: sticky; top: 72px; align-self: start;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px;
+}
+aside h4 {
+  font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em;
+  color: var(--muted); margin: 12px 0 5px 6px;
+}
+aside h4:first-child { margin-top: 2px; }
+aside a {
+  display: block; padding: 5px 8px; border-radius: 6px;
+  color: var(--muted); font-size: 13.5px; font-weight: 500;
+}
+aside a:hover { background: var(--accent-soft); color: var(--accent); text-decoration: none; }
+main { min-width: 0; }
+section {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 14px; padding: 26px 28px; margin-bottom: 20px;
+  scroll-margin-top: 76px;
+}
+.hero {
+  background: radial-gradient(circle at 85% 20%, #1d4ed8 0%, #0f172a 55%, #020617 100%) !important;
+  color: #f8fafc !important; border: none !important; padding: 38px 34px !important;
+}
+.hero p { color: #cbd5e1; max-width: 680px; font-size: 16px; }
+.hero-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+.pill-blue { background: #e0f2fe; color: #0369a1; }
+.pill-green { background: rgba(34,197,94,.18); color: #4ade80; border: 1px solid rgba(34,197,94,.35); }
+.pill-sky { background: rgba(56,189,248,.16); color: #7dd3fc; border: 1px solid rgba(56,189,248,.35); }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 20px; }
+.stat { background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.14); border-radius: 10px; padding: 12px 14px; }
+.stat b { display: block; font-size: 21px; color: #f8fafc; }
+.stat span { font-size: 12px; color: #94a3b8; }
+h1 { font-size: clamp(26px, 4vw, 38px); line-height: 1.12; letter-spacing: -.025em; margin-bottom: 12px; color: inherit; }
+h2 { font-size: 22px; letter-spacing: -.015em; margin-bottom: 10px; color: var(--text); }
+h3 { font-size: 16px; margin: 14px 0 6px; color: var(--text); }
+p { color: var(--muted); margin-bottom: 10px; }
+.codewrap { position: relative; margin: 10px 0; }
+.codewrap pre {
+  background: var(--code-bg); color: var(--code-fg);
+  padding: 14px 70px 14px 14px; border-radius: 10px;
+  overflow-x: auto; font-size: 12.6px; line-height: 1.55;
+  border: 1px solid #1e293b;
+}
+.copybtn {
+  position: absolute; top: 9px; right: 9px;
+  background: #1e293b; color: #cbd5e1; border: 1px solid #334155;
+  border-radius: 6px; padding: 3px 9px; font-size: 11px; cursor: pointer; font-weight: 600;
+}
+.copybtn:hover { background: #2563eb; color: #fff; border-color: #2563eb; }
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 6px; }
+.tab {
+  padding: 6px 14px; border: 1px solid var(--border); background: var(--surface-2);
+  color: var(--text); border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 13px;
+}
+.tab.active { background: #2563eb; color: #fff; border-color: #2563eb; }
+.tabpanel { display: none; } .tabpanel.active { display: block; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin-top: 12px; }
+.tcard {
+  border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+  background: var(--bg); min-width: 0;
+}
+.tcard-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+.tcard-head code { font-size: 15px; font-weight: 800; color: var(--text); }
+.meta-line { font-size: 12.5px; color: var(--muted); margin-bottom: 6px; }
+details summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--accent); margin-top: 6px; }
+.tree {
+  background: var(--code-bg); color: #cbd5e1; padding: 10px; border-radius: 8px;
+  margin-top: 8px; font-size: 11.8px; overflow-x: auto; line-height: 1.5;
+}
+.shot {
+  width: 100%; border-radius: 10px; border: 1px solid var(--border);
+  display: block; margin: 12px 0 6px;
+}
+.cap { font-size: 12px; color: var(--muted); text-align: center; margin-bottom: 8px; }
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; margin: 10px 0; }
+th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { background: var(--surface-2); font-weight: 700; color: var(--text); }
+.tbl-wrap { overflow-x: auto; }
+.callout {
+  border-left: 4px solid var(--accent); background: var(--accent-soft);
+  padding: 11px 14px; border-radius: 0 8px 8px 0; margin: 12px 0; font-size: 13.5px;
+}
+.dl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
+.dl-card {
+  border: 1px solid var(--border); border-radius: 11px; padding: 14px;
+  background: var(--bg); display: block; color: var(--text);
+}
+.dl-card:hover { border-color: var(--accent); text-decoration: none; }
+.dl-card b { display: block; font-size: 14px; color: var(--accent); margin-bottom: 4px; }
+.dl-card span { font-size: 12.5px; color: var(--muted); }
+footer {
+  text-align: center; padding: 24px 16px; color: var(--muted);
+  font-size: 13px; border-top: 1px solid var(--border); background: var(--surface);
+}
+@media (max-width: 920px) {
+  .layout { grid-template-columns: 1fr; padding: 12px; gap: 14px; }
+  aside { position: static; order: 2; }
+  main { order: 1; }
+  section { padding: 18px 16px; }
+  .hero { padding: 24px 18px !important; }
+  .grid, .dl-grid { grid-template-columns: 1fr; }
+  .nav { flex-wrap: wrap; padding: 10px 14px; }
+  .nav-right { width: 100%; flex-wrap: wrap; }
+  .search { flex: 1; min-width: 140px; width: auto; }
+  code { word-break: break-word; }
+}
+</style>
+</head>
+<body>
+<header class="nav">
+  <a class="brand" href="#intro"><svg width="30" height="30" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <rect width="36" height="36" rx="9" fill="url(#rbG)"/>
+  <rect x="7" y="19" width="10" height="9" rx="2" fill="#f8fafc"/>
+  <rect x="19" y="19" width="10" height="9" rx="2" fill="#7dd3fc"/>
+  <rect x="13" y="8" width="10" height="9" rx="2" fill="#fbbf24"/>
+  <defs><linearGradient id="rbG" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse"><stop stop-color="#0f172a"/><stop offset="1" stop-color="#2563eb"/></linearGradient></defs>
+</svg><span>root_bricks</span><span class="pill pill-blue">v0.2.0</span></a>
+  <div class="nav-right">
+    <input class="search" type="search" placeholder="Search docs &amp; templates..." oninput="filterDocs(this.value)" aria-label="Search documentation">
+    <button class="iconbtn" onclick="toggleTheme()" id="themeBtn" aria-label="Toggle color theme">Dark</button>
+    <a class="gh-link" href="https://github.com/YesItsMool/root_bricks">GitHub</a>
+  </div>
+</header>
+
+<div class="layout">
+  <aside>
+    <h4>Getting Started</h4>
+    <a href="#intro">Overview</a>
+    <a href="#downloads">Manual PDF Set</a>
+    <a href="#install">Install (Win / Mac / Linux)</a>
+    <a href="#architecture">Architecture</a>
+    <h4>Scaffolding</h4>
+    <a href="#cli">CLI Reference</a>
+    <a href="#mern">Linked MERN Guide</a>
+    <a href="#templates">All 9 Templates</a>
+    <a href="#verify">Verification</a>
+    <h4>Advanced &amp; Ops</h4>
+    <a href="#safety">Safety &amp; Custom</a>
+    <a href="#legacy">Legacy Stack-Picker</a>
+    <a href="#cicd">CI/CD &amp; PyPI</a>
+    <a href="#faq">FAQ &amp; License</a>
+  </aside>
+
+  <main>
+    <section class="hero" id="intro">
+      <div class="hero-badges">
+        <span class="pill pill-sky">Beta v0.2.0</span>
+        <span class="pill pill-green">12/12 CI Passing (Linux &bull; Windows &bull; macOS)</span>
+        <span class="pill pill-sky">GPL-3.0-or-later</span>
+      </div>
+      <h1>One command, a complete project — frontend &amp; backend already linked.</h1>
+      <p>Scaffold ready-to-run projects across Windows, macOS, and Linux with matching ports, CORS, <code>.env.example</code> placeholders, tests, license, and <code>.root-bricks.json</code> answers file. Zero remote hooks.</p>
+      <div class="codewrap"><button class="copybtn" onclick="copyCode(this)">Copy</button><pre>pip install https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-0.2.0-py3-none-any.whl
+root-bricks list
+root-bricks create mern my-shop --git</pre></div>
+      <div class="stats">
+        <div class="stat"><b>9</b><span>Built-in templates</span></div>
+        <div class="stat"><b>3 OSes</b><span>Python 3.10–3.13</span></div>
+        <div class="stat"><b>222</b><span>Passing tests</span></div>
+        <div class="stat"><b>0</b><span>Remote hooks</span></div>
+      </div>
+    </section>
+
+    <section id="downloads" class="searchable" data-q="pdf manual download cheat sheet quick reference offline website screenshots zip wheel">
+      <h2>Manual PDF Set &amp; Release Downloads</h2>
+      <p>Everything in this site is also packaged as downloadable PDFs, an offline single-file HTML portal, and bundled screenshots on <a href="https://github.com/YesItsMool/root_bricks/releases/tag/v0.2.0">GitHub Release v0.2.0</a>.</p>
+      <div class="dl-grid">
+        <a class="dl-card" href="https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-v0.2.0-Complete-Manual.pdf"><b>Complete Manual (PDF)</b><span>14-page website-style guide (4.1 MB)</span></a>
+        <a class="dl-card" href="https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-v0.2.0-Quick-Reference.pdf"><b>Quick Reference (PDF)</b><span>2-page printable cheat sheet (92 KB)</span></a>
+        <a class="dl-card" href="https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-v0.2.0-Manual-Website.html"><b>Offline Website (HTML)</b><span>Self-contained single file (6.5 MB)</span></a>
+        <a class="dl-card" href="https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-v0.2.0-Screenshots.zip"><b>Screenshots Bundle (ZIP)</b><span>5 high-DPI PNG captures (4.7 MB)</span></a>
+      </div>
+    </section>
+
+    <section id="install" class="searchable" data-q="install windows powershell macos linux pipx uv wheel doctor">
+      <h2>Installation (Windows, macOS &amp; Linux)</h2>
+      <p>Requires Python 3.10+. Runtime dependency: <code>jinja2&gt;=3.0.0</code> only.</p>
+      <div class="tabs">
+        <button class="tab active" onclick="openTab('win',this)">Windows (PowerShell)</button>
+        <button class="tab" onclick="openTab('mac',this)">macOS</button>
+        <button class="tab" onclick="openTab('lin',this)">Linux</button>
+      </div>
+      <div id="win" class="tabpanel active codewrap"><button class="copybtn" onclick="copyCode(this)">Copy</button><pre>py -m pip install --user https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-0.2.0-py3-none-any.whl
+# Or with uv / pipx:
+# uv tool install git+https://github.com/YesItsMool/root_bricks.git@v0.2.0
+root-bricks --version
+root-bricks doctor</pre></div>
+      <div id="mac" class="tabpanel codewrap"><button class="copybtn" onclick="copyCode(this)">Copy</button><pre>python3 -m pip install --user https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-0.2.0-py3-none-any.whl
+# Or isolated: pipx install git+https://github.com/YesItsMool/root_bricks.git@v0.2.0
+# Or with uv:  uv tool install git+https://github.com/YesItsMool/root_bricks.git@v0.2.0
+root-bricks doctor</pre></div>
+      <div id="lin" class="tabpanel codewrap"><button class="copybtn" onclick="copyCode(this)">Copy</button><pre>python3 -m pip install --user https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-0.2.0-py3-none-any.whl
+# Or isolated: pipx install git+https://github.com/YesItsMool/root_bricks.git@v0.2.0
+# Or with uv:  uv tool install git+https://github.com/YesItsMool/root_bricks.git@v0.2.0
+root-bricks doctor</pre></div>
+      <div class="callout">PyPI Trusted Publishing (OIDC) is pre-configured in CI. Until the maintainer's PyPI account verification clears, install directly from the public GitHub Release wheel or <code>git+https://github.com/YesItsMool/root_bricks.git@v0.2.0</code>.</div>
+      <img class="shot" loading="lazy" src="https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/01-cli-overview.png" alt="root_bricks CLI overview showing version, list, and doctor">
+      <div class="cap">Real captured output from the released v0.2.0 wheel.</div>
+    </section>
+
+    <section id="architecture" class="searchable" data-q="architecture layout scaffold engine legacy generator">
+      <h2>System Architecture</h2>
+      <p>The modern pure-<code>pathlib</code> v2 scaffolding engine lives alongside the original Jinja2 stack-picker under a single CLI entry point.</p>
+      <svg viewBox="0 0 820 176" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block;" role="img" aria-label="root_bricks architecture diagram">
+  <defs><marker id="aA" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#4f46e5"/></marker></defs>
+  <rect x="8" y="26" width="155" height="120" rx="12" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+  <text x="85" y="51" text-anchor="middle" font-size="11" font-weight="700" fill="#1d4ed8">USER CLI</text>
+  <text x="85" y="75" text-anchor="middle" font-size="10.5" font-family="ui-monospace,monospace" fill="#0f172a">root-bricks create</text>
+  <text x="85" y="93" text-anchor="middle" font-size="10.5" font-family="ui-monospace,monospace" fill="#0f172a">root-bricks list</text>
+  <text x="85" y="111" text-anchor="middle" font-size="10.5" font-family="ui-monospace,monospace" fill="#0f172a">root-bricks doctor</text>
+  <text x="85" y="129" text-anchor="middle" font-size="10.5" font-family="ui-monospace,monospace" fill="#475569">root-bricks run</text>
+  <line x1="163" y1="86" x2="210" y2="86" stroke="#4f46e5" stroke-width="2" marker-end="url(#aA)"/>
+  <rect x="214" y="18" width="182" height="136" rx="12" fill="#eef2ff" stroke="#818cf8" stroke-width="1.5"/>
+  <text x="305" y="42" text-anchor="middle" font-size="11" font-weight="700" fill="#4338ca">CLI DISPATCH &amp; CONFIG</text>
+  <text x="305" y="65" text-anchor="middle" font-size="10.2" fill="#1e293b">cli/app.py (v2 commands)</text>
+  <text x="305" y="85" text-anchor="middle" font-size="10.2" fill="#1e293b">cli/commands.py (legacy)</text>
+  <text x="305" y="105" text-anchor="middle" font-size="10.2" fill="#1e293b">cli/interactive.py (wizard)</text>
+  <rect x="234" y="118" width="142" height="24" rx="6" fill="#fff" stroke="#c7d2fe"/>
+  <text x="305" y="134" text-anchor="middle" font-size="10" font-family="ui-monospace,monospace" fill="#4338ca">root-bricks.json</text>
+  <line x1="396" y1="65" x2="443" y2="59" stroke="#4f46e5" stroke-width="2" marker-end="url(#aA)"/>
+  <line x1="396" y1="109" x2="443" y2="117" stroke="#4f46e5" stroke-width="2" marker-end="url(#aA)"/>
+  <rect x="447" y="16" width="176" height="72" rx="12" fill="#ecfdf5" stroke="#6ee7b7" stroke-width="1.5"/>
+  <text x="535" y="39" text-anchor="middle" font-size="10.5" font-weight="700" fill="#047857">v2 SCAFFOLD ENGINE</text>
+  <text x="535" y="58" text-anchor="middle" font-size="9.8" fill="#065f46">pathlib &bull; UTF-8 &bull; LF &bull; safe names</text>
+  <text x="535" y="74" text-anchor="middle" font-size="9.8" fill="#065f46">9 built-in + --template-dir</text>
+  <rect x="447" y="99" width="176" height="60" rx="12" fill="#fefce8" stroke="#fde047" stroke-width="1.5"/>
+  <text x="535" y="121" text-anchor="middle" font-size="10.5" font-weight="700" fill="#a16207">LEGACY GENERATOR</text>
+  <text x="535" y="138" text-anchor="middle" font-size="9.8" fill="#713f12">4 FE &times; 5 BE &times; 4 DB (Jinja2)</text>
+  <text x="535" y="152" text-anchor="middle" font-size="9.2" fill="#713f12">core/project_generator.py</text>
+  <line x1="623" y1="52" x2="665" y2="72" stroke="#4f46e5" stroke-width="2" marker-end="url(#aA)"/>
+  <line x1="623" y1="129" x2="665" y2="102" stroke="#4f46e5" stroke-width="2" marker-end="url(#aA)"/>
+  <rect x="669" y="26" width="143" height="120" rx="12" fill="#0f172a" stroke="#334155" stroke-width="1.5"/>
+  <text x="740" y="51" text-anchor="middle" font-size="11" font-weight="700" fill="#7dd3fc">OUTPUT PROJECT</text>
+  <text x="740" y="73" text-anchor="middle" font-size="10.2" fill="#f8fafc">README &bull; .gitignore</text>
+  <text x="740" y="91" text-anchor="middle" font-size="10.2" fill="#f8fafc">LICENSE &bull; .env.example</text>
+  <text x="740" y="109" text-anchor="middle" font-size="10.2" fill="#4ade80">.root-bricks.json</text>
+  <text x="740" y="127" text-anchor="middle" font-size="10.2" fill="#fbbf24">Tests &amp; Linked Config</text>
+</svg>
+    </section>
+
+    <section id="cli" class="searchable" data-q="cli commands flags list create init new doctor validate dry-run force git config">
+      <h2>CLI Command Reference</h2>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th>Command</th><th>Description</th><th>Notes</th></tr></thead>
+        <tbody>
+          <tr><td><code>root-bricks list</code></td><td>Show all 9 built-in templates.</td><td>Exit 0</td></tr>
+          <tr><td><code>root-bricks create &lt;template&gt; &lt;name&gt;</code></td><td>Scaffold project non-interactively.</td><td>Aliases: <code>init</code>, <code>new</code></td></tr>
+          <tr><td><code>root-bricks create</code></td><td>Interactive project creation wizard.</td><td>Exit 2 if non-TTY</td></tr>
+          <tr><td><code>root-bricks doctor</code></td><td>Check Python, git, node, npm &amp; cwd writability.</td><td>Node optional</td></tr>
+          <tr><td><code>root-bricks validate [path]</code></td><td>Check README, .gitignore, JSON, Python &amp; tokens.</td><td>Default: <code>.</code></td></tr>
+          <tr><td><code>root-bricks run --project_name ...</code></td><td>Legacy full-stack stack-picker generator.</td><td><code>run</code> optional</td></tr>
+          <tr><td><code>root-bricks interactive</code></td><td>Legacy interactive stack-picker wizard.</td><td>See Legacy section</td></tr>
+        </tbody>
+      </table></div>
+      <h3>Flags for <code>create</code> / <code>init</code> / <code>new</code></h3>
+      <div class="codewrap"><button class="copybtn" onclick="copyCode(this)">Copy</button><pre>root-bricks create mern my-shop -o ./projects --author "Mulchand" --license MIT --git
+root-bricks create fastapi my-api --dry-run          # preview without writing
+root-bricks create flask my-app --force              # overwrite inside non-empty dir
+root-bricks create custom my-svc --template-dir ./my-template --config ./root-bricks.json</pre></div>
+    </section>
+
+    <section id="mern" class="searchable" data-q="mern react vite express cors port 5173 5000 api health">
+      <h2>Linked MERN Full-Stack Guide</h2>
+      <p>The flagship <code>mern</code> template wires an Express API (<code>:5000</code>) and React/Vite frontend (<code>:5173</code>) with matching CORS origin, <code>/api/health</code> route, and <code>.env.example</code> templates.</p>
+      <svg viewBox="0 0 820 128" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block;" role="img" aria-label="Linked MERN port 5173 to 5000 architecture">
+  <defs><marker id="aM" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#0284c7"/></marker></defs>
+  <rect x="12" y="16" width="236" height="96" rx="12" fill="#eff6ff" stroke="#60a5fa" stroke-width="1.5"/>
+  <text x="130" y="40" text-anchor="middle" font-size="12" font-weight="700" fill="#1d4ed8">React + Vite Frontend</text>
+  <text x="130" y="62" text-anchor="middle" font-size="11" font-family="ui-monospace,monospace" fill="#0f172a">http://127.0.0.1:5173</text>
+  <text x="130" y="82" text-anchor="middle" font-size="10" fill="#475569">frontend/vite.config.js &bull; App.jsx</text>
+  <text x="130" y="99" text-anchor="middle" font-size="9.6" fill="#0369a1">VITE_API_URL=http://127.0.0.1:5000</text>
+  <line x1="248" y1="64" x2="364" y2="64" stroke="#0284c7" stroke-width="2.2" marker-end="url(#aM)" marker-start="url(#aM)"/>
+  <rect x="264" y="33" width="84" height="22" rx="11" fill="#0284c7"/>
+  <text x="306" y="48" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">CORS Linked</text>
+  <text x="306" y="81" text-anchor="middle" font-size="9.5" font-family="ui-monospace,monospace" fill="currentColor" opacity=".8">GET /api/health</text>
+  <rect x="368" y="16" width="244" height="96" rx="12" fill="#ecfdf5" stroke="#34d399" stroke-width="1.5"/>
+  <text x="490" y="40" text-anchor="middle" font-size="12" font-weight="700" fill="#047857">Express.js Backend API</text>
+  <text x="490" y="62" text-anchor="middle" font-size="11" font-family="ui-monospace,monospace" fill="#0f172a">http://127.0.0.1:5000</text>
+  <text x="490" y="82" text-anchor="middle" font-size="10" fill="#475569">backend/src/app.js &bull; index.js</text>
+  <text x="490" y="99" text-anchor="middle" font-size="9.6" fill="#047857">CLIENT_URL=http://127.0.0.1:5173</text>
+  <line x1="612" y1="64" x2="660" y2="64" stroke="#0284c7" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#aM)"/>
+  <rect x="664" y="22" width="144" height="84" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="736" y="50" text-anchor="middle" font-size="11" font-weight="700" fill="#334155">Database Ready</text>
+  <text x="736" y="70" text-anchor="middle" font-size="10" font-family="ui-monospace,monospace" fill="#475569">MONGO_URI=</text>
+  <text x="736" y="87" text-anchor="middle" font-size="9.5" fill="#64748b">via .env.example</text>
+</svg>
+      <img class="shot" loading="lazy" src="https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/02-mern-scaffold-and-linking.png" alt="MERN scaffold and linked files screenshot">
+      <div class="cap">Live creation, validation, full 20-entry tree, wired <code>app.js</code> (port 5000), <code>vite.config.js</code> (port 5173), and <code>.root-bricks.json</code>.</div>
+    </section>
+
+    <section id="templates">
+      <h2>All 9 Built-in Templates</h2>
+      <p>Use the search box in the top bar to filter templates by name, language, or stack.</p>
+      <div class="grid">
+      <div class="tcard searchable" data-q="mern Node.js, Express, React, Vite, CORS Express API (/api/health, CORS on port 5000) wired directly to a React + Vite frontend (port 5173) with matching .env.example files and smoke tests.">
+        <div class="tcard-head">
+          <code>mern</code>
+          <span class="pill" style="background:#0284c7;color:#fff;">Full-Stack • Linked</span>
+        </div>
+        <p>Express API (/api/health, CORS on port 5000) wired directly to a React + Vite frontend (port 5173) with matching .env.example files and smoke tests.</p>
+        <div class="meta-line"><strong>Stack:</strong> Node.js, Express, React, Vite, CORS &bull; <strong>15 files</strong></div>
+        <div class="codewrap"><button class="copybtn" onclick="copyCode(this)">Copy</button><pre>root-bricks create mern my-mern
+cd my-mern
+cd backend &amp;&amp; npm install &amp;&amp; npm run dev
+cd frontend &amp;&amp; npm install &amp;&amp; npm run dev</pre></div>
+        <details>
+          <summary>View 15 generated files</summary>
+          <pre class="tree">.gitignore
+.root-bricks.json
+LICENSE
+README.md
+backend/.env.example
+backend/package.json
+backend/src/app.js
+backend/src/index.js
+backend/test/smoke.test.js
+frontend/.env.example
+frontend/index.html
+frontend/package.json
+frontend/src/App.jsx
+frontend/src/main.jsx
+frontend/vite.config.js</pre>
+        </details>
+      </div>
+    
+      <div class="tcard searchable" data-q="python-package Python 3.10+, setuptools, pytest Modern src-layout installable Python package with pyproject.toml, unit tests powered by pytest, and clean module exports.">
+        <div class="tcard-head">
+          <code>python-package</code>
+          <span class="pill" style="background:#16a34a;color:#fff;">Python • Library</span>
+        </div>
+        <p>Modern src-layout installable Python package with pyproject.toml, unit tests powered by pytest, and clean module exports.</p>
+        <div class="meta-line"><strong>Stack:</strong> Python 3.10+, setuptools, pytest &bull; <strong>7 files</strong></div>
+        <div class="codewrap"><button class="copybtn" onclick="copyCode(this)">Copy</button><pre>root-bricks create python-package my-python-package
+cd my-python-package
+pip install -e &quot;.[dev]&quot;
+pytest</pre></div>
+        <details>
+          <summary>View 7 generated files</summary>
+          <pre class="tree">.gitignore
+.root-bricks.json
+LICENSE
+README.md
+pyproject.toml
+src/demo_python_package/__init__.py
+tests/test_smoke.py</pre>
+        </details>
+      </div>
+    
+      <div class="tcard searchable" data-q="fastapi Python, FastAPI, Uvicorn, pytest FastAPI service with structured app package, /health endpoint, requirements.txt, .env.example, and starter smoke tests.">
+        <div class="tcard-head">
+          <code>fastapi</code>
+          <span class="pill" style="background:#0d9488;color:#fff;">Python • API</span>
+        </div>
+        <p>FastAPI service with structured app package, /health endpoint, requirements.txt, .env.example, and starter smoke tests.</p>
+        <div class="meta-line"><strong>Stack:</strong> Python, FastAPI, Uvicorn, pytest &bull; <strong>9 files</strong></div>
+        <div class="codewrap"><button class="copybtn" onclick="copyCode(this)">Copy</button><pre>root-bricks create fastapi my-fastapi
+cd my-fastapi
+pip install -r requirements.txt
+uvicorn app.main:app --reload</pre></div>
+        <details>
+          <summary>View 9 generated files</summary>
+          <pre class="tree">.env.example
+.gitignore
+.root-bricks.json
+LICENSE
+README.md
+app/__init__.py
+app/main.py
+requirements.txt
+tests/test_smoke.py</pre>
+        </details>
+      </div>
+    
+      <div class="tcard searchable" data-q="flask Python, Flask, pytest Flask application-factory layout with health route, config module, requirements.txt, .env.example, and starter tests.">
+        <div class="tcard-head">
+          <code>flask</code>
+          <span class="pill" style="background:#4f46e5;color:#fff;">Python • API</span>
+        </div>
+        <p>Flask application-factory layout with health route, config module, requirements.txt, .env.example, and starter tests.</p>
+        <div class="meta-line"><strong>Stack:</strong> Python, Flask, pytest &bull; <strong>9 files</strong></div>
+        <div class="codewrap"><button class="copybtn" onclick="copyCode(this)">Copy</button><pre>root-bricks create flask my-flask
+cd my-flask
+pip install -r requirements.txt
+python -m app</pre></div>
+        <details>
+          <summary>View 9 generated files</summary>
+          <pre class="tree">.env.example
+.gitignore
+.root-bricks.json
+LICENSE
+README.md
+app/__init__.py
+app/__main__.py
+requirements.txt
+tests/test_smoke.py</pre>
+        </details>
+      </div>
+    
+      <div class="tcard searchable" data-q="express Node.js, Express, CORS Clean Express.js REST API starter with src/app.js + src/index.js separation, /health endpoint, CORS, and Node smoke test.">
+        <div class="tcard-head">
+          <code>express</code>
+          <span class="pill" style="background:#ca8a04;color:#fff;">Node.js • API</span>
+        </div>
+        <p>Clean Express.js REST API starter with src/app.js + src/index.js separation, /health endpoint, CORS, and Node smoke test.</p>
+        <div class="meta-line"><strong>Stack:</strong> Node.js, Express, CORS &bull; <strong>9 files</strong></div>
+        <div class="codewrap"><button class="copybtn" onclick="copyCode(this)">Copy</button><pre>root-bricks create express my-express
+cd my-express
+npm install
+npm start</pre></div>
+        <details>
+          <summary>View 9 generated files</summary>
+          <pre class="tree">.env.example
+.gitignore
+.root-bricks.json
+LICENSE
+README.md
+package.json
+src/app.js
+src/index.js
+test/smoke.test.js</pre>
+        </details>
+      </div>
+    
+      <div class="tcard searchable" data-q="react-vite React, Vite, JavaScript/JSX React + Vite single-page application ready for fast HMR development on port 5173 with .env.example.">
+        <div class="tcard-head">
+          <code>react-vite</code>
+          <span class="pill" style="background:#2563eb;color:#fff;">Frontend • SPA</span>
+        </div>
+        <p>React + Vite single-page application ready for fast HMR development on port 5173 with .env.example.</p>
+        <div class="meta-line"><strong>Stack:</strong> React, Vite, JavaScript/JSX &bull; <strong>11 files</strong></div>
+        <div class="codewrap"><button class="copybtn" onclick="copyCode(this)">Copy</button><pre>root-bricks create react-vite my-react-vite
+cd my-react-vite
+npm install
+npm run dev</pre></div>
+        <details>
+          <summary>View 11 generated files</summary>
+          <pre class="tree">.env.example
+.gitignore
+.root-bricks.json
+LICENSE
+README.md
+index.html
+package.json
+src/App.jsx
+src/index.css
+src/main.jsx
+vite.config.js</pre>
+        </details>
+      </div>
+    
+      <div class="tcard searchable" data-q="ml Python, ML layout, notebooks Structured ML and data-science layout with data/, notebooks/, src/, models/, reports/, starter tests, and requirements.txt.">
+        <div class="tcard-head">
+          <code>ml</code>
+          <span class="pill" style="background:#7c3aed;color:#fff;">Data Science • ML</span>
+        </div>
+        <p>Structured ML and data-science layout with data/, notebooks/, src/, models/, reports/, starter tests, and requirements.txt.</p>
+        <div class="meta-line"><strong>Stack:</strong> Python, ML layout, notebooks &bull; <strong>15 files</strong></div>
+        <div class="codewrap"><button class="copybtn" onclick="copyCode(this)">Copy</button><pre>root-bricks create ml my-ml
+cd my-ml
+pip install -r requirements.txt</pre></div>
+        <details>
+          <summary>View 15 generated files</summary>
+          <pre class="tree">.gitignore
+.root-bricks.json
+LICENSE
+README.md
+data/processed/.gitkeep
+data/raw/.gitkeep
+models/.gitkeep
+notebooks/.gitkeep
+pyproject.toml
+reports/.gitkeep
+requirements.txt
+src/demo_ml/__init__.py
+src/demo_ml/features.py
+src/demo_ml/train.py
+tests/test_smoke.py</pre>
+        </details>
+      </div>
+    
+      <div class="tcard searchable" data-q="cli-tool Python, argparse, console_scripts Installable Python command-line tool with console script entry point, greet subcommand, pyproject.toml, and starter tests.">
+        <div class="tcard-head">
+          <code>cli-tool</code>
+          <span class="pill" style="background:#ea580c;color:#fff;">Python • CLI</span>
+        </div>
+        <p>Installable Python command-line tool with console script entry point, greet subcommand, pyproject.toml, and starter tests.</p>
+        <div class="meta-line"><strong>Stack:</strong> Python, argparse, console_scripts &bull; <strong>9 files</strong></div>
+        <div class="codewrap"><button class="copybtn" onclick="copyCode(this)">Copy</button><pre>root-bricks create cli-tool my-cli-tool
+cd my-cli-tool
+pip install -e .
+&lt;project-name&gt; greet world</pre></div>
+        <details>
+          <summary>View 9 generated files</summary>
+          <pre class="tree">.gitignore
+.root-bricks.json
+LICENSE
+README.md
+pyproject.toml
+src/demo_cli_tool/__init__.py
+src/demo_cli_tool/__main__.py
+src/demo_cli_tool/cli.py
+tests/test_cli.py</pre>
+        </details>
+      </div>
+    
+      <div class="tcard searchable" data-q="static-site HTML5, CSS3, Vanilla JS Minimal HTML/CSS/JS site requiring zero build tools or Node.js — run locally immediately using Python&#x27;s built-in HTTP server.">
+        <div class="tcard-head">
+          <code>static-site</code>
+          <span class="pill" style="background:#475569;color:#fff;">Web • Zero-Build</span>
+        </div>
+        <p>Minimal HTML/CSS/JS site requiring zero build tools or Node.js — run locally immediately using Python&#x27;s built-in HTTP server.</p>
+        <div class="meta-line"><strong>Stack:</strong> HTML5, CSS3, Vanilla JS &bull; <strong>7 files</strong></div>
+        <div class="codewrap"><button class="copybtn" onclick="copyCode(this)">Copy</button><pre>root-bricks create static-site my-static-site
+cd my-static-site
+python -m http.server 8000</pre></div>
+        <details>
+          <summary>View 7 generated files</summary>
+          <pre class="tree">.gitignore
+.root-bricks.json
+LICENSE
+README.md
+css/style.css
+index.html
+js/main.js</pre>
+        </details>
+      </div>
+    </div>
+    </section>
+
+    <section id="verify" class="searchable" data-q="verification tests pytest node check smoke validate">
+      <h2>Live Verification Showcase</h2>
+      <img class="shot" loading="lazy" src="https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/03-all-9-templates-verified.png" alt="All 9 templates validated and executed">
+      <div class="cap">9/9 templates validated, 9/9 generated JS files passed <code>node --check</code>, generated Python package passed <code>pytest</code>, and generated CLI tool executed cleanly.</div>
+    </section>
+
+    <section id="safety" class="searchable" data-q="safety windows reserved name con dry-run force custom template-dir tokens">
+      <h2>Safety Guarantees &amp; Custom Local Templates</h2>
+      <p>Every project name is validated against Windows filename rules (<code>CON</code>, <code>PRN</code>, <code>AUX</code>, <code>NUL</code>, <code>&lt;&gt;:&quot;/\|?*</code>, trailing dot/space) on every OS. Custom templates are strictly local directories — no remote downloads or code-executing hooks.</p>
+      <div class="codewrap"><button class="copybtn" onclick="copyCode(this)">Copy</button><pre>my-template/
+  template.json    # {"name": "internal-svc", "description": "Team starter", "notes": []}
+  files/           # tokens: __PROJECT_NAME__, __PACKAGE_NAME__, __AUTHOR__, __LICENSE__, __YEAR__, __DESCRIPTION__, __TEMPLATE__</pre></div>
+      <img class="shot" loading="lazy" src="https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/04-safety-and-legacy-cli.png" alt="Safety checks and legacy CLI help">
+    </section>
+
+    <section id="legacy" class="searchable" data-q="legacy django flask express spring php react angular vue base postgresql mysql sqlite mongodb">
+      <h2>Legacy Stack-Picker Generator</h2>
+      <p>Frontend: <strong>React, Angular, Vue, Base</strong> &bull; Backend: <strong>Django, Flask, Express, Spring, PHP</strong> &bull; Database: <strong>PostgreSQL, MySQL, SQLite, MongoDB</strong>.</p>
+      <div class="codewrap"><button class="copybtn" onclick="copyCode(this)">Copy</button><pre>root-bricks run --project_name MyApp --frontend React --backend Django --database PostgreSQL --environment production</pre></div>
+      <div class="callout">v0.2.0 fixed Windows <code>os.geteuid()</code> crashes in MySQL/MongoDB setup, cross-platform venv paths in Django, stdlib <code>zipfile</code> extraction in Spring, and <code>os.path.join</code> normalization in <code>template_renderer.py</code>. For new projects, prefer <code>root-bricks create</code>.</div>
+    </section>
+
+    <section id="cicd" class="searchable" data-q="ci cd github actions linux windows macos python 3.10 3.11 3.12 3.13 pypi trusted publishing">
+      <h2>Cross-Platform CI/CD &amp; PyPI Trusted Publishing</h2>
+      <p>Every push to <code>main</code>, PR, and published release runs <strong>ruff, pytest (222 tests), 9-template CLI smoke test, <code>python -m build</code>, <code>twine check</code>, and clean-venv wheel install</strong> across 12 OS &times; Python jobs using Node 24 actions (<code>@v7</code>).</p>
+      <img class="shot" loading="lazy" src="https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/05-ci-matrix-12-of-12.png" alt="12 of 12 GitHub Actions CI matrix passing">
+      <div class="cap">Rendered from real GitHub Actions run #53072940155 JSON.</div>
+    </section>
+
+    <section id="faq" class="searchable" data-q="faq troubleshooting license gplv3 contributing changelog">
+      <h2>FAQ, Contributing &amp; License</h2>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th>Issue</th><th>Fix</th></tr></thead>
+        <tbody>
+          <tr><td><code>root-bricks: command not found</code></td><td>Run <code>python -m root_bricks ...</code> (<code>py -m root_bricks ...</code> on Windows) or install with <code>pipx</code>/<code>uv</code>.</td></tr>
+          <tr><td><code>already exists and is not empty</code></td><td>Choose a new directory/name, or pass <code>--force</code> to overwrite template files.</td></tr>
+          <tr><td><code>Node templates fail to start</code></td><td>Run <code>root-bricks doctor</code>; Node.js/npm is required only for JS templates.</td></tr>
+        </tbody>
+      </table></div>
+      <p>Licensed under <strong>GNU General Public License v3.0 or later (<code>GPL-3.0-or-later</code>)</strong>. Copyright (C) 2024–2026 Mulchand Chandravanshi &amp; Harshit Sahu. Source: <a href="https://github.com/YesItsMool/root_bricks">github.com/YesItsMool/root_bricks</a>.</p>
+    </section>
+  </main>
+</div>
+
+<footer>
+  root_bricks v0.2.0 &bull; <a href="https://github.com/YesItsMool/root_bricks">GitHub</a> &bull; <a href="https://github.com/YesItsMool/root_bricks/releases/tag/v0.2.0">Releases</a> &bull; <a href="https://github.com/YesItsMool/root_bricks/issues">Issues</a> &bull; GPL-3.0-or-later
+</footer>
+
+<script>
+function openTab(id, btn) {
+  document.querySelectorAll('.tabpanel').forEach(e => e.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(e => e.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  btn.classList.add('active');
+}
+function copyCode(btn) {
+  navigator.clipboard.writeText(btn.nextElementSibling.innerText).then(() => {
+    btn.textContent = 'Copied!';
+    setTimeout(() => btn.textContent = 'Copy', 1200);
+  });
+}
+function filterDocs(q) {
+  q = q.trim().toLowerCase();
+  document.querySelectorAll('.searchable').forEach(el => {
+    const hay = ((el.dataset.q || '') + ' ' + el.innerText).toLowerCase();
+    el.style.display = (!q || hay.includes(q)) ? '' : 'none';
+  });
+}
+function toggleTheme() {
+  const root = document.documentElement;
+  const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+  root.setAttribute('data-theme', next);
+  document.getElementById('themeBtn').textContent = next === 'dark' ? 'Light' : 'Dark';
+  try { localStorage.setItem('rb-theme', next); } catch (e) {}
+}
+try {
+  const saved = localStorage.getItem('rb-theme');
+  if (saved) {
+    document.documentElement.setAttribute('data-theme', saved);
+    document.getElementById('themeBtn').textContent = saved === 'dark' ? 'Light' : 'Dark';
+  }
+} catch (e) {}
+</script>
+</body>
+</html>
