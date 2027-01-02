@@ -140,7 +140,7 @@ def test_flask_sqlite_preset_wiring() -> None:
     compose = yaml.safe_load(contents["docker-compose.yml"])
     backend = compose["services"]["backend"]
     assert backend["environment"]["DATABASE_URL"] == (
-        "sqlite:///./data/app.db"
+        "${DATABASE_URL:-sqlite:///./data/app.db}"
     )
     assert "sqlite_data:/app/data" in backend["volumes"]
 

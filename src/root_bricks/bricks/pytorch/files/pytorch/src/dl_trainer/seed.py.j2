@@ -30,6 +30,8 @@ def set_seed(
         raise ValueError(f"seed must be between 0 and {_MAX_SEED}, got {seed}")
 
     random.seed(seed)
+    # Setting PYTHONHASHSEED at runtime only affects future child processes,
+    # not the current Python interpreter's already-initialized hash seed.
     os.environ["PYTHONHASHSEED"] = str(seed)
     applied: dict[str, bool] = {
         "python": True,

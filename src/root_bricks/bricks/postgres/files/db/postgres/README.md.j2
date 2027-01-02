@@ -15,7 +15,7 @@ scratch: `docker compose down -v && docker compose up --build`.
 ## Local PostgreSQL
 
 ```bash
-createdb {{ package_name }}
+createdb {{ project_slug }}
 psql "{{ database_url }}" -f db/postgres/init.sql
 ```
 

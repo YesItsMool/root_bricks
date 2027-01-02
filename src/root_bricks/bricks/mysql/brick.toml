@@ -5,7 +5,7 @@ category = "database"
 description = "MySQL schema, indexes and seed data for the items table; Django ORM wiring via DATABASE_URL."
 requires = ["base"]
 conflicts = []
-provides = ["primary-database", "database", "mysql"]
+provides = ["primary-database", "database", "sql", "mysql"]
 exclusive = ["primary-database"]
 tags = ["database", "sql", "mysql"]
 

@@ -118,18 +118,19 @@ def main(argv: list[str] | None = None) -> int:
     """CLI entry point printing predictions as JSON."""
     parser = build_arg_parser()
     args = parser.parse_args(argv)
-    if args.inputs_file is not None:
-        raw_inputs = json.loads(Path(args.inputs_file).read_text(encoding="utf-8"))
-    else:
-        raw_inputs = json.loads(args.inputs)
     try:
+        raw_inputs = (
+            json.loads(Path(args.inputs_file).read_text(encoding="utf-8"))
+            if args.inputs_file is not None
+            else json.loads(args.inputs)
+        )
         predictor = Predictor.from_checkpoint(
             args.checkpoint,
             device=args.device,
             verify=not args.no_verify,
         )
         result = predictor.predict(raw_inputs)
-    except TorchMissingError as exc:
+    except (TorchMissingError, ValueError, OSError, json.JSONDecodeError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
     print(json.dumps(result.to_dict(), indent=2))

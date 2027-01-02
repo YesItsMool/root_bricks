@@ -4,7 +4,8 @@ Precedence, lowest to highest (later sources override earlier ones by
 brick name, with a note recorded in :attr:`Registry.notes`):
 
 1. built-in bricks shipped with the package,
-2. ``root_bricks.bricks`` entry points (installed plugins),
+2. ``root_bricks.bricks`` entry points (installed plugins; opt-in via
+   ``include_entry_points=True`` / ``--allow-plugins``),
 3. directories from ``ROOT_BRICKS_BRICK_PATHS`` (``os.pathsep`` separated),
 4. directories passed explicitly to the constructor.
 
@@ -43,7 +44,7 @@ class Registry:
         brick_dirs: Sequence[Path] = (),
         *,
         include_builtin: bool = True,
-        include_entry_points: bool = True,
+        include_entry_points: bool = False,
         include_env: bool = True,
     ) -> None:
         self._bricks: dict[str, Brick] = {}

@@ -4,7 +4,8 @@ AI-tool guidance:
 - Keep training execution behind ``if __name__ == "__main__":`` so Windows
   process spawning works safely if ``num_workers > 0`` is enabled.
 - Enable ``pin_memory`` and ``torch.amp.autocast`` on CUDA only; CPU and MPS
-  do not benefit from CUDA-only AMP assumptions.
+  do not benefit from CUDA-only AMP assumptions. If switching CUDA autocast
+  to fp16, pair it with ``torch.amp.GradScaler("cuda")`` to avoid underflow.
 - Never hardcode ``.cuda()``; resolve compute targets with ``resolve_device()``.
 """
 
@@ -134,6 +135,8 @@ class Trainer:
                 batch_x = batch_x.to(device_str)
                 batch_y = batch_y.to(device_str)
                 optimizer.zero_grad(set_to_none=True)
+                # If switching CUDA autocast to fp16, wrap backward/step with
+                # torch.amp.GradScaler("cuda") to prevent gradient underflow.
                 with _autocast_context(torch, device_str, self.config.use_amp):
                     logits = model(batch_x)
                     loss = criterion(logits, batch_y)
@@ -200,10 +203,10 @@ def main(argv: list[str] | None = None) -> int:
     """CLI entry point returning a POSIX-style exit status code."""
     parser = build_arg_parser()
     args = parser.parse_args(argv)
-    config = _apply_overrides(load_config(args.config), args)
     try:
+        config = _apply_overrides(load_config(args.config), args)
         result = Trainer(config).train()
-    except TorchMissingError as exc:
+    except (TorchMissingError, ValueError, OSError, json.JSONDecodeError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
     print(json.dumps(result.to_dict(), indent=2))

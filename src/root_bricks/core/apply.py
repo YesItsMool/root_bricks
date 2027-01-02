@@ -9,9 +9,11 @@ Semantics:
   writes manifest + lockfile last;
 - on any write failure, restores backups, deletes files it created,
   removes directories it created, and raises :class:`ApplyError`;
-- runs ``post_apply`` hooks after a successful write; a hook failure
-  raises :class:`ApplyError` but the generated files stay (the error
-  message and ``error.result`` say exactly what was written).
+- runs ``post_apply`` hooks after a successful write only when
+  ``run_hooks=True`` (explicit opt-in); otherwise records the count in
+  ``ApplyResult.skipped_hooks``. A hook failure raises :class:`ApplyError`
+  but the generated files stay (the error message and ``error.result`` say
+  exactly what was written).
 """
 
 from __future__ import annotations
@@ -25,6 +27,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ..errors import ApplyError
+from .hooks import collect_hooks
 from .hooks import run_hooks as _run_hooks
 from .manifest import (
     hash_file,
@@ -49,13 +52,14 @@ class ApplyResult:
     hooks_run: tuple[str, ...] = ()
     lockfile_path: Path | None = None
     bricks: tuple[str, ...] = ()
+    skipped_hooks: int = 0
 
 
 def apply_plan(
     plan: Plan,
     *,
     force: bool = False,
-    run_hooks: bool = True,
+    run_hooks: bool = False,
 ) -> ApplyResult:
     """Apply ``plan`` to ``plan.target`` transactionally."""
     hooks_enabled = run_hooks
@@ -120,9 +124,12 @@ def apply_plan(
         except ApplyError as exc:
             raise ApplyError(
                 f"{exc} (generated files were written to {target} and remain "
-                "in place; fix the hook and re-run, or use --no-hooks)",
+                "in place; fix the hook and re-run, or omit --allow-hooks / "
+                "pass --no-hooks)",
                 result=result,
             ) from exc
+    else:
+        result.skipped_hooks = len(collect_hooks(plan.resolution.bricks, "post_apply"))
     return result
 
 

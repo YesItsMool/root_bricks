@@ -5,7 +5,7 @@ category = "database"
 description = "PostgreSQL schema, indexes and seed data for the items table."
 requires = ["base"]
 conflicts = []
-provides = ["primary-database", "database", "postgres"]
+provides = ["primary-database", "database", "sql", "postgres"]
 exclusive = ["primary-database"]
 tags = ["database", "sql", "postgres"]
 

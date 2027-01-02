@@ -11,15 +11,15 @@ tags = ["docker", "compose", "infra"]
 
 [[conditional]]
 path = "backend/Dockerfile"
-when = "'fastapi' in bricks or 'express' in bricks or 'django' in bricks or 'flask' in bricks or 'nestjs' in bricks"
+when = "'backend' in capabilities"
 
 [[conditional]]
 path = "frontend/Dockerfile"
-when = "'react-vite' in bricks or 'vue' in bricks or 'nextjs' in bricks"
+when = "'frontend' in capabilities"
 
 [[conditional]]
 path = "frontend/nginx.conf"
-when = "'react-vite' in bricks or 'vue' in bricks"
+when = "'vite' in capabilities"
 
 [[conditional]]
 path = "ml/Dockerfile"

@@ -5,7 +5,7 @@ category = "database"
 description = "SQLite file database: schema, seed data and explicit DATABASE_URL wiring for Python backends."
 requires = ["base"]
 conflicts = []
-provides = ["primary-database", "database", "sqlite"]
+provides = ["primary-database", "database", "sql", "sqlite"]
 exclusive = ["primary-database"]
 tags = ["database", "sql", "sqlite", "embedded"]
 

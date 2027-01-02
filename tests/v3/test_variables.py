@@ -171,3 +171,84 @@ def test_build_context_from_spec(standard_registry: Registry) -> None:
     assert resolved.context["project_name"] == "Demo"
     assert resolved.context["author"] == "Mulchand"
     assert resolved.context["api_base_url"] == "http://localhost:5001"
+
+
+def test_capabilities_populated_and_excluded_from_manifest_and_explain() -> None:
+    from root_bricks.api import plan_project
+    from root_bricks.core.explain import explain_selection
+    from root_bricks.core.expressions import evaluate
+    from root_bricks.core.manifest import build_manifest
+    from root_bricks.core.variables import INTERNAL_CONTEXT_KEYS
+
+    real_registry = Registry()
+    assert "capabilities" in INTERNAL_CONTEXT_KEYS
+    bricks = _bricks(real_registry, "fastapi", "react-vite", "postgres")
+    resolved = resolve_variables(bricks, project_name="CapApp")
+    caps = resolved.context["capabilities"]
+    assert isinstance(caps, frozenset)
+    assert {"backend", "frontend", "primary-database", "sql", "vite"}.issubset(caps)
+
+    assert evaluate("'sql' in capabilities", resolved.context) is True
+    assert evaluate("'vite' in capabilities", resolved.context) is True
+    assert evaluate("'sqlite' not in capabilities", resolved.context) is True
+    assert evaluate("'mongodb' in capabilities", resolved.context) is False
+
+    spec = ProjectSpec(name="CapApp", bricks=("fastapi", "react-vite", "postgres"))
+    plan = plan_project(spec, real_registry)
+    manifest = build_manifest(plan)
+    assert "capabilities" not in manifest["variables"]
+
+    report = explain_selection(spec, real_registry)
+    assert "capabilities" not in report.variables
+
+
+def test_derived_urls_scoped_to_port_variables() -> None:
+    real_registry = Registry()
+
+    ml_bricks = resolve(["base", "ml", "pytorch", "mlops"], real_registry).bricks
+    ml_resolved = resolve_variables(ml_bricks, project_name="MLOnly")
+    assert "api_base_url" not in ml_resolved.context
+    assert "cors_origins" not in ml_resolved.context
+    assert ml_resolved.context["project_slug"] == "ml-only"
+    assert ml_resolved.context["package_name"] == "ml_only"
+
+    base_resolved = resolve_variables(
+        resolve(["base"], real_registry).bricks, project_name="BaseOnly"
+    )
+    assert "api_base_url" not in base_resolved.context
+    assert "cors_origins" not in base_resolved.context
+
+    fe_resolved = resolve_variables(
+        resolve(["base", "react-vite"], real_registry).bricks, project_name="FeOnly"
+    )
+    assert "api_base_url" not in fe_resolved.context
+    assert fe_resolved.context["cors_origins"] == "http://localhost:5173"
+
+    be_resolved = resolve_variables(
+        resolve(["base", "fastapi"], real_registry).bricks, project_name="BeOnly"
+    )
+    assert be_resolved.context["api_base_url"] == "http://localhost:8000"
+    assert be_resolved.context["cors_origins"] == "http://localhost:5173"
+
+
+def test_real_registry_capabilities_for_sql_and_vite() -> None:
+    real_registry = Registry()
+    for db in ("postgres", "mysql", "sqlite"):
+        resolved = resolve_variables(
+            resolve([db], real_registry).bricks, project_name="DbApp"
+        )
+        assert "sql" in resolved.context["capabilities"]
+        assert "primary-database" in resolved.context["capabilities"]
+
+    for fe in ("react-vite", "vue"):
+        resolved = resolve_variables(
+            resolve([fe], real_registry).bricks, project_name="FeApp"
+        )
+        assert "vite" in resolved.context["capabilities"]
+        assert "frontend" in resolved.context["capabilities"]
+
+    next_resolved = resolve_variables(
+        resolve(["nextjs"], real_registry).bricks, project_name="NextApp"
+    )
+    assert "frontend" in next_resolved.context["capabilities"]
+    assert "vite" not in next_resolved.context["capabilities"]

@@ -7,10 +7,10 @@ bricks must agree on type; conflicting defaults keep the first brick's
 value in resolved order and record a note.
 
 Derived variables computed after merging: ``project_slug``,
-``package_name``, ``api_base_url`` (from ``backend_port``) and
-``cors_origins`` (from ``frontend_port``). ``api_base_url`` /
-``cors_origins`` / ``project_slug`` / ``package_name`` may be overridden
-explicitly by the user. String defaults may reference
+``package_name``, ``api_base_url`` (when ``backend_port`` is present) and
+``cors_origins`` (when ``frontend_port`` or ``backend_port`` is present).
+``api_base_url`` / ``cors_origins`` / ``project_slug`` / ``package_name``
+may be overridden explicitly by the user. String defaults may reference
 ``{project_slug}``, ``{package_name}`` or ``{project_name}`` placeholders
 (e.g. a default ``database_url``), which are interpolated after the
 derived values are known.
@@ -46,6 +46,7 @@ DERIVED_VARIABLES = ("project_slug", "package_name", "api_base_url", "cors_origi
 INTERNAL_CONTEXT_KEYS = frozenset(
     {
         "bricks",
+        "capabilities",
         "brick_categories",
         "selected_bricks",
         "preset",
@@ -187,6 +188,9 @@ def resolve_variables(
 
     context = dict(values)
     context["bricks"] = frozenset(brick.name for brick in bricks)
+    context["capabilities"] = frozenset(
+        cap for brick in bricks for cap in brick.provides
+    )
     context["selected_bricks"] = tuple(brick.name for brick in bricks)
     context["brick_categories"] = tuple(
         sorted({brick.category for brick in bricks})
@@ -238,10 +242,12 @@ def _derive(
         if package[0].isdigit():
             package = f"app_{package}"
         values["package_name"] = package
-    if "api_base_url" not in explicit:
-        backend_port = values.get("backend_port", 8000)
+    if "api_base_url" not in explicit and "backend_port" in values:
+        backend_port = values["backend_port"]
         values["api_base_url"] = f"http://localhost:{backend_port}"
-    if "cors_origins" not in explicit:
+    if "cors_origins" not in explicit and (
+        "frontend_port" in values or "backend_port" in values
+    ):
         frontend_port = values.get("frontend_port", 5173)
         values["cors_origins"] = f"http://localhost:{frontend_port}"
 

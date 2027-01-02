@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -214,16 +215,24 @@ def load_config(path: str | Path | None = None) -> TrainingConfig:
         )
     if not isinstance(parsed, Mapping):
         raise ValueError(f"Config file {cfg_path} must contain a mapping object")
-    import os
-
     merged = dict(parsed)
     env_device = os.environ.get("PYTORCH_DEVICE", "").strip()
     if env_device:
         merged["device"] = env_device
     env_seed = os.environ.get("PYTORCH_SEED", "").strip()
     if env_seed:
-        merged["seed"] = int(env_seed, 10)
+        try:
+            merged["seed"] = int(env_seed, 10)
+        except ValueError as exc:
+            raise ValueError(
+                f"PYTORCH_SEED must be an integer, got {env_seed!r}"
+            ) from exc
     env_epochs = os.environ.get("PYTORCH_EPOCHS", "").strip()
     if env_epochs:
-        merged["epochs"] = int(env_epochs, 10)
+        try:
+            merged["epochs"] = int(env_epochs, 10)
+        except ValueError as exc:
+            raise ValueError(
+                f"PYTORCH_EPOCHS must be an integer, got {env_epochs!r}"
+            ) from exc
     return TrainingConfig.from_dict(merged)

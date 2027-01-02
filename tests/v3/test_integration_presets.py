@@ -38,17 +38,34 @@ def _spec(preset: str, target: Path | None = None) -> ProjectSpec:
     [
         "fastapi-react-postgres",
         "mern",
+        "fastapi-api",
+        "express-api",
         "django-react-postgres",
+        "django-api",
         "flask-react",
+        "flask-api",
         "nestjs-nextjs",
         "nestjs-vue",
+        "nestjs-api",
+        "nestjs-mongodb",
         "django-react-mysql",
         "fastapi-sqlite-redis",
+        "django-sqlite",
         "flask-sqlite",
+        "express-postgres",
+        "express-sqlite",
+        "ml-pipeline",
+        "pytorch-starter",
+        "mlops-platform",
+        "mlops-api",
+        "ai-rag-api",
+        "ai-rag-fullstack",
     ],
 )
 def test_preset_matches_golden_snapshot(preset: str) -> None:
     golden = json.loads((GOLDEN_DIR / f"{preset}.json").read_text(encoding="utf-8"))
+    assert golden["preset"] == preset
+    assert golden["project"] == "demo-app"
     plan = plan_project(_spec(preset))
     actual = {a.path: a.sha256 for a in plan.actions}
     assert actual == golden["files"]

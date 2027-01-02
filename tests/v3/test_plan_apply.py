@@ -259,9 +259,53 @@ class TestApply:
             files={"a.txt": "a\n"},
         )
         plan = build_plan(_spec(tmp_path, bricks=("hooked",)), make_registry())
-        result = apply_plan(plan)
+        result = apply_plan(plan, run_hooks=True)
         assert len(result.hooks_run) == 1
+        assert result.skipped_hooks == 0
         assert (tmp_path / "out/hook.txt").read_text(encoding="utf-8") == "ok"
+
+    def test_hooks_skipped_by_default(
+        self, make_brick: Callable, make_registry: Callable, tmp_path: Path
+    ) -> None:
+        import shlex
+        import subprocess
+        import sys
+
+        args = [sys.executable, "-c", "open('hook.txt','w',encoding='utf-8').write('ok')"]
+        cmd = (
+            subprocess.list2cmdline(args)
+            if os.name == "nt"
+            else " ".join(shlex.quote(a) for a in args)
+        )
+        make_brick(
+            "hooked",
+            hooks={"post_apply": [cmd]},
+            files={"a.txt": "a\n"},
+        )
+        plan = build_plan(_spec(tmp_path, bricks=("hooked",)), make_registry())
+        result = apply_plan(plan)
+        assert result.hooks_run == ()
+        assert result.skipped_hooks == 1
+        assert not (tmp_path / "out/hook.txt").exists()
+
+    def test_hooks_default_timeout(
+        self, make_brick: Callable, make_registry: Callable, tmp_path: Path
+    ) -> None:
+        import subprocess
+
+        from root_bricks.core.hooks import DEFAULT_HOOK_TIMEOUT, run_hooks
+
+        seen: list[float | None] = []
+
+        def fake_runner(*args, **kwargs):  # type: ignore[no-untyped-def]
+            seen.append(kwargs.get("timeout"))
+            return subprocess.CompletedProcess(args[0], 0, "", "")
+
+        make_brick("hooked", hooks={"post_apply": ["echo hi"]}, files={"a.txt": "a\n"})
+        bricks = make_registry().all()
+        run_hooks(bricks, tmp_path, runner=fake_runner)
+        assert seen == [DEFAULT_HOOK_TIMEOUT]
+        assert DEFAULT_HOOK_TIMEOUT == 300.0
 
     def test_hook_failure_reports_files_remain(
         self, make_brick: Callable, make_registry: Callable, tmp_path: Path
@@ -283,7 +327,7 @@ class TestApply:
         )
         plan = build_plan(_spec(tmp_path, bricks=("hooked",)), make_registry())
         with pytest.raises(ApplyError, match="remain in place") as excinfo:
-            apply_plan(plan)
+            apply_plan(plan, run_hooks=True)
         assert excinfo.value.result is not None
         assert excinfo.value.result.written == ("a.txt",)
         assert (tmp_path / "out/a.txt").exists()
@@ -309,6 +353,7 @@ class TestApply:
         plan = build_plan(_spec(tmp_path, bricks=("hooked",)), make_registry())
         result = apply_plan(plan, run_hooks=False)
         assert result.hooks_run == ()
+        assert result.skipped_hooks == 1
 
     def test_target_is_a_file(
         self, standard_registry: Registry, tmp_path: Path

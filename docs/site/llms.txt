@@ -1,6 +1,6 @@
 # root_bricks
 
-> Cross-platform Python CLI (v0.3.0, GPL-3.0-or-later) that composes 21 bricks and 24 linked presets (full-stack web, SQL/NoSQL/Redis, Docker/CI/testing, plus orthogonal `ml`, `pytorch`, `mlops`, and `ai-rag` bricks) on Windows, macOS, and Linux (Python 3.10+, runtime deps: `jinja2>=3.0.0`, `pyyaml>=6.0`, `tomli>=2.0` on `<3.11`). Zero default-on hooks, zero secrets, Windows-safe names.
+> Cross-platform Python CLI (v0.3.0, GPL-3.0-or-later) that composes 21 bricks and 24 linked presets (full-stack web, SQL/NoSQL/Redis, Docker/CI/testing, plus orthogonal `ml`, `pytorch`, `mlops`, and `ai-rag` bricks) on Windows, macOS, and Linux (Python 3.10+, runtime deps: `jinja2>=3.0.0`, `pyyaml>=6.0`, `tomli>=2.0` on `<3.11`). Zero remote downloads, zero default-on hooks/plugins (opt-in via `--allow-hooks` / `--allow-plugins`), zero secrets, Windows-safe names.
 
 Install from [PyPI](https://pypi.org/project/root-bricks/) (works with `pip`, `pipx`, and `uv`):
 

@@ -5,6 +5,15 @@ create-vite, and briefly Yeoman, projen and Nx; decide what root_bricks should
 adopt vs skip. Sources are official docs/repos, cited inline and listed at the
 end. No star counts or version claims are made unless a cited source states them.
 
+> **Status note (v0.3.x reconciliation):** Built-in bricks ship with no
+> `[hooks]`, and arbitrary remote template downloads remain permanently
+> excluded. The v3 engine supports strictly **opt-in** local/plugin
+> `[hooks] post_apply` (require `--allow-hooks` / `run_hooks=True`, default
+> 300s timeout) and **opt-in** `root_bricks.bricks` entry-point plugins
+> (require `--allow-plugins` / `include_entry_points=True`); neither executes
+> by default. See [SECURITY.md](../SECURITY.md) and ADR-0007 in
+> [ARCHITECTURE.md](ARCHITECTURE.md).
+
 ## TL;DR verdict
 
 1. **Do not become a generic template engine.** Cookiecutter and especially

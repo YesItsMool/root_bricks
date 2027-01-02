@@ -5,7 +5,7 @@ category = "frontend"
 description = "Vue 3 + Vite frontend wired to the backend items API with loading and error states."
 requires = ["base"]
 conflicts = []
-provides = ["frontend", "node", "vue"]
+provides = ["frontend", "node", "vue", "vite"]
 exclusive = ["frontend"]
 tags = ["frontend", "vue", "vite", "spa"]
 

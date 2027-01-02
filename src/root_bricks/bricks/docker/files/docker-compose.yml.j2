@@ -9,17 +9,19 @@ services:
       dockerfile: backend/Dockerfile
     restart: unless-stopped
     environment:
+      # Keep internal container port fixed so healthcheck and proxies match.
       BACKEND_PORT: "{{ backend_port }}"
-      CORS_ORIGINS: "{{ cors_origins | default('http://localhost:5173') }}"
+      CORS_ORIGINS: "${CORS_ORIGINS:-{{ cors_origins | default('http://localhost:5173') }}}"
 {% if 'django' in bricks %}      DJANGO_SECRET_KEY: "${DJANGO_SECRET_KEY:-change-me-in-production}"
-      DJANGO_DEBUG: "false"
-      DJANGO_ALLOWED_HOSTS: "*"
-{% endif %}{% if 'postgres' in bricks %}      DATABASE_URL: "postgresql://app:app@postgres:5432/{{ project_slug }}"
-{% endif %}{% if 'mongodb' in bricks %}      MONGODB_URI: "mongodb://mongodb:27017/{{ project_slug }}"
-{% endif %}{% if 'mysql' in bricks %}      DATABASE_URL: "mysql://app:app@mysql:3306/{{ package_name }}"
-{% endif %}{% if 'sqlite' in bricks %}      DATABASE_URL: "sqlite:///./data/app.db"
-{% endif %}{% if 'redis' in bricks %}      REDIS_URL: "redis://redis:6379/0"
-      REDIS_CACHE_TTL: "{{ redis_cache_ttl }}"
+      DJANGO_DEBUG: "${DJANGO_DEBUG:-false}"
+      DJANGO_ALLOWED_HOSTS: "${DJANGO_ALLOWED_HOSTS:-*}"
+{% endif %}{% if 'postgres' in bricks or 'mongodb' in bricks or 'mysql' in bricks or 'redis' in bricks %}      # Use COMPOSE_* overrides because .env holds host-machine localhost URLs.
+{% endif %}{% if 'postgres' in bricks %}      DATABASE_URL: "${COMPOSE_DATABASE_URL:-postgresql://app:app@postgres:5432/{{ project_slug }}}"
+{% endif %}{% if 'mongodb' in bricks %}      MONGODB_URI: "${COMPOSE_MONGODB_URI:-mongodb://mongodb:27017/{{ project_slug }}}"
+{% endif %}{% if 'mysql' in bricks %}      DATABASE_URL: "${COMPOSE_DATABASE_URL:-mysql://app:app@mysql:3306/{{ package_name }}}"
+{% endif %}{% if 'sqlite' in bricks %}      DATABASE_URL: "${DATABASE_URL:-sqlite:///./data/app.db}"
+{% endif %}{% if 'redis' in bricks %}      REDIS_URL: "${COMPOSE_REDIS_URL:-redis://redis:6379/0}"
+      REDIS_CACHE_TTL: "${REDIS_CACHE_TTL:-{{ redis_cache_ttl }}}"
 {% endif %}{% if 'fastapi' in bricks and 'ml' in bricks %}      ML_MODEL_PATH: "${ML_MODEL_PATH:-/app/ml/artifacts/model.json}"
 {% endif %}{% if 'fastapi' in bricks and 'mlops' in bricks %}      MLOPS_TRACKING_BACKEND: "${MLOPS_TRACKING_BACKEND:-{{ mlops_tracking_backend }}}"
       MLOPS_TRACKING_URI: "${MLOPS_TRACKING_URI:-{{ mlops_tracking_uri }}}"
@@ -36,7 +38,7 @@ services:
       GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
       ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
 {% endif %}    ports:
-      - "{{ backend_port }}:{{ backend_port }}"
+      - "${BACKEND_PORT:-{{ backend_port }}}:{{ backend_port }}"
 {% if 'postgres' in bricks or 'mongodb' in bricks or 'mysql' in bricks or 'redis' in bricks %}    depends_on:
 {% if 'postgres' in bricks %}      postgres:
         condition: service_healthy
@@ -203,10 +205,10 @@ services:
       start_period: 15s
 {% endif %}{% if 'ai-rag' in bricks %}  ollama:
     profiles: ["local-llm"]
-    image: ollama/ollama:latest
+    image: ollama/ollama:0.40.26
     restart: unless-stopped
     ports:
-      - "11434:11434"
+      - "127.0.0.1:11434:11434"
     volumes:
       - ollama_data:/root/.ollama
     healthcheck:

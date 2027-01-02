@@ -41,6 +41,7 @@ docker compose up --build
 {% endif %}{% if 'fastapi' in bricks or 'express' in bricks or 'django' in bricks or 'flask' in bricks or 'nestjs' in bricks %}
 - Backend API: {{ api_base_url | default('http://localhost:8000') }}/api/items
 - Health check: {{ api_base_url | default('http://localhost:8000') }}/api/health
+{% endif %}{% if ('ml' in bricks or 'pytorch' in bricks or 'mlops' in bricks or 'ai-rag' in bricks) and not ('react-vite' in bricks or 'nextjs' in bricks or 'vue' in bricks or 'fastapi' in bricks or 'express' in bricks or 'django' in bricks or 'flask' in bricks or 'nestjs' in bricks) %}
 {% endif %}{% if 'ml' in bricks %}- ML training profile: `docker compose --profile ml run --rm ml`
 {% endif %}{% if 'pytorch' in bricks %}- PyTorch profile: `docker compose --profile dl run --rm pytorch`
 {% endif %}{% if 'mlops' in bricks %}- MLflow UI (optional profile): `docker compose --profile mlops up mlflow` (http://localhost:{{ mlops_mlflow_port }})
@@ -180,7 +181,7 @@ PyTorch starter (`pytorch/`):
 cd pytorch
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -e ".[dev]"          # See pytorch/requirements.txt for CPU/CUDA/MPS torch install
+pip install -e ".[dev]"          # See requirements.txt for CPU/CUDA/MPS torch install
 python -c "import dl_trainer; print(dl_trainer.device_info())"
 ```
 {% endif %}{% if 'mlops' in bricks %}

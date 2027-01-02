@@ -5,7 +5,7 @@ category = "frontend"
 description = "React + Vite frontend wired to the backend items API with loading and error states."
 requires = ["base"]
 conflicts = []
-provides = ["frontend", "node"]
+provides = ["frontend", "node", "vite"]
 exclusive = ["frontend"]
 tags = ["frontend", "react", "vite", "spa"]
 
