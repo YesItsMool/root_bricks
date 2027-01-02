@@ -1,6 +1,8 @@
 # root_bricks
 
 [![CI](https://github.com/YesItsMool/root_bricks/actions/workflows/python-package.yml/badge.svg)](https://github.com/YesItsMool/root_bricks/actions/workflows/python-package.yml)
+[![PyPI](https://img.shields.io/pypi/v/root-bricks)](https://pypi.org/project/root-bricks/)
+[![Python](https://img.shields.io/pypi/pyversions/root-bricks)](https://pypi.org/project/root-bricks/)
 [![Docs](https://img.shields.io/badge/Docs-GitHub%20Pages-2563eb)](https://yesitsmool.github.io/root_bricks/)
 [![llms.txt](https://img.shields.io/badge/AI-llms.txt-7c3aed)](https://yesitsmool.github.io/root_bricks/llms.txt)
 [![Release](https://img.shields.io/github/v/release/YesItsMool/root_bricks)](https://github.com/YesItsMool/root_bricks/releases/latest)
@@ -18,15 +20,19 @@ validated, extended and upgraded over its life.
 > Wave 2 brick library: 17 bricks, 18 presets; FastAPI/Flask persist
 > through SQLAlchemy repositories on PostgreSQL/MySQL/SQLite, Django via
 > its ORM, Express via Mongoose on MongoDB and a SQL repository on PostgreSQL/MySQL/SQLite; see [ROADMAP.md](ROADMAP.md)).
-> Stable release `v0.2.0`: **[Live Docs](https://yesitsmool.github.io/root_bricks/)** &bull;
-> **[Complete Manual PDF](https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-v0.2.0-Complete-Manual.pdf)**.
+> Stable release `v0.2.0`: **[PyPI](https://pypi.org/project/root-bricks/)** &bull;
+> **[Live Docs](https://yesitsmool.github.io/root_bricks/)** &bull;
+> **[Complete Manual PDF (14 pages)](https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-v0.2.0-Complete-Manual.pdf)** &bull;
+> **[Quick Reference PDF (2 pages)](https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-v0.2.0-Quick-Reference.pdf)**.
 > The v2 template engine and the legacy generator still work; see
 > "Compatibility" below.
 
 ## Quick start
 
 ```bash
-pip install root_bricks   # once 0.3 is released; today: pip install -e .
+# Install stable v0.2.0 from PyPI (for v3 dev branch: pip install -e .)
+pip install root-bricks
+# Or isolated: pipx install root-bricks   |   uvx root-bricks list
 
 # Full-stack preset: FastAPI + React-Vite + Postgres + Docker + CI + testing
 root-bricks create my-app --preset fastapi-react-postgres
@@ -51,6 +57,8 @@ root-bricks validate ./my-app    # manifest + lockfile hash check
 `python -m root_bricks` works everywhere `root-bricks` does. Every command
 accepts `--json` for machine-readable output and uses documented exit codes
 (0 ok, 1 runtime/not-found, 2 usage, 3 validation, 4 brick conflict).
+Windows PowerShell, macOS and Linux are all supported; see
+[docs/USAGE.md](docs/USAGE.md) or the [live docs site](https://yesitsmool.github.io/root_bricks/).
 
 ## How it works
 
@@ -170,4 +178,7 @@ can understand and run it safely:
 
 ## License
 
-GPL-3.0 (see [LICENSE](LICENSE)).
+The `root_bricks` CLI itself is licensed under GNU General Public License v3
+or later (`GPL-3.0-or-later`) - see [LICENSE](LICENSE). Generated projects
+use whatever license you choose via `--license` (`MIT`, `Apache-2.0`,
+`GPL-3.0`, or `none`).

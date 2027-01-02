@@ -15,13 +15,13 @@ First check if `root-bricks` (or `python -m root_bricks`) is installed:
 root-bricks --version || python -m root_bricks --version
 ```
 
-If missing, install the verified `v0.2.0` release:
+If missing, install `root-bricks` from PyPI:
 
 ```bash
-pip install https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-0.2.0-py3-none-any.whl
-# Or isolated:
-# pipx install git+https://github.com/YesItsMool/root_bricks.git@v0.2.0
-# uv tool install git+https://github.com/YesItsMool/root_bricks.git@v0.2.0
+pip install root-bricks
+# Or isolated / ephemeral:
+# pipx install root-bricks
+# uv tool install root-bricks   (or: uvx root-bricks list)
 ```
 
 ## 2. Pick the Right Template

@@ -3,6 +3,7 @@
 > Cross-platform Python CLI that scaffolds complete, linked starter projects on Windows, macOS, and Linux. Python >= 3.10. Only runtime dependency: `jinja2>=3.0.0`. License: `GPL-3.0-or-later`.
 
 - Repository: https://github.com/YesItsMool/root_bricks
+- PyPI package: https://pypi.org/project/root-bricks/
 - Docs website: https://yesitsmool.github.io/root_bricks/
 - Release v0.2.0: https://github.com/YesItsMool/root_bricks/releases/tag/v0.2.0
 - Complete Manual PDF (14 pages): https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-v0.2.0-Complete-Manual.pdf
@@ -10,23 +11,24 @@
 
 ## Installation (Windows, macOS, Linux)
 
-PyPI Trusted Publishing (OIDC) is configured in CI and pending PyPI account verification. Install directly from the public GitHub Release right now:
+Published live on [PyPI](https://pypi.org/project/root-bricks/) via GitHub Actions Trusted Publishing (OIDC):
 
 ```bash
-# Direct wheel (recommended)
-pip install https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-0.2.0-py3-none-any.whl
+# Standard pip install
+pip install root-bricks
 
 # Windows PowerShell
-py -m pip install --user https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-0.2.0-py3-none-any.whl
+py -m pip install --user root-bricks
 
 # Isolated via pipx or uv
-pipx install git+https://github.com/YesItsMool/root_bricks.git@v0.2.0
-uv tool install git+https://github.com/YesItsMool/root_bricks.git@v0.2.0
+pipx install root-bricks
+uv tool install root-bricks
+uvx root-bricks list
 ```
 
-SHA-256 checksums for `v0.2.0`:
-- `root_bricks-0.2.0-py3-none-any.whl`: `d85301f2631c1b8c7254769016cffddfa199ca162a077f92c3e667bacbf441f0`
-- `root_bricks-0.2.0.tar.gz`: `f05b7da40deafeaabd6141f632c1f4e449ab1bfa9af805930850de88afbc16f1`
+Verified PyPI SHA-256 checksums for `v0.2.0`:
+- `root_bricks-0.2.0-py3-none-any.whl`: `304b53a417060adf39f323d8555dae0186e2251d2fe4a6fb31798dc8e4af7a9e`
+- `root_bricks-0.2.0.tar.gz`: `8318402f3de773bda7af7a26d3daea29d3daf6ae624a73480cc68cdf4e387b26`
 
 Fallback if `root-bricks` is not on `PATH`: `python -m root_bricks ...` (`py -m root_bricks ...` on Windows).
 

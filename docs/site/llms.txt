@@ -2,12 +2,12 @@
 
 > Cross-platform Python CLI (v0.2.0, GPL-3.0-or-later) that scaffolds complete, linked starter projects on Windows, macOS, and Linux (Python 3.10+, only runtime dependency: `jinja2>=3.0.0`). Zero remote hooks, zero secrets, Windows-safe project names.
 
-Install directly from the public GitHub Release (works with `pip`, `pipx`, and `uv`):
+Install from [PyPI](https://pypi.org/project/root-bricks/) (works with `pip`, `pipx`, and `uv`):
 
 ```bash
-pip install https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-0.2.0-py3-none-any.whl
-# Or: uv tool install git+https://github.com/YesItsMool/root_bricks.git@v0.2.0
-# Or: pipx install git+https://github.com/YesItsMool/root_bricks.git@v0.2.0
+pip install root-bricks
+# Or: uv tool install root-bricks   (or run directly: uvx root-bricks list)
+# Or: pipx install root-bricks
 ```
 
 Quick use: `root-bricks list`, `root-bricks doctor`, `root-bricks create mern my-shop --git`, `root-bricks validate my-shop`.
