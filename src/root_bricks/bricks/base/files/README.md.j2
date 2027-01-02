@@ -1,0 +1,299 @@
+# {{ project_name }}
+
+{{ description }}
+{% if author %}
+Maintained by {{ author }}.
+{% endif %}
+## Stack
+
+| Layer | Technology |
+| --- | --- |
+{% if 'fastapi' in bricks %}| Backend | FastAPI (Python {{ python_version }}) on port {{ backend_port }} |
+{% endif %}{% if 'express' in bricks %}| Backend | Express (Node.js {{ node_version }}) on port {{ backend_port }} |
+{% endif %}{% if 'django' in bricks %}| Backend | Django (Python {{ python_version }}) on port {{ backend_port }} |
+{% endif %}{% if 'flask' in bricks %}| Backend | Flask (Python {{ python_version }}) on port {{ backend_port }} |
+{% endif %}{% if 'nestjs' in bricks %}| Backend | NestJS (TypeScript, Node.js {{ node_version }}) on port {{ backend_port }} |
+{% endif %}{% if 'react-vite' in bricks %}| Frontend | React + Vite on port {{ frontend_port }} |
+{% endif %}{% if 'nextjs' in bricks %}| Frontend | Next.js (App Router) on port {{ frontend_port }} |
+{% endif %}{% if 'vue' in bricks %}| Frontend | Vue 3 + Vite on port {{ frontend_port }} |
+{% endif %}{% if 'postgres' in bricks %}| Database | PostgreSQL |
+{% endif %}{% if 'mongodb' in bricks %}| Database | MongoDB |
+{% endif %}{% if 'mysql' in bricks %}| Database | MySQL |
+{% endif %}{% if 'sqlite' in bricks %}| Database | SQLite (file) |
+{% endif %}{% if 'redis' in bricks %}| Cache | Redis |
+{% endif %}{% if 'ml' in bricks %}| ML | Tabular ML pipeline (`ml/`, task: `{{ ml_task }}`) |
+{% endif %}{% if 'pytorch' in bricks %}| Deep Learning | PyTorch starter (`pytorch/`, device: `{{ pytorch_device }}`) |
+{% endif %}{% if 'mlops' in bricks %}| MLOps | Tracking + Registry + Drift (`mlops/`, backend: `{{ mlops_tracking_backend }}`) |
+{% endif %}{% if 'ai-rag' in bricks %}| AI / RAG | Provider-agnostic RAG engine (`ai-rag/`, provider: `{{ ai_provider }}`) |
+{% endif %}{% if 'docker' in bricks %}| Infrastructure | Docker Compose |
+{% endif %}{% if 'github-actions-ci' in bricks %}| CI | GitHub Actions |
+{% endif %}
+## Quick start
+{% if 'docker' in bricks %}
+### With Docker Compose (recommended)
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+{% if 'react-vite' in bricks or 'nextjs' in bricks or 'vue' in bricks %}
+- Frontend: http://localhost:{{ frontend_port }}
+{% endif %}{% if 'fastapi' in bricks or 'express' in bricks or 'django' in bricks or 'flask' in bricks or 'nestjs' in bricks %}
+- Backend API: {{ api_base_url | default('http://localhost:8000') }}/api/items
+- Health check: {{ api_base_url | default('http://localhost:8000') }}/api/health
+{% endif %}{% if 'ml' in bricks %}- ML training profile: `docker compose --profile ml run --rm ml`
+{% endif %}{% if 'pytorch' in bricks %}- PyTorch profile: `docker compose --profile dl run --rm pytorch`
+{% endif %}{% if 'mlops' in bricks %}- MLflow UI (optional profile): `docker compose --profile mlops up mlflow` (http://localhost:{{ mlops_mlflow_port }})
+{% endif %}{% if 'ai-rag' in bricks %}- AI / RAG profile: `docker compose --profile ai run --rm ai-rag` (optional Ollama: `--profile local-llm`)
+{% endif %}
+Stop everything with `docker compose down` (add `-v` to also drop database volumes).
+{% endif %}
+### Run locally
+{% if 'postgres' in bricks %}
+Start PostgreSQL first (or point `DATABASE_URL` at an existing server) and
+apply `db/postgres/init.sql`; see `db/postgres/README.md`.
+{% endif %}{% if 'mongodb' in bricks %}
+Start MongoDB first (or point `MONGODB_URI` at an existing server) and run
+`db/mongodb/init.js` with `mongosh`; see `db/mongodb/README.md`.
+{% endif %}{% if 'mysql' in bricks %}
+Start MySQL first (or point `DATABASE_URL` at an existing server) and
+apply `db/mysql/init.sql`; see `db/mysql/README.md`.
+{% endif %}{% if 'sqlite' in bricks %}
+SQLite needs no server: the database file is created under `backend/data/`
+on first boot; see `db/sqlite/README.md`.
+{% endif %}{% if 'redis' in bricks %}
+Redis is optional locally: start it for the shared cache, or leave
+`REDIS_URL` empty/unreachable and the backend falls back to an in-memory
+cache; see `db/redis/README.md`.
+{% endif %}{% if 'fastapi' in bricks %}
+Backend (FastAPI):
+
+```bash
+cd backend
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+uvicorn app.main:app --reload --port {{ backend_port }}
+```
+
+Interactive API docs: {{ api_base_url | default('http://localhost:8000') }}/docs
+{% endif %}{% if 'express' in bricks %}
+Backend (Express):
+
+```bash
+cd backend
+npm install
+npm run dev
+```
+
+The API listens on {{ api_base_url | default('http://localhost:8000') }} (`/api/items`, `/api/health`).
+{% endif %}{% if 'django' in bricks %}
+Backend (Django):
+
+```bash
+cd backend
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py seed_demo
+python manage.py runserver {{ backend_port }}
+```
+
+Admin: {{ api_base_url | default('http://localhost:8000') }}/admin/ (create a
+login with `python manage.py createsuperuser`). {% if 'mysql' in bricks %}With `DATABASE_URL` set,
+Django uses MySQL; without it, a local SQLite fallback.{% elif 'sqlite' in bricks %}`DATABASE_URL` points at the
+SQLite file under `backend/data/`; migrations create the schema.{% else %}Without `DATABASE_URL` set,
+Django uses a local SQLite database; with it, PostgreSQL.{% endif %}
+{% endif %}{% if 'flask' in bricks %}
+Backend (Flask):
+
+```bash
+cd backend
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+flask --app wsgi run --port {{ backend_port }}
+```
+
+The API listens on {{ api_base_url | default('http://localhost:5000') }} (`/api/items`, `/api/health`).
+{% endif %}{% if 'nestjs' in bricks %}
+Backend (NestJS):
+
+```bash
+cd backend
+npm install
+npm run start:dev
+```
+
+The API listens on {{ api_base_url | default('http://localhost:3000') }} (`/api/items`, `/api/health`).
+For a production run: `npm run build && npm start`.
+{% endif %}{% if 'react-vite' in bricks %}
+Frontend (React + Vite):
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open http://localhost:{{ frontend_port }}. In development, Vite proxies
+`/api` requests to {{ api_base_url | default('http://localhost:8000') }}, so no CORS setup is needed locally.
+{% endif %}{% if 'nextjs' in bricks %}
+Frontend (Next.js):
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open http://localhost:{{ frontend_port }}. The browser calls same-origin
+`/api`, which Next.js rewrites server-side to {{ api_base_url | default('http://localhost:3001') }}
+(`API_PROXY_TARGET`), so no CORS setup is needed locally. Set
+`NEXT_PUBLIC_API_URL` instead to call a public API origin directly.
+{% endif %}{% if 'vue' in bricks %}
+Frontend (Vue 3 + Vite):
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open http://localhost:{{ frontend_port }}. In development, Vite proxies
+`/api` requests to {{ api_base_url | default('http://localhost:3000') }}, so no CORS setup is needed locally.
+{% endif %}{% if 'ml' in bricks %}
+ML pipeline (`ml/`):
+
+```bash
+cd ml
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"
+python -m ml_pipeline.train --config configs/train.yaml
+```
+{% endif %}{% if 'pytorch' in bricks %}
+PyTorch starter (`pytorch/`):
+
+```bash
+cd pytorch
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"          # See pytorch/requirements.txt for CPU/CUDA/MPS torch install
+python -c "import dl_trainer; print(dl_trainer.device_info())"
+```
+{% endif %}{% if 'mlops' in bricks %}
+MLOps toolkit (`mlops/`):
+
+```bash
+cd mlops
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"
+python -m mlops_kit.cli list-models
+```
+{% endif %}{% if 'ai-rag' in bricks %}
+AI / RAG engine (`ai-rag/`):
+
+```bash
+cd ai-rag
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"
+AI_PROVIDER=mock python -m rag_engine.pipeline --docs data/sample_docs --json
+```
+{% endif %}
+## Configuration
+
+Copy `.env.example` to `.env` and adjust. Key variables:
+
+| Variable | Purpose |
+| --- | --- |
+{% if 'fastapi' in bricks or 'express' in bricks or 'django' in bricks or 'flask' in bricks or 'nestjs' in bricks %}| `BACKEND_PORT` | Backend listen port (default {{ backend_port }}) |
+| `CORS_ORIGINS` | Comma-separated browser origins allowed to call the API |
+{% endif %}{% if 'django' in bricks %}| `DJANGO_SECRET_KEY` | Django secret key (required in production) |
+| `DJANGO_DEBUG` | `true`/`false` (default `false` outside local dev) |
+| `DJANGO_ALLOWED_HOSTS` | Comma-separated allowed hosts |
+{% endif %}{% if 'react-vite' in bricks or 'vue' in bricks %}| `VITE_API_URL` | API base URL baked into the frontend build (empty = same origin) |
+{% endif %}{% if 'nextjs' in bricks %}| `NEXT_PUBLIC_API_URL` | Public API origin baked into the frontend build (empty = same-origin `/api` via Next rewrites) |
+| `API_PROXY_TARGET` | Server-side rewrite target for `/api` (default {{ api_base_url | default('http://localhost:3001') }}) |
+{% endif %}{% if 'postgres' in bricks %}| `DATABASE_URL` | PostgreSQL connection URL |
+{% endif %}{% if 'mongodb' in bricks %}| `MONGODB_URI` | MongoDB connection URI |
+{% endif %}{% if 'mysql' in bricks %}| `DATABASE_URL` | MySQL connection URL |
+{% endif %}{% if 'sqlite' in bricks %}| `DATABASE_URL` | SQLite file URL (`sqlite:///./data/app.db`) |
+{% endif %}{% if 'redis' in bricks %}| `REDIS_URL` | Redis connection URL (empty = in-memory cache) |
+| `REDIS_CACHE_TTL` | Cache TTL in seconds (default {{ redis_cache_ttl }}) |
+{% endif %}{% if 'ml' in bricks %}| `ML_TASK` | Default ML task (`classification` or `regression`) |
+| `ML_SEED` | Default random seed for deterministic splits |
+| `ML_MODEL_PATH` | Path to saved `model.json` bundle (used by API route when enabled) |
+{% endif %}{% if 'pytorch' in bricks %}| `PYTORCH_DEVICE` | Device preference (`auto`, `cpu`, `cuda`, `mps`) |
+| `PYTORCH_SEED` | Default deterministic PyTorch seed |
+| `PYTORCH_EPOCHS` | Default training epochs |
+{% endif %}{% if 'mlops' in bricks %}| `MLOPS_TRACKING_BACKEND` | Tracking backend (`jsonl` offline default, or `mlflow`) |
+| `MLOPS_TRACKING_URI` | Local or remote tracking URI |
+| `MLOPS_REGISTRY_DIR` | Atomic local JSON model registry directory |
+| `MLOPS_DRIFT_THRESHOLD` | PSI drift threshold (default {{ mlops_drift_threshold }}) |
+| `MLOPS_MLFLOW_PORT` | Optional MLflow server port (default {{ mlops_mlflow_port }}) |
+{% endif %}{% if 'ai-rag' in bricks %}| `AI_PROVIDER` | LLM provider (`mock`, `openai`, `gemini`, `anthropic`, `ollama`) |
+| `AI_MODEL` | Optional model override (empty = provider default) |
+| `OLLAMA_BASE_URL` | Base URL for local/remote Ollama server |
+| `AI_CHUNK_SIZE` | Chunk character limit (default {{ ai_chunk_size }}) |
+| `AI_CHUNK_OVERLAP` | Overlap between consecutive chunks (default {{ ai_chunk_overlap }}) |
+| `AI_TOP_K` | Retrieved chunks per query (default {{ ai_top_k }}) |
+| `OPENAI_API_KEY` / `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` | Optional provider API keys (never commit real values) |
+{% endif %}
+{% if 'fastapi' in bricks or 'express' in bricks or 'django' in bricks or 'flask' in bricks or 'nestjs' in bricks %}## API
+
+The backend exposes a small items resource used by the frontend:
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/api/health` | Liveness check |
+| `GET` | `/api/items` | List items (`?q=search&limit=50&offset=0`) |
+| `POST` | `/api/items` | Create an item (`name`, `description`, `quantity`) |
+| `GET` | `/api/items/{id}` | Fetch one item |
+| `PATCH` | `/api/items/{id}` | Update fields of an item |
+| `DELETE` | `/api/items/{id}` | Delete an item |
+{% if 'fastapi' in bricks and 'ml' in bricks %}| `POST` | `/api/ml/predict` | Run tabular ML inference from saved `model.json` |
+{% endif %}{% if 'fastapi' in bricks and 'pytorch' in bricks %}| `GET` | `/api/dl/device` | Inspect PyTorch availability and resolved device |
+{% endif %}{% if 'fastapi' in bricks and 'mlops' in bricks %}| `GET` | `/api/mlops/models` | List models from the local MLOps registry |
+{% endif %}{% if 'fastapi' in bricks and 'ai-rag' in bricks %}| `GET` | `/api/rag/health` | Inspect RAG configuration status (secrets redacted) |
+| `POST` | `/api/rag/query` | Query indexed sample documents with citations |
+{% endif %}
+{% endif %}## Project layout
+
+```text
+.
+{% if 'fastapi' in bricks or 'express' in bricks or 'django' in bricks or 'flask' in bricks or 'nestjs' in bricks %}├── backend/            # API server
+{% endif %}{% if 'react-vite' in bricks %}├── frontend/           # React + Vite app
+{% endif %}{% if 'nextjs' in bricks %}├── frontend/           # Next.js app
+{% endif %}{% if 'vue' in bricks %}├── frontend/           # Vue 3 + Vite app
+{% endif %}{% if 'postgres' in bricks %}├── db/postgres/        # schema + seed SQL
+{% endif %}{% if 'mongodb' in bricks %}├── db/mongodb/         # collection setup + seed
+{% endif %}{% if 'mysql' in bricks %}├── db/mysql/           # schema + seed SQL
+{% endif %}{% if 'sqlite' in bricks %}├── db/sqlite/          # schema + seed SQL
+{% endif %}{% if 'redis' in bricks %}├── db/redis/           # cache docs + operations
+{% endif %}{% if 'ml' in bricks %}├── ml/                 # tabular ML pipeline (train/eval/predict)
+{% endif %}{% if 'pytorch' in bricks %}├── pytorch/            # PyTorch starter (device/seed/checkpoint)
+{% endif %}{% if 'mlops' in bricks %}├── mlops/              # tracking, registry, drift, serving contract
+{% endif %}{% if 'ai-rag' in bricks %}├── ai-rag/             # provider-agnostic RAG engine + evals
+{% endif %}├── docs/ARCHITECTURE.md
+{% if 'docker' in bricks %}├── docker-compose.yml
+{% endif %}└── .env.example
+```
+{% if 'testing' in bricks %}
+## Testing
+
+```bash
+make test          # or: ./scripts/test.sh
+```
+
+See `docs/TESTING.md` for what runs where.
+{% endif %}
+## License
+
+{% if license == 'proprietary' %}Proprietary — all rights reserved. See `LICENSE`.
+{% else %}Licensed under {{ license }}. See `LICENSE` for the full text.
+{% endif %}
+Scaffolded with root_bricks{% if preset %} (preset: `{{ preset }}`){% endif %}.

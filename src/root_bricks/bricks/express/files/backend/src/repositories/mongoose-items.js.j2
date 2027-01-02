@@ -1,0 +1,124 @@
+// Mongoose-backed items repository: real MongoDB persistence with the
+// same async surface as the in-memory repository. The service layer
+// owns validation and HTTP-shaped errors; this module owns queries and
+// translates MongoDB duplicate-key races into DuplicateItemNameError.
+import mongoose from "mongoose";
+
+import { Item } from "../models/item.js";
+
+const seedItems = [
+  { name: "Welcome item", description: "Seeded by root_bricks — edit or delete me.", quantity: 1 },
+  { name: "Second item", description: "Try creating your own item from the frontend form.", quantity: 5 },
+];
+
+export class DuplicateItemNameError extends Error {
+  constructor(name) {
+    super(`an item named '${name}' already exists`);
+    this.name = "DuplicateItemNameError";
+  }
+}
+
+function serialize(doc) {
+  if (!doc) return null;
+  const item = doc.toJSON();
+  // Dates serialize to ISO strings over JSON; normalize here too so
+  // non-HTTP callers see the same shape as the memory repository.
+  item.created_at = new Date(item.created_at).toISOString();
+  item.updated_at = new Date(item.updated_at).toISOString();
+  return item;
+}
+
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function isDuplicateKey(error) {
+  return error && error.code === 11000;
+}
+
+export async function resetItems({ seed = false } = {}) {
+  await Item.deleteMany({});
+  if (seed) {
+    await Item.insertMany(seedItems);
+  }
+}
+
+export async function seedItemsIfEmpty() {
+  // Seed only when empty so restarts and the Compose init script never
+  // duplicate demo data; a racing seed loses on the unique index.
+  if ((await Item.estimatedDocumentCount()) > 0) return;
+  try {
+    await Item.insertMany(seedItems, { ordered: false });
+  } catch (error) {
+    if (!isDuplicateKey(error)) throw error;
+  }
+}
+
+export async function listItems({ query = "", limit = 50, offset = 0 } = {}) {
+  const filter = {};
+  const needle = String(query).trim();
+  if (needle) {
+    const pattern = new RegExp(escapeRegExp(needle), "i");
+    filter.$or = [{ name: pattern }, { description: pattern }];
+  }
+  const docs = await Item.find(filter)
+    .sort({ _id: 1 })
+    .skip(offset)
+    .limit(limit);
+  return docs.map(serialize);
+}
+
+export async function getItemById(id) {
+  if (!mongoose.isValidObjectId(id)) return null;
+  return serialize(await Item.findById(id));
+}
+
+export async function findItemByName(name) {
+  // Collation strength 2 = case-insensitive exact match, same rule as
+  // the unique index.
+  const doc = await Item.findOne({ name }).collation({
+    locale: "en",
+    strength: 2,
+  });
+  return serialize(doc);
+}
+
+export async function createItemRecord({ name, description, quantity }) {
+  try {
+    return serialize(await Item.create({ name, description, quantity }));
+  } catch (error) {
+    if (isDuplicateKey(error)) throw new DuplicateItemNameError(name);
+    throw error;
+  }
+}
+
+export async function updateItemRecord(id, fields) {
+  if (!mongoose.isValidObjectId(id)) return null;
+  try {
+    const doc = await Item.findByIdAndUpdate(id, fields, {
+      new: true,
+      runValidators: true,
+    });
+    return serialize(doc);
+  } catch (error) {
+    if (isDuplicateKey(error)) {
+      throw new DuplicateItemNameError(fields.name);
+    }
+    throw error;
+  }
+}
+
+export async function deleteItemRecord(id) {
+  if (!mongoose.isValidObjectId(id)) return false;
+  const result = await Item.deleteOne({ _id: id });
+  return result.deletedCount > 0;
+}
+
+export async function countItemRecords() {
+  return Item.countDocuments();
+}
+
+export async function pingItems() {
+  await mongoose.connection.db.admin().ping();
+  return true;
+}

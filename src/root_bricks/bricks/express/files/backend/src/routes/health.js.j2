@@ -1,0 +1,25 @@
+// Health endpoints for load balancers, Docker and humans.
+import { Router } from "express";
+
+import { config } from "../config.js";
+import { countItems } from "../services/items.js";
+
+export const healthRouter = Router();
+
+healthRouter.get("/health", (req, res) => {
+  res.json({
+    status: "ok",
+    project: config.projectName,
+    environment: config.environment,
+  });
+});
+
+healthRouter.get("/health/ready", async (req, res, next) => {
+  try {
+    // Readiness includes the store: with MongoDB this fails (500 via
+    // the error handler) when the database is unreachable.
+    res.json({ status: "ready", items: await countItems() });
+  } catch (error) {
+    next(error);
+  }
+});

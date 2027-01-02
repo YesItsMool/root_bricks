@@ -1,0 +1,244 @@
+# {{ project_name }} — full stack via Docker Compose.
+# Usage: cp .env.example .env && docker compose up --build
+name: {{ project_slug }}
+
+services:
+{% if 'fastapi' in bricks or 'express' in bricks or 'django' in bricks or 'flask' in bricks or 'nestjs' in bricks %}  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    environment:
+      BACKEND_PORT: "{{ backend_port }}"
+      CORS_ORIGINS: "{{ cors_origins | default('http://localhost:5173') }}"
+{% if 'django' in bricks %}      DJANGO_SECRET_KEY: "${DJANGO_SECRET_KEY:-change-me-in-production}"
+      DJANGO_DEBUG: "false"
+      DJANGO_ALLOWED_HOSTS: "*"
+{% endif %}{% if 'postgres' in bricks %}      DATABASE_URL: "postgresql://app:app@postgres:5432/{{ project_slug }}"
+{% endif %}{% if 'mongodb' in bricks %}      MONGODB_URI: "mongodb://mongodb:27017/{{ project_slug }}"
+{% endif %}{% if 'mysql' in bricks %}      DATABASE_URL: "mysql://app:app@mysql:3306/{{ package_name }}"
+{% endif %}{% if 'sqlite' in bricks %}      DATABASE_URL: "sqlite:///./data/app.db"
+{% endif %}{% if 'redis' in bricks %}      REDIS_URL: "redis://redis:6379/0"
+      REDIS_CACHE_TTL: "{{ redis_cache_ttl }}"
+{% endif %}{% if 'fastapi' in bricks and 'ml' in bricks %}      ML_MODEL_PATH: "${ML_MODEL_PATH:-/app/ml/artifacts/model.json}"
+{% endif %}{% if 'fastapi' in bricks and 'mlops' in bricks %}      MLOPS_TRACKING_BACKEND: "${MLOPS_TRACKING_BACKEND:-{{ mlops_tracking_backend }}}"
+      MLOPS_TRACKING_URI: "${MLOPS_TRACKING_URI:-{{ mlops_tracking_uri }}}"
+      MLOPS_REGISTRY_DIR: "${MLOPS_REGISTRY_DIR:-{{ mlops_registry_dir }}}"
+      MLOPS_DRIFT_THRESHOLD: "${MLOPS_DRIFT_THRESHOLD:-{{ mlops_drift_threshold }}}"
+      MLOPS_MLFLOW_PORT: "${MLOPS_MLFLOW_PORT:-{{ mlops_mlflow_port }}}"
+{% endif %}{% if 'fastapi' in bricks and 'ai-rag' in bricks %}      AI_PROVIDER: "${AI_PROVIDER:-{{ ai_provider }}}"
+      AI_MODEL: "${AI_MODEL:-{{ ai_model }}}"
+      OLLAMA_BASE_URL: "${OLLAMA_BASE_URL:-http://ollama:11434}"
+      AI_CHUNK_SIZE: "${AI_CHUNK_SIZE:-{{ ai_chunk_size }}}"
+      AI_CHUNK_OVERLAP: "${AI_CHUNK_OVERLAP:-{{ ai_chunk_overlap }}}"
+      AI_TOP_K: "${AI_TOP_K:-{{ ai_top_k }}}"
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
+{% endif %}    ports:
+      - "{{ backend_port }}:{{ backend_port }}"
+{% if 'postgres' in bricks or 'mongodb' in bricks or 'mysql' in bricks or 'redis' in bricks %}    depends_on:
+{% if 'postgres' in bricks %}      postgres:
+        condition: service_healthy
+{% endif %}{% if 'mongodb' in bricks %}      mongodb:
+        condition: service_healthy
+{% endif %}{% if 'mysql' in bricks %}      mysql:
+        condition: service_healthy
+{% endif %}{% if 'redis' in bricks %}      redis:
+        condition: service_healthy
+{% endif %}{% endif %}{% if 'sqlite' in bricks or ('fastapi' in bricks and ('ml' in bricks or 'mlops' in bricks)) %}    volumes:
+{% if 'sqlite' in bricks %}      - sqlite_data:/app/data
+{% endif %}{% if 'fastapi' in bricks and 'ml' in bricks %}      - ml_artifacts:/app/ml/artifacts:ro
+{% endif %}{% if 'fastapi' in bricks and 'mlops' in bricks %}      - mlops_data:/app/mlops/artifacts
+{% endif %}{% endif %}    healthcheck:
+{% if 'fastapi' in bricks or 'django' in bricks or 'flask' in bricks %}      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:{{ backend_port }}/api/health', timeout=3)"]
+{% else %}      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:{{ backend_port }}/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+{% endif %}      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+{% endif %}{% if 'react-vite' in bricks or 'vue' in bricks or 'nextjs' in bricks %}  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+{% if 'nextjs' in bricks %}        # Empty = same-origin /api, rewritten server-side (see below).
+        NEXT_PUBLIC_API_URL: ""
+{% else %}        # Browser-visible API origin; empty would use the nginx /api proxy.
+        VITE_API_URL: "{{ api_base_url | default('http://localhost:8000') }}"
+{% endif %}    restart: unless-stopped
+{% if 'nextjs' in bricks %}    environment:
+      # Server-side rewrite target inside the Compose network.
+      API_PROXY_TARGET: "{% if 'fastapi' in bricks or 'express' in bricks or 'django' in bricks or 'flask' in bricks or 'nestjs' in bricks %}http://backend:{{ backend_port }}{% else %}{{ api_base_url | default('http://localhost:3001') }}{% endif %}"
+{% endif %}    ports:
+{% if 'nextjs' in bricks %}      - "{{ frontend_port }}:{{ frontend_port }}"
+{% else %}      - "{{ frontend_port }}:80"
+{% endif %}{% if 'fastapi' in bricks or 'express' in bricks or 'django' in bricks or 'flask' in bricks or 'nestjs' in bricks %}    depends_on:
+      backend:
+        condition: service_healthy
+{% endif %}    healthcheck:
+{% if 'nextjs' in bricks %}      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:{{ frontend_port }}/').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+{% else %}      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+{% endif %}      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+{% endif %}{% if 'postgres' in bricks %}  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+      POSTGRES_DB: "{{ project_slug }}"
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./db/postgres/init.sql:/docker-entrypoint-initdb.d/001-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d {{ project_slug }}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+{% endif %}{% if 'mongodb' in bricks %}  mongodb:
+    image: mongo:7
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+      - ./db/mongodb/init.js:/docker-entrypoint-initdb.d/001-init.js:ro
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+{% endif %}{% if 'mysql' in bricks %}  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: "{{ package_name }}"
+      MYSQL_USER: app
+      MYSQL_PASSWORD: app
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./db/mysql/init.sql:/docker-entrypoint-initdb.d/001-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u app -papp"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+{% endif %}{% if 'redis' in bricks %}  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+{% endif %}{% if 'ml' in bricks %}  ml:
+    profiles: ["ml"]
+    build:
+      context: .
+      dockerfile: ml/Dockerfile
+    environment:
+      ML_TASK: "${ML_TASK:-{{ ml_task }}}"
+      ML_SEED: "${ML_SEED:-{{ ml_seed }}}"
+    volumes:
+      - ml_artifacts:/app/artifacts
+{% endif %}{% if 'pytorch' in bricks %}  pytorch:
+    profiles: ["dl"]
+    build:
+      context: .
+      dockerfile: pytorch/Dockerfile
+    environment:
+      PYTORCH_DEVICE: "${PYTORCH_DEVICE:-{{ pytorch_device }}}"
+      PYTORCH_SEED: "${PYTORCH_SEED:-{{ pytorch_seed }}}"
+      PYTORCH_EPOCHS: "${PYTORCH_EPOCHS:-{{ pytorch_epochs }}}"
+    volumes:
+      - pytorch_artifacts:/app/artifacts
+    # Uncomment on NVIDIA GPU hosts with nvidia-container-toolkit installed:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+{% endif %}{% if 'mlops' in bricks %}  mlflow:
+    profiles: ["mlops"]
+    image: ghcr.io/mlflow/mlflow:v2.17.2
+    command:
+      - mlflow
+      - server
+      - --host
+      - 0.0.0.0
+      - --port
+      - "5000"
+      - --backend-store-uri
+      - sqlite:////mlflow/mlflow.db
+      - --default-artifact-root
+      - /mlflow/artifacts
+    ports:
+      - "127.0.0.1:{{ mlops_mlflow_port }}:5000"
+    volumes:
+      - mlops_data:/mlflow
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+{% endif %}{% if 'ai-rag' in bricks %}  ollama:
+    profiles: ["local-llm"]
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+  ai-rag:
+    profiles: ["ai"]
+    build:
+      context: .
+      dockerfile: ai-rag/Dockerfile
+    environment:
+      AI_PROVIDER: "${AI_PROVIDER:-{{ ai_provider }}}"
+      AI_MODEL: "${AI_MODEL:-{{ ai_model }}}"
+      OLLAMA_BASE_URL: "${OLLAMA_BASE_URL:-http://ollama:11434}"
+      AI_CHUNK_SIZE: "${AI_CHUNK_SIZE:-{{ ai_chunk_size }}}"
+      AI_CHUNK_OVERLAP: "${AI_CHUNK_OVERLAP:-{{ ai_chunk_overlap }}}"
+      AI_TOP_K: "${AI_TOP_K:-{{ ai_top_k }}}"
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
+{% endif %}{% if 'postgres' in bricks or 'mongodb' in bricks or 'mysql' in bricks or 'redis' in bricks or 'sqlite' in bricks or 'ml' in bricks or 'pytorch' in bricks or 'mlops' in bricks or 'ai-rag' in bricks %}
+volumes:
+{% if 'postgres' in bricks %}  postgres_data:
+{% endif %}{% if 'mongodb' in bricks %}  mongodb_data:
+{% endif %}{% if 'mysql' in bricks %}  mysql_data:
+{% endif %}{% if 'redis' in bricks %}  redis_data:
+{% endif %}{% if 'sqlite' in bricks %}  sqlite_data:
+{% endif %}{% if 'ml' in bricks %}  ml_artifacts:
+{% endif %}{% if 'pytorch' in bricks %}  pytorch_artifacts:
+{% endif %}{% if 'mlops' in bricks %}  mlops_data:
+{% endif %}{% if 'ai-rag' in bricks %}  ollama_data:
+{% endif %}{% endif %}

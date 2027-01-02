@@ -1,0 +1,66 @@
+// {{ project_name }} — MongoDB setup for the items collection.
+// Run automatically by Docker Compose (docker-entrypoint-initdb.d) on first
+// database creation, or manually:  mongosh "$MONGODB_URI" db/mongodb/init.js
+// Safe to re-run: indexes and seed upserts are idempotent.
+
+const dbName = "{{ package_name }}";
+const database = db.getSiblingDB(dbName);
+
+if (!database.getCollectionNames().includes("items")) {
+  database.createCollection("items", {
+    validator: {
+      $jsonSchema: {
+        bsonType: "object",
+        required: ["name", "description", "quantity", "created_at", "updated_at"],
+        properties: {
+          name: { bsonType: "string", minLength: 1, maxLength: 120 },
+          description: { bsonType: "string", maxLength: 1000 },
+          quantity: { bsonType: "int", minimum: 0, maximum: 100000 },
+          created_at: { bsonType: "date" },
+          updated_at: { bsonType: "date" },
+        },
+      },
+    },
+    validationAction: "error",
+  });
+}
+
+// Item names are unique case-insensitively, matching the API's 409 rule.
+database.items.createIndex(
+  { name: 1 },
+  {
+    name: "items_name_unique_idx",
+    unique: true,
+    collation: { locale: "en", strength: 2 },
+  },
+);
+database.items.createIndex(
+  { created_at: -1 },
+  { name: "items_created_at_idx" },
+);
+
+// Seed documents (same demo data the in-memory store starts with).
+const now = new Date();
+const seeds = [
+  {
+    name: "Welcome item",
+    description: "Seeded by root_bricks — edit or delete me.",
+    quantity: 1,
+  },
+  {
+    name: "Second item",
+    description: "Try creating your own item from the frontend form.",
+    quantity: 5,
+  },
+];
+for (const seed of seeds) {
+  database.items.updateOne(
+    { name: seed.name },
+    {
+      $setOnInsert: { ...seed, created_at: now, updated_at: now },
+    },
+    { upsert: true, collation: { locale: "en", strength: 2 } },
+  );
+}
+
+print(`items collection ready in ${dbName}: ${database.items.countDocuments()} document(s)`);

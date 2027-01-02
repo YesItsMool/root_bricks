@@ -1,0 +1,39 @@
+# {{ project_name }} — local checks before commit.
+# Install once: pip install pre-commit && pre-commit install
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.6.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-added-large-files
+{% if 'fastapi' in bricks or 'django' in bricks or 'flask' in bricks or 'ml' in bricks or 'pytorch' in bricks or 'mlops' in bricks or 'ai-rag' in bricks %}  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.6.9
+    hooks:
+{% if 'fastapi' in bricks or 'django' in bricks or 'flask' in bricks %}      - id: ruff
+        args: [--fix]
+        files: ^backend/
+      - id: ruff-format
+        files: ^backend/
+{% endif %}{% if 'ml' in bricks %}      - id: ruff
+        args: [--fix]
+        files: ^ml/
+      - id: ruff-format
+        files: ^ml/
+{% endif %}{% if 'pytorch' in bricks %}      - id: ruff
+        args: [--fix]
+        files: ^pytorch/
+      - id: ruff-format
+        files: ^pytorch/
+{% endif %}{% if 'mlops' in bricks %}      - id: ruff
+        args: [--fix]
+        files: ^mlops/
+      - id: ruff-format
+        files: ^mlops/
+{% endif %}{% if 'ai-rag' in bricks %}      - id: ruff
+        args: [--fix]
+        files: ^ai-rag/
+      - id: ruff-format
+        files: ^ai-rag/
+{% endif %}{% endif %}

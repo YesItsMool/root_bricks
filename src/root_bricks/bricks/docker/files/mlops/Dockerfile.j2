@@ -1,0 +1,27 @@
+# {{ project_name }} — MLOps toolkit (Debian slim, CPU default).
+# Build context is the project root (see docker-compose.yml).
+FROM python:{{ python_version }}-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PYTHONPATH=/app/src
+
+WORKDIR /app
+
+# Dependencies first so code changes reuse this layer (default JSONL runs offline).
+COPY mlops/requirements.txt ./requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
+# Uncomment to enable the optional MLflow tracking backend client:
+# RUN pip install --no-cache-dir "mlflow>=2.16,<4"
+
+COPY mlops/pyproject.toml mlops/README.md ./
+COPY mlops/src ./src
+COPY mlops/configs ./configs
+
+RUN mkdir -p /app/mlops/artifacts \
+    && useradd --create-home appuser \
+    && chown -R appuser /app
+USER appuser
+
+CMD ["python", "-m", "mlops_kit.cli", "list-models"]

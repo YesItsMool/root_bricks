@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "{{ project_slug }}-ml"
+version = "0.1.0"
+description = "{{ description | json_escape }}"
+readme = "README.md"
+requires-python = ">=3.10"
+{% if author %}authors = [{ name = "{{ author | json_escape }}" }]
+{% endif %}license = { text = "{{ license | json_escape }}" }
+# Pure-stdlib offline baseline: no mandatory runtime dependencies.
+dependencies = []
+
+[project.optional-dependencies]
+sklearn = [
+    "numpy>=1.24",
+    "pandas>=2.0",
+    "scikit-learn>=1.3",
+    "pyyaml>=6.0",
+]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.4",
+]
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["ml_pipeline"]

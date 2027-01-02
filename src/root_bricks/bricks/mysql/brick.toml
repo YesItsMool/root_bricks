@@ -1,0 +1,17 @@
+[brick]
+name = "mysql"
+version = "1.0.0"
+category = "database"
+description = "MySQL schema, indexes and seed data for the items table; Django ORM wiring via DATABASE_URL."
+requires = ["base"]
+conflicts = []
+provides = ["primary-database", "database", "mysql"]
+exclusive = ["primary-database"]
+tags = ["database", "sql", "mysql"]
+
+[[variables]]
+name = "database_url"
+type = "str"
+default = "mysql://app:app@localhost:3306/{package_name}"
+prompt = "Database URL"
+description = "MySQL connection URL (DATABASE_URL)."

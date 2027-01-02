@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "root_bricks"
-version = "0.2.0"
-description = "Initialise a full-stack project directory (frontend + backend + database) with templates, environment setup, logging and error handling in one place."
+version = "0.3.0"
+description = "Composable project-assembly platform: bricks (backend, frontend, database, docker, CI, testing) combined through a dependency graph into a complete, linked project, with plan/diff/apply tooling."
 readme = "README.md"
 requires-python = ">=3.10"
 keywords = ["scaffolding", "project-generator", "full-stack", "templates", "cli", "cookiecutter-alternative"]
@@ -35,6 +35,8 @@ license = "GPL-3.0-or-later"
 license-files = ["LICENSE", "AUTHORS.rst"]
 dependencies = [
   "jinja2>=3.0.0",
+  "pyyaml>=6.0",
+  "tomli>=2.0; python_version < '3.11'",
   ]
 
 [project.optional-dependencies]
@@ -66,6 +68,18 @@ warn_unreachable = true
 warn_no_return = true
 
 [[tool.mypy.overrides]]
+module = [
+  "root_bricks.core.tech_stack.*",
+  "root_bricks.core.project_generator",
+  "root_bricks.config.*",
+  "root_bricks.utils.*",
+  "root_bricks.cli.commands",
+  "root_bricks.cli.interactive",
+  "root_bricks.root_bricks",
+]
+ignore_errors = true
+
+[[tool.mypy.overrides]]
 module = "tests.*"
 allow_untyped_defs = true
 disable_error_code = "attr-defined"
@@ -81,45 +95,52 @@ branch = true
 [tool.coverage.report]
 show_missing = true
 skip_covered = true
+# Floor includes legacy code; new v3 modules run 78-98%. Raise per wave.
+fail_under = 70
 
 [tool.ruff]
 line-length = 100
 target-version = "py310"
+extend-exclude = ["build"]  # generated build artifacts, not source
 
 [tool.ruff.lint]
-select = ["E", "F"]  # legacy code: widen gradually (see ROADMAP)
+select = ["E", "F", "I", "UP", "B", "SIM"]  # legacy debt via per-file-ignores below
 
 # Legacy (pre-0.2) modules predate the lint rules; ignore their known
 # style debt explicitly instead of pretending it is clean. New code
 # (scaffold/, cli/app.py) is fully linted. Burn this list down over time.
 [tool.ruff.lint.per-file-ignores]
-"src/root_bricks/cli/commands.py" = ["E501", "F401"]
-"src/root_bricks/cli/interactive.py" = ["E501", "F401", "F541", "F841"]
-"src/root_bricks/core/**" = ["E501", "F401", "F541", "F841", "F811"]
-"src/root_bricks/utils/**" = ["E501", "F401", "F541", "F841"]
-"tests/test_angular_*.py" = ["E501", "F401"]
-"tests/test_base_*.py" = ["E501", "F401"]
-"tests/test_common_*.py" = ["E501", "F401"]
-"tests/test_django_*.py" = ["E501", "F401"]
-"tests/test_env_*.py" = ["E501", "F401"]
-"tests/test_express_*.py" = ["E501", "F401"]
-"tests/test_file_ops.py" = ["E501", "F401"]
-"tests/test_flask_*.py" = ["E501", "F401"]
-"tests/test_frontend_*.py" = ["E501", "F401"]
-"tests/test_integration.py" = ["E501", "F401"]
-"tests/test_interactive.py" = ["E501", "F401"]
-"tests/test_master_template.py" = ["E501", "F401"]
-"tests/test_mongodb_*.py" = ["E501", "F401"]
-"tests/test_mysql_*.py" = ["E501", "F401"]
-"tests/test_php_*.py" = ["E501", "F401"]
-"tests/test_postgresql_*.py" = ["E501", "F401"]
-"tests/test_project_generator.py" = ["E501", "F401"]
-"tests/test_react_*.py" = ["E501", "F401"]
-"tests/test_root_bricks.py" = ["E501", "F401"]
-"tests/test_settings_template.py" = ["E501", "F401"]
-"tests/test_spring_*.py" = ["E501", "F401"]
-"tests/test_sqlite_*.py" = ["E501", "F401"]
-"tests/test_template_renderer.py" = ["E501", "F401"]
-"tests/test_urls_template.py" = ["E501", "F401"]
-"tests/test_vue_*.py" = ["E501", "F401"]
-"tests/test_commands.py" = ["E501", "F401"]
+"src/root_bricks/bricks/**" = ["ALL"]
+"tests/v3/**" = ["E501"]
+"src/root_bricks/cli/commands.py" = ["E501", "F401", "I001", "UP", "B", "SIM"]
+"src/root_bricks/cli/interactive.py" = ["E501", "F401", "F541", "F841", "I001", "UP", "B", "SIM"]
+"src/root_bricks/core/tech_stack/**" = ["E501", "F401", "F541", "F841", "F811", "I001", "UP", "B", "SIM"]
+"src/root_bricks/core/project_generator.py" = ["E501", "F401", "F541", "F841", "F811", "I001", "UP", "B", "SIM"]
+"src/root_bricks/utils/**" = ["E501", "F401", "F541", "F841", "I001", "UP", "B", "SIM"]
+"tests/test_angular_*.py" = ["E501", "F401", "I001", "UP", "B", "SIM"]
+"tests/test_base_*.py" = ["E501", "F401", "I001", "UP", "B", "SIM"]
+"tests/test_common_*.py" = ["E501", "F401", "I001", "UP", "B", "SIM"]
+"tests/test_django_*.py" = ["E501", "F401", "I001", "UP", "B", "SIM"]
+"tests/test_env_*.py" = ["E501", "F401", "I001", "UP", "B", "SIM"]
+"tests/test_express_*.py" = ["E501", "F401", "I001", "UP", "B", "SIM"]
+"tests/test_file_ops.py" = ["E501", "F401", "I001", "UP", "B", "SIM"]
+"tests/test_flask_*.py" = ["E501", "F401", "I001", "UP", "B", "SIM"]
+"tests/test_frontend_*.py" = ["E501", "F401", "I001", "UP", "B", "SIM"]
+"tests/test_integration.py" = ["E501", "F401", "I001", "UP", "B", "SIM"]
+"tests/test_interactive.py" = ["E501", "F401", "I001", "UP", "B", "SIM"]
+"tests/test_master_template.py" = ["E501", "F401", "I001", "UP", "B", "SIM"]
+"tests/test_mongodb_*.py" = ["E501", "F401", "I001", "UP", "B", "SIM"]
+"tests/test_mysql_*.py" = ["E501", "F401", "I001", "UP", "B", "SIM"]
+"tests/test_php_*.py" = ["E501", "F401", "I001", "UP", "B", "SIM"]
+"tests/test_postgresql_*.py" = ["E501", "F401", "I001", "UP", "B", "SIM"]
+"tests/test_project_generator.py" = ["E501", "F401", "I001", "UP", "B", "SIM"]
+"tests/test_react_*.py" = ["E501", "F401", "I001", "UP", "B", "SIM"]
+"tests/test_root_bricks.py" = ["E501", "F401", "I001", "UP", "B", "SIM"]
+"tests/test_settings_template.py" = ["E501", "F401", "I001", "UP", "B", "SIM"]
+"tests/test_spring_*.py" = ["E501", "F401", "I001", "UP", "B", "SIM"]
+"tests/test_sqlite_*.py" = ["E501", "F401", "I001", "UP", "B", "SIM"]
+"tests/test_template_renderer.py" = ["E501", "F401", "I001", "UP", "B", "SIM"]
+"tests/test_urls_template.py" = ["E501", "F401", "I001", "UP", "B", "SIM"]
+"tests/test_vue_*.py" = ["E501", "F401", "I001", "UP", "B", "SIM"]
+"tests/test_commands.py" = ["E501", "F401", "I001", "UP", "B", "SIM"]
+"docs/conf.py" = ["I001"]

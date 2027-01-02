@@ -1,0 +1,157 @@
+// End-to-end tests: real HTTP through supertest against the full Nest app.
+// Run with `npm run test:e2e`.{% if 'mongodb' in bricks %}
+// Items persist in MongoDB, so this suite needs a real server: set
+// MONGODB_URI_TEST (generated CI provides a MongoDB service). Without
+// it the suite skips loudly instead of faking persistence.{% endif %}
+import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { Test, TestingModule } from '@nestjs/testing';
+import request from 'supertest';
+
+import { AppModule } from '../src/app.module';
+import { HttpExceptionFilter } from '../src/common/http-exception.filter';
+import { ItemsService } from '../src/items/items.service';
+
+{% if 'mongodb' in bricks %}const describeE2e = process.env.MONGODB_URI_TEST ? describe : describe.skip;
+{% else %}const describeE2e = describe;
+{% endif %}
+describeE2e('App (e2e)', () => {
+  let app: INestApplication;
+
+  beforeAll(async () => {
+    const moduleFixture: TestingModule = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+
+    app = moduleFixture.createNestApplication();
+    // Mirror src/main.ts so validation and error shapes match production.
+    app.useGlobalPipes(
+      new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+      }),
+    );
+    app.useGlobalFilters(new HttpExceptionFilter());
+    await app.init();
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  beforeEach(async () => {
+    await app.get(ItemsService).reset({ seed: false });
+  });
+
+  function createItem(name = 'Keyboard', quantity = 3) {
+    return request(app.getHttpServer())
+      .post('/api/items')
+      .send({ name, description: 'A test item', quantity });
+  }
+
+  it('GET / returns the project index', async () => {
+    const response = await request(app.getHttpServer()).get('/').expect(200);
+    expect(response.body.status).toBe('ok');
+    expect(response.body.health).toBe('/api/health');
+    expect(response.body.items).toBe('/api/items');
+    expect(typeof response.body.project).toBe('string');
+  });
+
+  it('GET /api/health returns ok and /ready reports the item count', async () => {
+    const health = await request(app.getHttpServer())
+      .get('/api/health')
+      .expect(200);
+    expect(health.body.status).toBe('ok');
+
+    await createItem();
+    const ready = await request(app.getHttpServer())
+      .get('/api/health/ready')
+      .expect(200);
+    expect(ready.body).toEqual({ status: 'ready', items: 1 });
+  });
+
+  it('list starts empty, create then fetch works', async () => {
+    await request(app.getHttpServer()).get('/api/items').expect(200, []);
+
+    const created = await createItem().expect(201);
+    expect(created.body.name).toBe('Keyboard');
+    expect(created.body.quantity).toBe(3);
+    expect(created.body.created_at).toBeDefined();
+
+    const fetched = await request(app.getHttpServer())
+      .get(`/api/items/${created.body.id}`)
+      .expect(200);
+    expect(fetched.body).toEqual(created.body);
+  });
+
+  it('validation rejects blank names, negative quantities and unknown fields', async () => {
+    const blank = await request(app.getHttpServer())
+      .post('/api/items')
+      .send({ name: '   ' })
+      .expect(400);
+    expect(blank.body.detail).toBeDefined();
+
+    await createItem('Bad', -1).expect(400);
+
+    await request(app.getHttpServer())
+      .post('/api/items')
+      .send({ name: 'Fine', surprise: true })
+      .expect(400);
+  });
+
+  it('duplicate names return 409 with a detail message', async () => {
+    await createItem('Monitor').expect(201);
+    const duplicate = await createItem('monitor').expect(409);
+    expect(duplicate.body.statusCode).toBe(409);
+    expect(duplicate.body.detail).toMatch(/already exists/);
+    expect(duplicate.body.path).toBe('/api/items');
+  });
+
+  it('missing items return 404 with a detail message', async () => {
+    const response = await request(app.getHttpServer())
+{% if 'mongodb' in bricks %}      .get('/api/items/507f1f77bcf86cd799439011')
+      .expect(404);
+    expect(response.body.detail).toBe(
+      'item 507f1f77bcf86cd799439011 not found',
+    );
+{% else %}      .get('/api/items/999')
+      .expect(404);
+    expect(response.body.detail).toBe('item 999 not found');
+{% endif %}
+  });
+
+  it('search, update and delete', async () => {
+    await createItem('Red keyboard').expect(201);
+    const second = await createItem('Blue mouse').expect(201);
+
+    const found = await request(app.getHttpServer())
+      .get('/api/items')
+      .query({ q: 'keyboard' })
+      .expect(200);
+    expect(found.body.map((item: { name: string }) => item.name)).toEqual([
+      'Red keyboard',
+    ]);
+
+    const updated = await request(app.getHttpServer())
+      .patch(`/api/items/${second.body.id}`)
+      .send({ quantity: 10 })
+      .expect(200);
+    expect(updated.body.quantity).toBe(10);
+
+    await request(app.getHttpServer())
+      .delete(`/api/items/${second.body.id}`)
+      .expect(204);
+    await request(app.getHttpServer())
+      .get(`/api/items/${second.body.id}`)
+      .expect(404);
+  });
+
+  it('an empty patch returns 400', async () => {
+    const created = await createItem().expect(201);
+    const response = await request(app.getHttpServer())
+      .patch(`/api/items/${created.body.id}`)
+      .send({})
+      .expect(400);
+    expect(response.body.detail).toBe('provide at least one field to update');
+  });
+});

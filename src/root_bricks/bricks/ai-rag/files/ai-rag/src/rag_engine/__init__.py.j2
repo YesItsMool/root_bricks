@@ -1,0 +1,56 @@
+"""{{ project_name }} RAG engine — provider-agnostic, offline-first pipeline."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+from .chunking import Chunk, Document, chunk_documents, chunk_text, load_documents
+from .config import DEFAULT_MODELS, SUPPORTED_PROVIDERS, RAGConfig
+from .providers import (
+    CompletionResult,
+    LLMProvider,
+    Message,
+    MissingCredentialsError,
+    MockProvider,
+    ProviderError,
+    get_provider,
+)
+from .retrieval import InMemoryRetriever, RetrievalResult, Retriever
+
+if TYPE_CHECKING:
+    from .pipeline import Citation, RAGAnswer, RAGPipeline
+
+_LAZY_PIPELINE_EXPORTS = frozenset({"Citation", "RAGAnswer", "RAGPipeline"})
+
+
+def __getattr__(name: str) -> Any:
+    if name in _LAZY_PIPELINE_EXPORTS:
+        from . import pipeline
+
+        return getattr(pipeline, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+__all__ = [
+    "DEFAULT_MODELS",
+    "SUPPORTED_PROVIDERS",
+    "Chunk",
+    "Citation",
+    "CompletionResult",
+    "Document",
+    "InMemoryRetriever",
+    "LLMProvider",
+    "Message",
+    "MissingCredentialsError",
+    "MockProvider",
+    "ProviderError",
+    "RAGAnswer",
+    "RAGConfig",
+    "RAGPipeline",
+    "RetrievalResult",
+    "Retriever",
+    "chunk_documents",
+    "chunk_text",
+    "get_provider",
+    "load_documents",
+]

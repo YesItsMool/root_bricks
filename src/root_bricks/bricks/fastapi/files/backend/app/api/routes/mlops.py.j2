@@ -1,0 +1,92 @@
+"""MLOps model registry endpoints backed by sibling ``mlops_kit``."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Query
+
+from app.core.config import get_settings
+
+router = APIRouter(prefix="/mlops", tags=["mlops"])
+
+_REPO_ROOT = Path(__file__).resolve().parents[4]
+
+
+def _ensure_mlops_on_path() -> None:
+    for candidate in (_REPO_ROOT / "mlops" / "src", Path("/app/sibling/mlops/src")):
+        if candidate.is_dir() and str(candidate) not in sys.path:
+            sys.path.insert(0, str(candidate))
+
+
+def _resolve_registry_dir(raw_dir: str) -> Path:
+    path = Path(raw_dir)
+    if path.is_absolute() or path.exists():
+        return path
+    return _REPO_ROOT / path
+
+
+@router.get("/models")
+def list_models(
+    name: str | None = Query(default=None, description="Inspect versions for one model name"),
+) -> dict[str, Any]:
+    """List models registered in ``MLOPS_REGISTRY_DIR`` without mutating disk."""
+    _ensure_mlops_on_path()
+    try:
+        from mlops_kit.registry import ModelRegistry, validate_model_name
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "mlops_kit is not available. Install it with "
+                "`pip install -e mlops` or ensure mlops/src is on PYTHONPATH."
+            ),
+        ) from exc
+
+    settings = get_settings()
+    registry_dir = _resolve_registry_dir(settings.mlops_registry_dir)
+    index_path = registry_dir / "registry.json"
+
+    def _public_metadata(item: Any) -> dict[str, Any]:
+        data = item.to_dict()
+        if data.get("artifact_path"):
+            data["artifact_path"] = Path(str(data["artifact_path"])).name
+        return dict(data)
+
+    try:
+        if name is not None:
+            validated_name = validate_model_name(name)
+            if not index_path.is_file():
+                return {"model": validated_name, "count": 0, "versions": []}
+            registry = ModelRegistry(registry_dir)
+            versions = registry.list_versions(validated_name)
+            return {
+                "model": validated_name,
+                "count": len(versions),
+                "versions": [_public_metadata(item) for item in versions],
+            }
+
+        if not index_path.is_file():
+            return {"count": 0, "models": []}
+
+        registry = ModelRegistry(registry_dir)
+        summaries: list[dict[str, Any]] = []
+        for model_name in registry.list_models():
+            versions = registry.list_versions(model_name)
+            latest = registry.get_latest(model_name)
+            production = registry.get_latest(model_name, stage="production")
+            summaries.append(
+                {
+                    "name": model_name,
+                    "versions": len(versions),
+                    "latest": None if latest is None else _public_metadata(latest),
+                    "production": (
+                        None if production is None else _public_metadata(production)
+                    ),
+                }
+            )
+        return {"count": len(summaries), "models": summaries}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc

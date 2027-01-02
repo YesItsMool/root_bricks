@@ -1,0 +1,136 @@
+"""Items CRUD tests: happy paths, validation, duplicates and 404s."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from flask.testing import FlaskClient
+
+
+def _create(client: FlaskClient, name: str = "Keyboard", quantity: int = 3) -> dict:
+    response = client.post(
+        "/api/items",
+        json={"name": name, "description": "A test item", "quantity": quantity},
+    )
+    assert response.status_code == 201, response.get_data(as_text=True)
+    body: dict[str, Any] = response.get_json()
+    return body
+
+
+def test_list_starts_empty(client: FlaskClient) -> None:
+    response = client.get("/api/items")
+    assert response.status_code == 200
+    assert response.get_json() == []
+
+
+def test_create_and_fetch_item(client: FlaskClient) -> None:
+    created = _create(client)
+    assert created["id"] == 1
+    assert created["name"] == "Keyboard"
+    assert created["quantity"] == 3
+    assert created["created_at"] and created["updated_at"]
+
+    fetched = client.get(f"/api/items/{created['id']}")
+    assert fetched.status_code == 200
+    assert fetched.get_json()["name"] == "Keyboard"
+
+
+def test_create_trims_name(client: FlaskClient) -> None:
+    created = _create(client, name="  Mouse  ")
+    assert created["name"] == "Mouse"
+
+
+def test_create_rejects_blank_name(client: FlaskClient) -> None:
+    response = client.post("/api/items", json={"name": "   "})
+    assert response.status_code == 400
+    assert "name" in response.get_json()["detail"]
+
+
+def test_create_rejects_negative_and_bool_quantity(client: FlaskClient) -> None:
+    negative = client.post("/api/items", json={"name": "Bad", "quantity": -1})
+    assert negative.status_code == 400
+    boolean = client.post("/api/items", json={"name": "Bad", "quantity": True})
+    assert boolean.status_code == 400
+    assert "quantity" in boolean.get_json()["detail"]
+
+
+def test_create_rejects_unknown_field(client: FlaskClient) -> None:
+    response = client.post("/api/items", json={"name": "Bad", "colour": "red"})
+    assert response.status_code == 400
+    assert "unknown field" in response.get_json()["detail"]
+
+
+def test_create_rejects_non_json_body(client: FlaskClient) -> None:
+    response = client.post("/api/items", data="not json", content_type="text/plain")
+    assert response.status_code == 400
+    assert response.get_json()["detail"] == "request body must be a JSON object"
+
+
+def test_duplicate_name_returns_409(client: FlaskClient) -> None:
+    _create(client, name="Monitor")
+    response = client.post("/api/items", json={"name": "monitor"})
+    assert response.status_code == 409
+    assert "already exists" in response.get_json()["detail"]
+
+
+def test_get_missing_item_returns_404(client: FlaskClient) -> None:
+    response = client.get("/api/items/999")
+    assert response.status_code == 404
+    assert response.get_json()["detail"] == "item 999 not found"
+
+
+def test_search_and_pagination(client: FlaskClient) -> None:
+    _create(client, name="Red keyboard")
+    _create(client, name="Blue mouse")
+    _create(client, name="Green keyboard")
+
+    found = client.get("/api/items", query_string={"q": "keyboard"})
+    assert [item["name"] for item in found.get_json()] == [
+        "Red keyboard",
+        "Green keyboard",
+    ]
+
+    page = client.get("/api/items", query_string={"limit": 1, "offset": 1})
+    assert [item["name"] for item in page.get_json()] == ["Blue mouse"]
+
+
+def test_list_rejects_invalid_paging(client: FlaskClient) -> None:
+    assert client.get("/api/items", query_string={"limit": 0}).status_code == 400
+    assert client.get("/api/items", query_string={"limit": "many"}).status_code == 400
+    assert client.get("/api/items", query_string={"offset": -1}).status_code == 400
+
+
+def test_update_item(client: FlaskClient) -> None:
+    created = _create(client)
+    response = client.patch(f"/api/items/{created['id']}", json={"quantity": 10})
+    assert response.status_code == 200
+    assert response.get_json()["quantity"] == 10
+    assert response.get_json()["name"] == "Keyboard"
+
+
+def test_update_requires_a_field(client: FlaskClient) -> None:
+    created = _create(client)
+    response = client.patch(f"/api/items/{created['id']}", json={})
+    assert response.status_code == 400
+    assert "at least one field" in response.get_json()["detail"]
+
+
+def test_update_rejects_unknown_field(client: FlaskClient) -> None:
+    created = _create(client)
+    response = client.patch(f"/api/items/{created['id']}", json={"colour": "red"})
+    assert response.status_code == 400
+    assert "unknown field" in response.get_json()["detail"]
+
+
+def test_update_missing_item_returns_404(client: FlaskClient) -> None:
+    response = client.patch("/api/items/42", json={"quantity": 1})
+    assert response.status_code == 404
+    assert response.get_json()["detail"] == "item 42 not found"
+
+
+def test_delete_item(client: FlaskClient) -> None:
+    created = _create(client)
+    response = client.delete(f"/api/items/{created['id']}")
+    assert response.status_code == 204
+    assert client.get(f"/api/items/{created['id']}").status_code == 404
+    assert client.delete(f"/api/items/{created['id']}").status_code == 404

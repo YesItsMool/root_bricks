@@ -1,0 +1,115 @@
+"""Payload contracts for the items API.
+
+Flask has no built-in request validation, so it lives here explicitly:
+shape, types, lengths and ranges are checked before anything reaches the
+service layer, and every failure raises :class:`PayloadValidationError`
+with a readable message (mapped to HTTP 400 by ``app.errors``). Unknown
+fields are rejected rather than silently ignored, so client typos surface
+immediately instead of being dropped.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+NAME_MAX_LENGTH = 120
+DESCRIPTION_MAX_LENGTH = 1000
+QUANTITY_MAX = 100_000
+_ALLOWED_FIELDS = frozenset({"name", "description", "quantity"})
+
+
+class PayloadValidationError(Exception):
+    """Raised when a request payload fails validation (HTTP 400)."""
+
+
+@dataclass(frozen=True)
+class ItemCreate:
+    """Validated payload for creating an item."""
+
+    name: str
+    description: str = ""
+    quantity: int = 0
+
+
+@dataclass(frozen=True)
+class ItemUpdate:
+    """Validated partial-update payload; ``None`` means "not supplied"."""
+
+    name: str | None = None
+    description: str | None = None
+    quantity: int | None = None
+
+
+def _require_object(payload: Any) -> dict[str, Any]:
+    if not isinstance(payload, dict):
+        raise PayloadValidationError("request body must be a JSON object")
+    unknown = sorted(set(payload) - _ALLOWED_FIELDS)
+    if unknown:
+        raise PayloadValidationError(f"unknown field(s): {', '.join(unknown)}")
+    return payload
+
+
+def _clean_name(value: Any) -> str:
+    if value is None:
+        raise PayloadValidationError("name must not be null")
+    if not isinstance(value, str):
+        raise PayloadValidationError("name must be a string")
+    cleaned = value.strip()
+    if not cleaned:
+        raise PayloadValidationError("name must not be blank")
+    if len(cleaned) > NAME_MAX_LENGTH:
+        raise PayloadValidationError(
+            f"name must be at most {NAME_MAX_LENGTH} characters"
+        )
+    return cleaned
+
+
+def _clean_description(value: Any) -> str:
+    if value is None:
+        raise PayloadValidationError("description must not be null")
+    if not isinstance(value, str):
+        raise PayloadValidationError("description must be a string")
+    cleaned = value.strip()
+    if len(cleaned) > DESCRIPTION_MAX_LENGTH:
+        raise PayloadValidationError(
+            f"description must be at most {DESCRIPTION_MAX_LENGTH} characters"
+        )
+    return cleaned
+
+
+def _clean_quantity(value: Any) -> int:
+    if value is None:
+        raise PayloadValidationError("quantity must not be null")
+    # bool is a subclass of int; True/False are not valid quantities.
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise PayloadValidationError("quantity must be an integer")
+    if not 0 <= value <= QUANTITY_MAX:
+        raise PayloadValidationError(f"quantity must be between 0 and {QUANTITY_MAX}")
+    return value
+
+
+def parse_create(payload: Any) -> ItemCreate:
+    """Validate a POST /items body into an :class:`ItemCreate`."""
+    data = _require_object(payload)
+    if "name" not in data:
+        raise PayloadValidationError("name is required")
+    return ItemCreate(
+        name=_clean_name(data["name"]),
+        description=_clean_description(data.get("description", "")),
+        quantity=_clean_quantity(data.get("quantity", 0)),
+    )
+
+
+def parse_update(payload: Any) -> ItemUpdate:
+    """Validate a PATCH /items/{id} body; at least one field is required."""
+    data = _require_object(payload)
+    if not data:
+        raise PayloadValidationError("provide at least one field to update")
+    return ItemUpdate(
+        name=_clean_name(data["name"]) if "name" in data else None,
+        description=(
+            _clean_description(data["description"]) if "description" in data else None
+        ),
+        quantity=_clean_quantity(data["quantity"]) if "quantity" in data else None,
+    )

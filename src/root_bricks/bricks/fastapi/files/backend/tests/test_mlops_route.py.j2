@@ -1,0 +1,66 @@
+"""Tests for the sibling ``mlops_kit`` model registry route."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.core.config import get_settings
+
+_MLOPS_SRC = Path(__file__).resolve().parents[2] / "mlops" / "src"
+
+
+def _ensure_mlops_on_path() -> None:
+    if _MLOPS_SRC.is_dir() and str(_MLOPS_SRC) not in sys.path:
+        sys.path.insert(0, str(_MLOPS_SRC))
+
+
+def test_mlops_models_empty_registry(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    registry_dir = tmp_path / "empty-registry"
+    monkeypatch.setenv("MLOPS_REGISTRY_DIR", str(registry_dir))
+    get_settings.cache_clear()
+    try:
+        response = client.get("/api/mlops/models")
+        assert response.status_code == 200
+        assert response.json() == {"count": 0, "models": []}
+        assert not registry_dir.exists()
+    finally:
+        get_settings.cache_clear()
+
+
+def test_mlops_models_lists_registered_artifact(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _ensure_mlops_on_path()
+    mlops_registry = pytest.importorskip("mlops_kit.registry")
+
+    artifact = tmp_path / "model.json"
+    artifact.write_text('{"ok": true}\n', encoding="utf-8")
+    registry_dir = tmp_path / "registry"
+    registry = mlops_registry.ModelRegistry(registry_dir)
+    registry.register("demo-model", artifact, metrics={"f1": 0.91})
+
+    monkeypatch.setenv("MLOPS_REGISTRY_DIR", str(registry_dir))
+    get_settings.cache_clear()
+    try:
+        response = client.get("/api/mlops/models")
+        assert response.status_code == 200
+        body = response.json()
+        assert body["count"] == 1
+        assert body["models"][0]["name"] == "demo-model"
+        assert body["models"][0]["versions"] == 1
+
+        detail = client.get("/api/mlops/models", params={"name": "demo-model"})
+        assert detail.status_code == 200
+        assert detail.json()["count"] == 1
+    finally:
+        get_settings.cache_clear()

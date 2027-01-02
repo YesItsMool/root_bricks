@@ -1,0 +1,27 @@
+# {{ project_name }} — AI / RAG engine (Debian slim, CPU default).
+# Build context is the project root (see docker-compose.yml).
+# Supply any remote LLM provider API keys at runtime via env; never bake them in.
+FROM python:{{ python_version }}-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PYTHONPATH=/app/src \
+    AI_PROVIDER={{ ai_provider }}
+
+WORKDIR /app
+
+# Dependencies first so code changes reuse this layer (core engine is stdlib-only).
+COPY ai-rag/requirements.txt ./requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY ai-rag/pyproject.toml ai-rag/README.md ./
+COPY ai-rag/src ./src
+COPY ai-rag/configs ./configs
+COPY ai-rag/prompts ./prompts
+COPY ai-rag/data/sample_docs ./data/sample_docs
+
+RUN useradd --create-home appuser && chown -R appuser /app
+USER appuser
+
+CMD ["python", "-m", "rag_engine.pipeline", "--docs", "data/sample_docs", "--json"]

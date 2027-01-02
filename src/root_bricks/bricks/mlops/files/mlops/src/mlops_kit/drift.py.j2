@@ -1,0 +1,258 @@
+"""Pure-stdlib numeric drift detection (PSI and mean-shift reporting)."""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+__all__ = [
+    "DEFAULT_DRIFT_THRESHOLD",
+    "check_drift",
+    "compute_psi",
+    "mean_shift_report",
+]
+
+DEFAULT_DRIFT_THRESHOLD = {{ mlops_drift_threshold }}
+
+
+def _validate_numeric_series(values: Sequence[float], label: str) -> list[float]:
+    cleaned: list[float] = []
+    for index, raw in enumerate(values):
+        if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+            raise ValueError(
+                f"{label}[{index}] must be a finite real number, got {raw!r}"
+            )
+        val = float(raw)
+        if not math.isfinite(val):
+            raise ValueError(
+                f"{label}[{index}] must be finite (no NaN/inf), got {raw!r}"
+            )
+        cleaned.append(val)
+    return cleaned
+
+
+def _quantile_edges(sorted_ref: Sequence[float], bins: int) -> list[float]:
+    n = len(sorted_ref)
+    edges: list[float] = []
+    for idx in range(bins + 1):
+        pos = (idx / bins) * (n - 1)
+        lo = math.floor(pos)
+        hi = math.ceil(pos)
+        if lo == hi:
+            edges.append(sorted_ref[lo])
+        else:
+            frac = pos - lo
+            edges.append(sorted_ref[lo] * (1.0 - frac) + sorted_ref[hi] * frac)
+    deduped = sorted(set(edges))
+    return deduped
+
+
+def _bin_counts(values: Sequence[float], edges: Sequence[float]) -> list[int]:
+    num_bins = len(edges) - 1
+    counts = [0] * num_bins
+    for value in values:
+        placed = False
+        for idx in range(num_bins - 1):
+            if value < edges[idx + 1]:
+                counts[idx] += 1
+                placed = True
+                break
+        if not placed:
+            counts[-1] += 1
+    return counts
+
+
+def _psi_from_counts(
+    ref_counts: Sequence[int],
+    cur_counts: Sequence[int],
+    epsilon: float,
+) -> float:
+    ref_total = sum(ref_counts)
+    cur_total = sum(cur_counts)
+    ref_probs = [max(count / ref_total, epsilon) for count in ref_counts]
+    cur_probs = [max(count / cur_total, epsilon) for count in cur_counts]
+    ref_norm = sum(ref_probs)
+    cur_norm = sum(cur_probs)
+    psi = 0.0
+    for ref_p, cur_p in zip(ref_probs, cur_probs, strict=True):
+        r = ref_p / ref_norm
+        c = cur_p / cur_norm
+        psi += (c - r) * math.log(c / r)
+    return max(psi, 0.0)
+
+
+def compute_psi(
+    reference: Sequence[float],
+    current: Sequence[float],
+    bins: int = 10,
+    epsilon: float = 1e-6,
+) -> float:
+    """Compute Population Stability Index (PSI) between two numeric samples.
+
+    Safely returns ``0.0`` when either input is empty or when both samples
+    share the exact same constant value. Non-empty constant references compared
+    against shifted current samples return a positive PSI using a two-bucket
+    equality comparison.
+    """
+    if isinstance(bins, bool) or not isinstance(bins, int) or bins < 1:
+        raise ValueError(f"bins must be an integer >= 1, got {bins!r}")
+    if (
+        isinstance(epsilon, bool)
+        or not isinstance(epsilon, (int, float))
+        or not math.isfinite(float(epsilon))
+        or float(epsilon) <= 0.0
+    ):
+        raise ValueError(f"epsilon must be a finite number > 0, got {epsilon!r}")
+
+    ref = _validate_numeric_series(reference, "reference")
+    cur = _validate_numeric_series(current, "current")
+    if not ref or not cur:
+        return 0.0
+
+    sorted_ref = sorted(ref)
+    edges = _quantile_edges(sorted_ref, bins)
+    if len(edges) < 2:
+        constant = sorted_ref[0]
+        cur_same = sum(1 for value in cur if value == constant)
+        if cur_same == len(cur):
+            return 0.0
+        ref_counts = [len(ref), 0]
+        cur_counts = [cur_same, len(cur) - cur_same]
+        return _psi_from_counts(ref_counts, cur_counts, float(epsilon))
+
+    ref_counts = _bin_counts(ref, edges)
+    cur_counts = _bin_counts(cur, edges)
+    return _psi_from_counts(ref_counts, cur_counts, float(epsilon))
+
+
+def _mean_and_std(values: Sequence[float]) -> tuple[float, float]:
+    n = len(values)
+    mean = math.fsum(values) / n
+    variance = math.fsum((val - mean) ** 2 for val in values) / n
+    return mean, math.sqrt(variance)
+
+
+def mean_shift_report(
+    reference: Sequence[float],
+    current: Sequence[float],
+) -> dict[str, float | int | str | None]:
+    """Compute descriptive mean and standard-deviation shift statistics."""
+    ref = _validate_numeric_series(reference, "reference")
+    cur = _validate_numeric_series(current, "current")
+    if not ref or not cur:
+        return {
+            "status": "insufficient_data",
+            "reference_count": len(ref),
+            "current_count": len(cur),
+            "reference_mean": 0.0,
+            "current_mean": 0.0,
+            "reference_std": 0.0,
+            "current_std": 0.0,
+            "absolute_shift": 0.0,
+            "relative_shift": 0.0,
+            "z_shift": 0.0,
+        }
+
+    ref_mean, ref_std = _mean_and_std(ref)
+    cur_mean, cur_std = _mean_and_std(cur)
+    abs_shift = cur_mean - ref_mean
+
+    if ref_mean == 0.0:
+        rel_shift: float | None = 0.0 if abs_shift == 0.0 else None
+    else:
+        rel_shift = abs_shift / abs(ref_mean)
+
+    if ref_std == 0.0:
+        z_shift: float | None = 0.0 if abs_shift == 0.0 else None
+    else:
+        z_shift = abs_shift / ref_std
+
+    return {
+        "status": "ok",
+        "reference_count": len(ref),
+        "current_count": len(cur),
+        "reference_mean": ref_mean,
+        "current_mean": cur_mean,
+        "reference_std": ref_std,
+        "current_std": cur_std,
+        "absolute_shift": abs_shift,
+        "relative_shift": rel_shift,
+        "z_shift": z_shift,
+    }
+
+
+def check_drift(
+    reference_features: Mapping[str, Sequence[float]],
+    current_features: Mapping[str, Sequence[float]],
+    threshold: float = DEFAULT_DRIFT_THRESHOLD,
+    *,
+    bins: int = 10,
+) -> dict[str, Any]:
+    """Compare named numeric features and return a structured drift report."""
+    if isinstance(threshold, bool) or not isinstance(threshold, (int, float)):
+        raise ValueError(f"threshold must be a finite number >= 0, got {threshold!r}")
+    thresh = float(threshold)
+    if not math.isfinite(thresh) or thresh < 0.0:
+        raise ValueError(f"threshold must be a finite number >= 0, got {threshold!r}")
+    if isinstance(bins, bool) or not isinstance(bins, int) or bins < 1:
+        raise ValueError(f"bins must be an integer >= 1, got {bins!r}")
+
+    feature_names = sorted(set(reference_features) | set(current_features))
+    features_report: dict[str, dict[str, Any]] = {}
+    drifted_features: list[str] = []
+    missing_features: list[str] = []
+
+    for name in feature_names:
+        ref_vals = reference_features.get(name)
+        cur_vals = current_features.get(name)
+        if ref_vals is None or cur_vals is None:
+            missing_features.append(name)
+            shift = mean_shift_report(ref_vals or [], cur_vals or [])
+            features_report[name] = {
+                "status": "insufficient_data",
+                "drifted": False,
+                "psi": 0.0,
+                "mean_shift": shift,
+            }
+            continue
+
+        shift = mean_shift_report(ref_vals, cur_vals)
+        if shift["status"] == "insufficient_data":
+            missing_features.append(name)
+            features_report[name] = {
+                "status": "insufficient_data",
+                "drifted": False,
+                "psi": 0.0,
+                "mean_shift": shift,
+            }
+            continue
+
+        psi = compute_psi(ref_vals, cur_vals, bins=bins)
+        is_drifted = psi > thresh
+        if is_drifted:
+            drifted_features.append(name)
+        features_report[name] = {
+            "status": "drift_detected" if is_drifted else "ok",
+            "drifted": is_drifted,
+            "psi": psi,
+            "mean_shift": shift,
+        }
+
+    if drifted_features:
+        overall_status = "drift_detected"
+    elif not feature_names or missing_features:
+        overall_status = "insufficient_data"
+    else:
+        overall_status = "ok"
+
+    return {
+        "status": overall_status,
+        "drifted": bool(drifted_features),
+        "threshold": thresh,
+        "bins": bins,
+        "feature_count": len(feature_names),
+        "drifted_features": drifted_features,
+        "missing_features": missing_features,
+        "features": features_report,
+    }

@@ -1,0 +1,19 @@
+<!-- {{ project_name }} root component: header, items view, footer. -->
+<script setup>
+import ItemsView from "./views/ItemsView.vue";
+</script>
+
+<template>
+  <main class="page">
+    <header class="page-header">
+      <h1>{{ project_name }}</h1>
+      <p class="tagline">{{ description }}</p>
+    </header>
+
+    <ItemsView />
+
+    <footer class="page-footer">
+      API: <code>/api/items</code> · Health: <code>/api/health</code>
+    </footer>
+  </main>
+</template>

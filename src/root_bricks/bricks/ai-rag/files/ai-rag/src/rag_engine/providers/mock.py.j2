@@ -1,0 +1,150 @@
+"""Deterministic offline mock provider returning grounded snippets and citations."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Sequence
+
+from .base import CompletionResult, LLMProvider, Message
+
+_BLOCK_RE = re.compile(r"(?m)^\[([^\[\]\n]+)\]\s*\n")
+_SENTENCE_RE = re.compile(r"(?<=[.!?])\s+|\n+")
+_WORD_RE = re.compile(r"[a-z0-9@._-]+")
+_STOPWORDS = frozenset(
+    {
+        "a",
+        "an",
+        "and",
+        "are",
+        "as",
+        "at",
+        "be",
+        "by",
+        "does",
+        "for",
+        "from",
+        "how",
+        "in",
+        "is",
+        "it",
+        "of",
+        "on",
+        "or",
+        "the",
+        "this",
+        "to",
+        "what",
+        "which",
+        "with",
+    }
+)
+
+
+def _tokens(text: str) -> set[str]:
+    words = {w for w in _WORD_RE.findall(text.lower()) if w not in _STOPWORDS}
+    return words or set(_WORD_RE.findall(text.lower()))
+
+
+def _extract_sections(user_text: str) -> tuple[str, str]:
+    context = ""
+    question = user_text.strip()
+    if "Context:\n" in user_text:
+        after_context = user_text.split("Context:\n", 1)[1]
+        if "\n\nQuestion:\n" in after_context:
+            context, rest = after_context.split("\n\nQuestion:\n", 1)
+            question = rest.split("\n\n", 1)[0].strip()
+        else:
+            context = after_context.split("\n\nWrite a", 1)[0].strip()
+    return context.strip(), question
+
+
+def _parse_context_blocks(context: str) -> list[tuple[str, str]]:
+    matches = list(_BLOCK_RE.finditer(context))
+    if not matches:
+        return []
+    blocks: list[tuple[str, str]] = []
+    for idx, match in enumerate(matches):
+        citation = match.group(1).strip()
+        start = match.end()
+        end = matches[idx + 1].start() if idx + 1 < len(matches) else len(context)
+        body = context[start:end].strip()
+        if body:
+            blocks.append((citation, body))
+    return blocks
+
+
+class MockProvider(LLMProvider):
+    """Offline provider requiring no network access or API keys."""
+
+    provider_name = "mock"
+
+    def __init__(self, model: str = "mock-grounded-v1") -> None:
+        self.model = model
+
+    def __repr__(self) -> str:
+        return f"MockProvider(model={self.model!r})"
+
+    def complete(
+        self,
+        messages: Sequence[Message],
+        *,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+    ) -> CompletionResult:
+        del temperature, max_tokens
+        user_messages = [m.content for m in messages if m.role == "user"]
+        user_text = user_messages[-1] if user_messages else ""
+        context, question = _extract_sections(user_text)
+        blocks = _parse_context_blocks(context)
+
+        if not blocks:
+            if context and "No matching context" not in context:
+                answer = f"Offline mock summary: {context[:280]}"
+            else:
+                answer = (
+                    "Insufficient indexed context to answer the question offline."
+                )
+        else:
+            query_terms = _tokens(question)
+            candidates: list[tuple[int, int, str, str]] = []
+            seen_snippets: set[str] = set()
+            order = 0
+            for citation, body in blocks:
+                for raw_line in _SENTENCE_RE.split(body):
+                    if raw_line.lstrip().startswith("#"):
+                        continue
+                    snippet = " ".join(raw_line.split()).strip()
+                    if len(snippet) < 8:
+                        continue
+                    dedupe_key = snippet.lower()
+                    if dedupe_key in seen_snippets:
+                        continue
+                    seen_snippets.add(dedupe_key)
+                    overlap = len(query_terms & _tokens(snippet))
+                    candidates.append((-overlap, order, citation, snippet))
+                    order += 1
+
+            candidates.sort(key=lambda item: (item[0], item[1]))
+            selected = candidates[:3]
+            if selected:
+                lines = [
+                    f"- {snippet} [{citation}]"
+                    for _, _, citation, snippet in selected
+                ]
+                answer = "Grounded offline answer:\n" + "\n".join(lines)
+            else:
+                citation, body = blocks[0]
+                answer = f"Grounded offline answer:\n- {body[:200]} [{citation}]"
+
+        prompt_tokens = sum(len(m.content.split()) for m in messages)
+        completion_tokens = len(answer.split())
+        return CompletionResult(
+            text=answer,
+            provider=self.provider_name,
+            model=self.model,
+            usage={
+                "prompt_tokens": prompt_tokens,
+                "completion_tokens": completion_tokens,
+                "total_tokens": prompt_tokens + completion_tokens,
+            },
+        )

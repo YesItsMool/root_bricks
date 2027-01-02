@@ -1,0 +1,40 @@
+"""Shared fixtures: a test client against a freshly reset repository."""
+
+from __future__ import annotations
+{% if 'postgres' in bricks or 'mysql' in bricks or 'sqlite' in bricks %}
+import os
+import tempfile
+from collections.abc import Iterator
+
+import pytest
+from flask.testing import FlaskClient
+
+# Point the SQLAlchemy repository at a throwaway SQLite file before the
+# app (and its process-wide repository) is imported, so tests need no
+# database server and never touch real data. CI sets DATABASE_URL to a
+# real service instead and the same suite then runs against it.
+os.environ.setdefault(
+    "DATABASE_URL",
+    "sqlite:///" + tempfile.mkdtemp(prefix="root-bricks-test-") + "/test.db",
+)
+
+from app import create_app
+from app.repositories.sqlalchemy_items import item_repository
+{% else %}
+from collections.abc import Iterator
+
+import pytest
+from flask.testing import FlaskClient
+
+from app import create_app
+from app.repositories.items import item_repository
+{% endif %}
+
+@pytest.fixture()
+def client() -> Iterator[FlaskClient]:
+    item_repository.reset(seed=False)
+    app = create_app()
+    app.config.update(TESTING=True)
+    with app.test_client() as test_client:
+        yield test_client
+    item_repository.reset(seed=True)

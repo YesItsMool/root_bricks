@@ -1,0 +1,31 @@
+# {{ project_name }} — PyTorch starter (Debian slim, CPU default).
+# Build context is the project root (see docker-compose.yml).
+#
+# For NVIDIA GPU hosts, swap the base image to a matching CUDA runtime, e.g.:
+#   FROM nvidia/cuda:12.4.1-runtime-ubuntu22.04
+# and install the matching CUDA wheel from pytorch/requirements.txt.
+FROM python:{{ python_version }}-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PYTHONPATH=/app/src
+
+WORKDIR /app
+
+# Copy requirements first so code changes reuse this layer.
+COPY pytorch/requirements.txt ./requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
+# Uncomment to install CPU-only PyTorch wheels inside the container:
+# RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
+
+COPY pytorch/pyproject.toml pytorch/README.md ./
+COPY pytorch/src ./src
+COPY pytorch/configs ./configs
+
+RUN mkdir -p /app/artifacts/checkpoints \
+    && useradd --create-home appuser \
+    && chown -R appuser /app
+USER appuser
+
+CMD ["python", "-c", "import json, dl_trainer; print(json.dumps(dl_trainer.device_info(), indent=2))"]

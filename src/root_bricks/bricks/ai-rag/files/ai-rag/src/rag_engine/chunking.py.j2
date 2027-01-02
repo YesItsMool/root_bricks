@@ -1,0 +1,195 @@
+"""Cross-platform UTF-8 document loading and overlap-aware text chunking."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+
+SUPPORTED_EXTENSIONS: frozenset[str] = frozenset(
+    {".md", ".txt", ".rst", ".csv", ".json", ".jsonl", ".yaml", ".yml"}
+)
+
+
+@dataclass(frozen=True)
+class Document:
+    """Raw UTF-8 document loaded from disk or supplied in memory."""
+
+    doc_id: str
+    source: str
+    text: str
+    metadata: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class Chunk:
+    """One retrievable slice of a :class:`Document`."""
+
+    chunk_id: str
+    doc_id: str
+    source: str
+    text: str
+    index: int
+    start_char: int
+    end_char: int
+    metadata: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def citation(self) -> str:
+        """Stable inline citation label."""
+        return f"{self.source}#chunk-{self.index}"
+
+
+def _find_split_end(text: str, start: int, hard_end: int) -> int:
+    """Prefer breaking on paragraph, line, or whitespace in the second half."""
+    min_break = start + (hard_end - start) // 2
+    for sep in ("\n\n", "\n", " ", "\t"):
+        pos = text.rfind(sep, min_break, hard_end)
+        if pos > min_break:
+            return pos
+    return hard_end
+
+
+def _find_next_start(text: str, start: int, end: int, chunk_overlap: int) -> int:
+    """Compute the next chunk start while guaranteeing strict forward progress."""
+    if chunk_overlap == 0:
+        return end
+    raw_next = max(start + 1, end - chunk_overlap)
+    # Snap gently forward to a word boundary only if real overlap remains.
+    if raw_next > 0 and not text[raw_next - 1].isspace() and not text[raw_next].isspace():
+        max_snap = min(end - 1, raw_next + chunk_overlap // 2)
+        ws_pos = text.find(" ", raw_next, max_snap)
+        if ws_pos != -1:
+            candidate = ws_pos + 1
+            if start < candidate < end:
+                return candidate
+    return raw_next
+
+
+def chunk_text(
+    text: str,
+    *,
+    chunk_size: int = 500,
+    chunk_overlap: int = 80,
+    doc_id: str = "doc",
+    source: str = "doc",
+    metadata: dict[str, str] | None = None,
+) -> list[Chunk]:
+    """Split ``text`` into deterministic, overlapping :class:`Chunk` objects."""
+    if chunk_size < 1:
+        raise ValueError("chunk_size must be >= 1")
+    if chunk_overlap < 0:
+        raise ValueError("chunk_overlap must be >= 0")
+    if chunk_overlap >= chunk_size:
+        raise ValueError(
+            f"chunk_overlap ({chunk_overlap}) must be less than chunk_size ({chunk_size})"
+        )
+
+    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+    if not normalized.strip():
+        return []
+
+    total = len(normalized)
+    start = 0
+    index = 0
+    chunks: list[Chunk] = []
+    meta = dict(metadata or {})
+
+    while start < total:
+        while start < total and normalized[start].isspace():
+            start += 1
+        if start >= total:
+            break
+
+        hard_end = min(total, start + chunk_size)
+        end = total if hard_end == total else _find_split_end(normalized, start, hard_end)
+
+        chunk_start = start
+        chunk_end = end
+        while chunk_end > chunk_start and normalized[chunk_end - 1].isspace():
+            chunk_end -= 1
+
+        content = normalized[chunk_start:chunk_end]
+        if content:
+            chunks.append(
+                Chunk(
+                    chunk_id=f"{doc_id}#chunk-{index}",
+                    doc_id=doc_id,
+                    source=source,
+                    text=content,
+                    index=index,
+                    start_char=chunk_start,
+                    end_char=chunk_end,
+                    metadata=dict(meta),
+                )
+            )
+            index += 1
+
+        if hard_end >= total:
+            break
+        next_start = _find_next_start(normalized, start, end, chunk_overlap)
+        start = max(start + 1, next_start)
+
+    return chunks
+
+
+def load_documents(
+    directory: Path | str,
+    *,
+    extensions: frozenset[str] = SUPPORTED_EXTENSIONS,
+) -> list[Document]:
+    """Recursively load UTF-8 documents from ``directory`` in sorted order."""
+    root = Path(directory)
+    if not root.exists():
+        raise FileNotFoundError(f"Documents directory not found: {root}")
+    if not root.is_dir():
+        raise NotADirectoryError(f"Documents path is not a directory: {root}")
+
+    normalized_exts = {ext.lower() for ext in extensions}
+    candidates = sorted(
+        (path for path in root.rglob("*") if path.is_file()),
+        key=lambda path: path.relative_to(root).as_posix(),
+    )
+
+    documents: list[Document] = []
+    for path in candidates:
+        rel = path.relative_to(root)
+        if any(part.startswith(".") for part in rel.parts):
+            continue
+        if path.suffix.lower() not in normalized_exts:
+            continue
+        text = path.read_text(encoding="utf-8").replace("\r\n", "\n").replace("\r", "\n")
+        if not text.strip():
+            continue
+        rel_posix = rel.as_posix()
+        documents.append(
+            Document(
+                doc_id=rel_posix,
+                source=rel_posix,
+                text=text,
+                metadata={"filename": path.name},
+            )
+        )
+    return documents
+
+
+def chunk_documents(
+    documents: Sequence[Document],
+    *,
+    chunk_size: int = 500,
+    chunk_overlap: int = 80,
+) -> list[Chunk]:
+    """Chunk a sequence of :class:`Document` objects preserving order."""
+    all_chunks: list[Chunk] = []
+    for doc in documents:
+        all_chunks.extend(
+            chunk_text(
+                doc.text,
+                chunk_size=chunk_size,
+                chunk_overlap=chunk_overlap,
+                doc_id=doc.doc_id,
+                source=doc.source,
+                metadata=doc.metadata,
+            )
+        )
+    return all_chunks

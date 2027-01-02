@@ -60,11 +60,27 @@ class TestEnvSetup(unittest.TestCase):
     @patch('root_bricks.utils.env_setup.setup_frontend_docker', return_value='FROM node:14-alpine\n')
     @patch('root_bricks.utils.env_setup.setup_backend_docker', return_value='FROM python:3.10-slim\n')
     def test_create_dockerfile(self, mock_setup_backend_docker, mock_setup_frontend_docker):
+        import os
+        import tempfile
+        from pathlib import Path
+
         details = {
             'frontend': 'React',
             'backend': 'Django'
         }
-        create_dockerfile(details)
+        prev = os.getcwd()
+        with tempfile.TemporaryDirectory() as tmp:
+            try:
+                os.chdir(tmp)
+                create_dockerfile(details)
+            finally:
+                os.chdir(prev)
+            content = (Path(tmp) / 'Dockerfile').read_text(encoding='utf-8')
+        assert content == (
+            'FROM python:3.10-slim\n'
+            'FROM node:14-alpine\n'
+            'FROM python:3.10-slim\n'
+        )
         mock_setup_frontend_docker.assert_called_once_with('React')
         mock_setup_backend_docker.assert_called_once_with('Django')
 

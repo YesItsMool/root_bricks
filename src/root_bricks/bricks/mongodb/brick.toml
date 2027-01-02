@@ -1,0 +1,17 @@
+[brick]
+name = "mongodb"
+version = "1.0.0"
+category = "database"
+description = "MongoDB collection setup with validation, indexes and seed documents."
+requires = ["base"]
+conflicts = []
+provides = ["primary-database", "database", "mongodb"]
+exclusive = ["primary-database"]
+tags = ["database", "nosql", "mongodb"]
+
+[[variables]]
+name = "mongodb_uri"
+type = "str"
+default = "mongodb://localhost:27017/{project_slug}"
+prompt = "MongoDB URI"
+description = "MongoDB connection URI (MONGODB_URI)."

@@ -1,0 +1,74 @@
+"""{{ project_name }} PyTorch starter package."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+from .checkpoint import (
+    ArtifactManifest,
+    compute_sha256,
+    load_checkpoint,
+    load_manifest,
+    make_artifact_stem,
+    manifest_path_for,
+    save_checkpoint,
+    save_manifest,
+    verify_manifest,
+)
+from .compat import TORCH_AVAILABLE, TorchMissingError, install_hint, require_torch
+from .config import TrainingConfig, load_config
+from .device import default_num_workers, device_info, resolve_device
+from .model import ModelSpec, build_mlp
+from .seed import set_seed
+
+if TYPE_CHECKING:
+    from .inference import PredictionResult, Predictor
+    from .trainer import Trainer, TrainingResult
+
+_LAZY_EXPORTS: dict[str, tuple[str, str]] = {
+    "PredictionResult": (".inference", "PredictionResult"),
+    "Predictor": (".inference", "Predictor"),
+    "Trainer": (".trainer", "Trainer"),
+    "TrainingResult": (".trainer", "TrainingResult"),
+}
+
+__all__ = [
+    "TORCH_AVAILABLE",
+    "ArtifactManifest",
+    "ModelSpec",
+    "PredictionResult",
+    "Predictor",
+    "TorchMissingError",
+    "Trainer",
+    "TrainingConfig",
+    "TrainingResult",
+    "build_mlp",
+    "compute_sha256",
+    "default_num_workers",
+    "device_info",
+    "install_hint",
+    "load_checkpoint",
+    "load_config",
+    "load_manifest",
+    "make_artifact_stem",
+    "manifest_path_for",
+    "require_torch",
+    "resolve_device",
+    "save_checkpoint",
+    "save_manifest",
+    "set_seed",
+    "verify_manifest",
+]
+
+
+def __getattr__(name: str) -> Any:
+    target = _LAZY_EXPORTS.get(name)
+    if target is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    module_name, attr_name = target
+    from importlib import import_module
+
+    module = import_module(module_name, package=__name__)
+    value = getattr(module, attr_name)
+    globals()[name] = value
+    return value

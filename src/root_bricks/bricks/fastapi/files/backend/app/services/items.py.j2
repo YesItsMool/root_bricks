@@ -1,0 +1,137 @@
+"""Item business rules.
+
+Services raise domain errors; the HTTP layer maps them to status codes.
+Keeping rules here means they are testable without HTTP and reusable from a
+CLI or worker later.
+"""
+
+from __future__ import annotations
+
+{% if 'redis' in bricks %}from app.core.cache import ItemsCache, items_cache
+{% endif %}from app.models.item import Item
+{% if 'postgres' in bricks or 'mysql' in bricks %}from app.repositories.items import InMemoryItemRepository
+from app.repositories.sqlalchemy_items import (
+    DuplicateItemNameError,
+    SQLAlchemyItemRepository,
+    item_repository,
+)
+{% elif 'sqlite' in bricks %}from app.repositories.items import InMemoryItemRepository
+from app.repositories.sqlite_items import SQLiteItemRepository, item_repository
+{% else %}from app.repositories.items import InMemoryItemRepository, item_repository
+{% endif %}from app.schemas.item import ItemCreate, ItemUpdate
+
+
+class ItemNotFoundError(Exception):
+    """Raised when an item id does not exist."""
+
+    def __init__(self, item_id: int) -> None:
+        super().__init__(f"item {item_id} not found")
+        self.item_id = item_id
+
+
+class DuplicateItemError(Exception):
+    """Raised when an item name is already taken (case-insensitive)."""
+
+    def __init__(self, name: str) -> None:
+        super().__init__(f"an item named {name!r} already exists")
+        self.name = name
+
+
+class ItemService:
+    """CRUD + search over the item repository."""
+
+{% if 'redis' in bricks or 'sqlite' in bricks or 'postgres' in bricks or 'mysql' in bricks %}    def __init__(
+        self,
+        repository: {% if 'postgres' in bricks or 'mysql' in bricks %}InMemoryItemRepository | SQLAlchemyItemRepository{% elif 'sqlite' in bricks %}InMemoryItemRepository | SQLiteItemRepository{% else %}InMemoryItemRepository{% endif %} | None = None,
+{% if 'redis' in bricks %}        cache: ItemsCache | None = None,
+{% endif %}    ) -> None:
+        self._repository = repository or item_repository
+{% if 'redis' in bricks %}        self._cache = cache or items_cache
+{% endif %}{% else %}    def __init__(self, repository: InMemoryItemRepository | None = None) -> None:
+        self._repository = repository or item_repository
+{% endif %}
+    def list_items(
+        self, *, query: str | None = None, limit: int = 50, offset: int = 0
+    ) -> list[Item]:
+{% if 'redis' in bricks %}        cached = self._cache.get_list(query=query, limit=limit, offset=offset)
+        if cached is not None:
+            return cached
+{% endif %}        items = self._repository.list_all()
+        if query:
+            needle = query.strip().casefold()
+            items = [
+                item
+                for item in items
+                if needle in item.name.casefold()
+                or needle in item.description.casefold()
+            ]
+{% if 'redis' in bricks %}        page = items[offset : offset + limit]
+        self._cache.set_list(page, query=query, limit=limit, offset=offset)
+        return page
+{% else %}        return items[offset : offset + limit]
+{% endif %}
+    def get_item(self, item_id: int) -> Item:
+        item = self._repository.get(item_id)
+        if item is None:
+            raise ItemNotFoundError(item_id)
+        return item
+
+    def create_item(self, payload: ItemCreate) -> Item:
+        if self._repository.find_by_name(payload.name) is not None:
+            raise DuplicateItemError(payload.name)
+{% if 'postgres' in bricks or 'mysql' in bricks %}        try:
+            created = self._repository.add(
+                name=payload.name,
+                description=payload.description,
+                quantity=payload.quantity,
+            )
+        except DuplicateItemNameError:
+            raise DuplicateItemError(payload.name) from None
+{% if 'redis' in bricks %}        self._cache.invalidate()
+{% endif %}        return created
+{% elif 'redis' in bricks %}        created = self._repository.add(
+            name=payload.name,
+            description=payload.description,
+            quantity=payload.quantity,
+        )
+        self._cache.invalidate()
+        return created
+{% else %}        return self._repository.add(
+            name=payload.name,
+            description=payload.description,
+            quantity=payload.quantity,
+        )
+{% endif %}
+    def update_item(self, item_id: int, payload: ItemUpdate) -> Item:
+        item = self.get_item(item_id)
+        if payload.name is not None and payload.name.casefold() != item.name.casefold():
+            existing = self._repository.find_by_name(payload.name)
+            if existing is not None and existing.id != item.id:
+                raise DuplicateItemError(payload.name)
+            item.name = payload.name
+        if payload.description is not None:
+            item.description = payload.description.strip()
+        if payload.quantity is not None:
+            item.quantity = payload.quantity
+{% if 'postgres' in bricks or 'mysql' in bricks %}        try:
+            saved = self._repository.save(item)
+        except DuplicateItemNameError:
+            raise DuplicateItemError(item.name) from None
+{% if 'redis' in bricks %}        self._cache.invalidate()
+{% endif %}        return saved
+{% elif 'redis' in bricks %}        saved = self._repository.save(item)
+        self._cache.invalidate()
+        return saved
+{% else %}        return self._repository.save(item)
+{% endif %}
+    def delete_item(self, item_id: int) -> None:
+        if not self._repository.delete(item_id):
+            raise ItemNotFoundError(item_id)
+{% if 'redis' in bricks %}        self._cache.invalidate()
+{% endif %}
+    def count(self) -> int:
+        return self._repository.count()
+
+
+# Shared service instance for route handlers.
+item_service = ItemService()

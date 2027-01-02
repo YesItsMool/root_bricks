@@ -1,0 +1,39 @@
+// Process entry point: connect dependencies, then listen. Handles SIGTERM /
+// SIGINT so Docker Compose stops the container cleanly.
+import { app } from "./app.js";
+import { config } from "./config.js";
+{% if 'mongodb' in bricks %}import { connectMongo, disconnectMongo } from "./db/mongo.js";
+import { seedItemsIfEmpty } from "./services/items.js";
+{% elif 'postgres' in bricks or 'mysql' in bricks or 'sqlite' in bricks %}import { closeSql, connectSql } from "./repositories/sql-items.js";
+import { seedItemsIfEmpty } from "./services/items.js";
+{% endif %}
+async function main() {
+{% if 'mongodb' in bricks %}  await connectMongo();
+  await seedItemsIfEmpty();
+{% elif 'postgres' in bricks or 'mysql' in bricks or 'sqlite' in bricks %}  await connectSql();
+  await seedItemsIfEmpty();
+{% endif %}  const server = app.listen(config.port, config.host, () => {
+    console.log(
+      `${config.projectName} backend listening on http://${config.host}:${config.port}`,
+    );
+  });
+
+  async function shutdown(signal) {
+    console.log(`${signal} received, shutting down`);
+    server.close(async () => {
+{% if 'mongodb' in bricks %}      await disconnectMongo();
+{% elif 'postgres' in bricks or 'mysql' in bricks or 'sqlite' in bricks %}      await closeSql();
+{% endif %}      process.exit(0);
+    });
+    // Do not hang forever on keep-alive sockets.
+    setTimeout(() => process.exit(1), 10000).unref();
+  }
+
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+  process.on("SIGINT", () => shutdown("SIGINT"));
+}
+
+main().catch((error) => {
+  console.error("Failed to start backend:", error);
+  process.exit(1);
+});

@@ -1,0 +1,103 @@
+"""Items JSON endpoints. Thin HTTP layer over :mod:`items.services`.
+
+The views are ``csrf_exempt`` on purpose: this is a tokenless JSON API
+consumed by a separate frontend origin, not a cookie-authenticated form
+app, so there is no session cookie for CSRF to abuse. When an auth brick
+adds token/session authentication, revisit this and protect accordingly.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.views.decorators.csrf import csrf_exempt
+
+from items import serializers, services
+from items.serializers import ValidationError
+from items.services import DuplicateItemError, ItemNotFoundError
+
+MAX_LIMIT = 200
+
+
+def _error(detail: str, status: int) -> JsonResponse:
+    return JsonResponse({"detail": detail}, status=status)
+
+
+def _method_not_allowed(allow: str) -> JsonResponse:
+    response = _error("method not allowed", 405)
+    response.headers["Allow"] = allow
+    return response
+
+
+def _json_body(request: HttpRequest) -> Any:
+    """Parse the request body as JSON; an empty body counts as ``{}``."""
+    if not request.body:
+        return {}
+    try:
+        return json.loads(request.body)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        raise ValidationError("request body must be valid JSON") from None
+
+
+def _paging(request: HttpRequest) -> tuple[int, int]:
+    """Validate ``limit``/``offset`` query params (defaults 50/0)."""
+    raw_limit = request.GET.get("limit", "50")
+    raw_offset = request.GET.get("offset", "0")
+    try:
+        limit = int(raw_limit)
+    except ValueError:
+        raise ValidationError("limit must be an integer") from None
+    try:
+        offset = int(raw_offset)
+    except ValueError:
+        raise ValidationError("offset must be an integer") from None
+    if limit < 1 or limit > MAX_LIMIT:
+        raise ValidationError(f"limit must be between 1 and {MAX_LIMIT}")
+    if offset < 0:
+        raise ValidationError("offset must be at least 0")
+    return limit, offset
+
+
+@csrf_exempt
+def item_collection(request: HttpRequest) -> HttpResponse:
+    """GET: list/search items. POST: create an item (201)."""
+    try:
+        if request.method == "GET":
+            limit, offset = _paging(request)
+            items = services.list_items(
+                query=request.GET.get("q"), limit=limit, offset=offset
+            )
+            return JsonResponse([serializers.to_dict(item) for item in items], safe=False)
+        if request.method == "POST":
+            data = serializers.clean_create_payload(_json_body(request))
+            item = services.create_item(data)
+            return JsonResponse(serializers.to_dict(item), status=201)
+    except ValidationError as exc:
+        return _error(exc.detail, 400)
+    except DuplicateItemError as exc:
+        return _error(str(exc), 409)
+    return _method_not_allowed("GET, POST")
+
+
+@csrf_exempt
+def item_detail(request: HttpRequest, item_id: int) -> HttpResponse:
+    """GET/PATCH/DELETE one item by id."""
+    try:
+        if request.method == "GET":
+            return JsonResponse(serializers.to_dict(services.get_item(item_id)))
+        if request.method == "PATCH":
+            data = serializers.clean_update_payload(_json_body(request))
+            item = services.update_item(item_id, data)
+            return JsonResponse(serializers.to_dict(item))
+        if request.method == "DELETE":
+            services.delete_item(item_id)
+            return HttpResponse(status=204)
+    except ValidationError as exc:
+        return _error(exc.detail, 400)
+    except DuplicateItemError as exc:
+        return _error(str(exc), 409)
+    except ItemNotFoundError as exc:
+        return _error(str(exc), 404)
+    return _method_not_allowed("GET, PATCH, DELETE")

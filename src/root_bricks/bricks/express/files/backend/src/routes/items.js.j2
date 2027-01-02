@@ -1,0 +1,83 @@
+// Items CRUD endpoints. Thin HTTP layer over the items service.
+import { Router } from "express";
+
+import {
+  HttpError,
+  createItem,
+  deleteItem,
+  getItem,
+  listItems,
+  updateItem,
+} from "../services/items.js";
+
+export const itemsRouter = Router();
+
+function parseId(raw) {
+{% if 'mongodb' in bricks %}  // MongoDB ids are 24-hex ObjectId strings.
+  if (!/^[0-9a-fA-F]{24}$/.test(raw)) {
+    throw new HttpError(404, `item ${raw} not found`);
+  }
+  return raw;
+{% else %}  const id = Number(raw);
+  if (!Number.isInteger(id) || id < 1) {
+    throw new HttpError(404, `item ${raw} not found`);
+  }
+  return id;
+{% endif %}}
+
+function parsePaging(query) {
+  const limit = query.limit === undefined ? 50 : Number(query.limit);
+  const offset = query.offset === undefined ? 0 : Number(query.offset);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 200) {
+    throw new HttpError(400, "limit must be an integer between 1 and 200");
+  }
+  if (!Number.isInteger(offset) || offset < 0) {
+    throw new HttpError(400, "offset must be a non-negative integer");
+  }
+  return { limit, offset };
+}
+
+// Express 4 does not forward rejected promises from async handlers to
+// the error middleware, so wrap handlers explicitly.
+function handler(fn) {
+  return (req, res, next) => {
+    Promise.resolve(fn(req, res, next)).catch(next);
+  };
+}
+
+itemsRouter.get(
+  "/",
+  handler(async (req, res) => {
+    const { limit, offset } = parsePaging(req.query);
+    res.json(await listItems({ query: req.query.q || "", limit, offset }));
+  }),
+);
+
+itemsRouter.post(
+  "/",
+  handler(async (req, res) => {
+    res.status(201).json(await createItem(req.body || {}));
+  }),
+);
+
+itemsRouter.get(
+  "/:id",
+  handler(async (req, res) => {
+    res.json(await getItem(parseId(req.params.id)));
+  }),
+);
+
+itemsRouter.patch(
+  "/:id",
+  handler(async (req, res) => {
+    res.json(await updateItem(parseId(req.params.id), req.body || {}));
+  }),
+);
+
+itemsRouter.delete(
+  "/:id",
+  handler(async (req, res) => {
+    await deleteItem(parseId(req.params.id));
+    res.status(204).end();
+  }),
+);

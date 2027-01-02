@@ -1,0 +1,107 @@
+"""AI / RAG endpoints backed by sibling ``rag_engine``."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+from typing import Any
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+
+from app.core.config import Settings, get_settings
+
+router = APIRouter(prefix="/rag", tags=["ai-rag"])
+
+_REPO_ROOT = Path(__file__).resolve().parents[4]
+
+
+def _ensure_rag_on_path() -> None:
+    for candidate in (_REPO_ROOT / "ai-rag" / "src", Path("/app/sibling/ai-rag/src")):
+        if candidate.is_dir() and str(candidate) not in sys.path:
+            sys.path.insert(0, str(candidate))
+
+
+def _build_rag_config(settings: Settings) -> Any:
+    from rag_engine.config import RAGConfig
+
+    return RAGConfig(
+        provider=settings.ai_provider,
+        model=settings.ai_model,
+        openai_api_key=settings.openai_api_key,
+        gemini_api_key=settings.gemini_api_key,
+        anthropic_api_key=settings.anthropic_api_key,
+        ollama_base_url=settings.ollama_base_url,
+        chunk_size=settings.ai_chunk_size,
+        chunk_overlap=settings.ai_chunk_overlap,
+        top_k=settings.ai_top_k,
+    )
+
+
+class RAGQueryRequest(BaseModel):
+    """Question request forwarded to ``rag_engine.pipeline.RAGPipeline``."""
+
+    question: str = Field(min_length=1, max_length=2000)
+    top_k: int | None = Field(default=None, ge=1, le=50)
+
+
+@router.get("/health")
+def rag_health() -> dict[str, Any]:
+    """Return RAG readiness and redacted configuration snapshot."""
+    _ensure_rag_on_path()
+    try:
+        config = _build_rag_config(get_settings())
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "rag_engine is not available. Install it with "
+                "`pip install -e ai-rag` or ensure ai-rag/src is on PYTHONPATH."
+            ),
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    return {"status": "ok", "config": config.safe_dict()}
+
+
+@router.post("/query")
+def rag_query(payload: RAGQueryRequest) -> dict[str, Any]:
+    """Ingest bundled sample documents and answer ``payload.question``."""
+    _ensure_rag_on_path()
+    try:
+        import rag_engine
+        from rag_engine.pipeline import RAGPipeline
+        from rag_engine.providers import MissingCredentialsError, ProviderError
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "rag_engine is not available. Install it with "
+                "`pip install -e ai-rag` or ensure ai-rag/src is on PYTHONPATH."
+            ),
+        ) from exc
+
+    try:
+        config = _build_rag_config(get_settings())
+        rag_root = Path(rag_engine.__file__).resolve().parents[2]
+        pipeline = RAGPipeline(config=config, prompts_dir=rag_root / "prompts")
+        docs_dir = rag_root / "data" / "sample_docs"
+        if docs_dir.is_dir():
+            pipeline.ingest_dir(docs_dir)
+        answer = pipeline.query(payload.question, top_k=payload.top_k)
+        return answer.to_dict()
+    except FileNotFoundError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "RAG prompts directory is missing; install ai-rag in editable mode "
+                "or mount ai-rag/prompts alongside rag_engine."
+            ),
+        ) from exc
+    except MissingCredentialsError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ProviderError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc

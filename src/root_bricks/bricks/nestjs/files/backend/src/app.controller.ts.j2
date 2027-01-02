@@ -1,0 +1,25 @@
+// Root endpoint: a small index so humans hitting / find the real routes.
+import { Controller, Get } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+
+export interface RootResponse {
+  project: string;
+  status: string;
+  health: string;
+  items: string;
+}
+
+@Controller()
+export class AppController {
+  constructor(private readonly config: ConfigService) {}
+
+  @Get()
+  root(): RootResponse {
+    return {
+      project: this.config.get<string>('projectName') ?? "{{ project_name | json_escape }}",
+      status: 'ok',
+      health: '/api/health',
+      items: '/api/items',
+    };
+  }
+}

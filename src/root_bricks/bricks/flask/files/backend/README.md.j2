@@ -1,0 +1,98 @@
+# {{ project_name }} — Backend (Flask)
+
+{{ description }}
+
+## Run
+
+```bash
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+flask --app wsgi run --port {{ backend_port }}
+```
+
+Production (gunicorn):
+
+```bash
+gunicorn --bind 0.0.0.0:{{ backend_port }} wsgi:app
+```
+
+- API base: {{ api_base_url | default('http://localhost:5000') }}/api
+- Health: {{ api_base_url | default('http://localhost:5000') }}/api/health
+- Items: {{ api_base_url | default('http://localhost:5000') }}/api/items
+
+## API
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET` | `/api/health` | Liveness: status, project, environment, version |
+| `GET` | `/api/health/ready` | Readiness + item count |
+| `GET` | `/api/items?q=&limit=50&offset=0` | Search + paging (limit 1–200) |
+| `POST` | `/api/items` | Create; 201, duplicate name → 409 |
+| `GET` | `/api/items/{id}` | Fetch one; missing → 404 |
+| `PATCH` | `/api/items/{id}` | Partial update; at least one field required |
+| `DELETE` | `/api/items/{id}` | Delete; 204 |
+
+Errors are always JSON: `{"detail": "..."}`. Validation failures return
+400, duplicates 409, missing items 404. Item names are trimmed (1–120
+chars, unique case-insensitively), descriptions cap at 1000 chars, and
+`quantity` must be an integer between 0 and 100000. Unknown fields are
+rejected with 400 rather than silently ignored.
+
+## Test
+
+```bash
+pip install -e ".[dev]"
+pytest -q
+ruff check app tests wsgi.py
+```
+
+## Layout
+
+| Path | Responsibility |
+| --- | --- |
+| `wsgi.py` | WSGI entry point (`flask --app wsgi run`, `gunicorn wsgi:app`) |
+| `app/__init__.py` | App factory, CORS, blueprint wiring, request id/timing |
+| `app/config.py` | Environment-driven settings |
+| `app/errors.py` | JSON `{"detail": ...}` error handlers |
+| `app/routes/` | HTTP blueprints (`health`, `items`) |
+| `app/services/items.py` | Business rules: duplicates, search, CRUD |
+| `app/repositories/items.py` | Storage (in-memory, thread-safe) |{% if 'postgres' in bricks or 'mysql' in bricks or 'sqlite' in bricks %}
+| `app/repositories/sqlalchemy_items.py` | Storage (SQLAlchemy, real database) |{% endif %}
+| `app/models/item.py` | Domain entity |
+| `app/schemas/item.py` | Payload validation |
+| `tests/` | Test-client tests for health and items CRUD |
+
+## Configuration
+
+Settings come from the environment (see the root `.env.example`):
+`PROJECT_NAME`, `ENVIRONMENT`, `BACKEND_HOST`, `BACKEND_PORT`,
+`CORS_ORIGINS` (comma-separated), `SECRET_KEY`{% if 'postgres' in bricks or 'mysql' in bricks or 'sqlite' in bricks %}, `DATABASE_URL`{% endif %}{% if 'redis' in bricks %}, `REDIS_URL`, `REDIS_CACHE_TTL`{% endif %}.
+`SECRET_KEY` has a development-only fallback so a fresh project boots with
+zero setup — always set a real one in production.
+
+{% if 'postgres' in bricks or 'mysql' in bricks or 'sqlite' in bricks %}Items persist in the real database selected by `DATABASE_URL` through
+the SQLAlchemy repository (`app/repositories/sqlalchemy_items.py`, sync
+engine): it creates the `items` table if missing and seeds demo rows
+only when empty, so data survives restarts. Tests point `DATABASE_URL`
+at a throwaway SQLite file unless CI provides a real database service.
+{% else %}The repository layer is in-memory today (thread-safe, seeded with two demo
+items) and is the seam where a database-backed implementation plugs in
+without touching routes or services: implement the same method surface as
+`InMemoryItemRepository` and pass it to `ItemService`.
+{% endif %}{% if 'postgres' in bricks %}
+The PostgreSQL schema matches `../db/postgres/init.sql`, so the
+Compose init script and the repository may run in either order.
+{% endif %}{% if 'mysql' in bricks %}
+The MySQL schema matches `../db/mysql/init.sql` (case-insensitive
+unique name included), so the Compose init script and the repository
+may run in either order.
+{% endif %}{% if 'sqlite' in bricks %}
+The SQLite file under `backend/data/` is the database (created on
+first boot, git-ignored, persisted in Compose via a volume); schema
+contract in `../db/sqlite/init.sql`.
+{% endif %}{% if 'redis' in bricks %}
+`REDIS_URL` / `REDIS_CACHE_TTL` are exposed via settings and the
+`redis` client is installed for a cache-aside layer; see
+`../db/redis/README.md`.
+{% endif %}

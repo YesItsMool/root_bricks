@@ -1,0 +1,280 @@
+# {{ project_name }} — Architecture
+
+{{ description }}
+
+## Components
+{% if 'react-vite' in bricks %}
+### Frontend (`frontend/`)
+
+React single-page app built with Vite. It talks to the backend over JSON
+HTTP through `src/api/client.js`: in development the Vite proxy forwards
+`/api` to {{ api_base_url | default('http://localhost:8000') }}; in production `VITE_API_URL` is baked in at
+build time (or left empty so nginx proxies `/api` to the backend container).
+The UI keeps explicit loading, error and empty states and never assumes the
+API is reachable.
+{% endif %}{% if 'nextjs' in bricks %}
+### Frontend (`frontend/`)
+
+Next.js App Router app. The items page is a server component shell around a
+client panel (`components/ItemsPanel.jsx`) that keeps explicit loading, error
+and empty states. Browser calls go to same-origin `/api` through
+`lib/api.js`; `next.config.mjs` rewrites `/api/*` server-side to
+`API_PROXY_TARGET` (default {{ api_base_url | default('http://localhost:3001') }}), so local development
+needs no CORS. Setting `NEXT_PUBLIC_API_URL` at build time switches the
+browser to calling that public API origin directly (then CORS applies).
+{% endif %}{% if 'vue' in bricks %}
+### Frontend (`frontend/`)
+
+Vue 3 single-page app built with Vite. State lives in the `useItems`
+composable; `views/ItemsView.vue` composes the form/list components and
+keeps explicit loading, error and empty states. It talks to the backend
+through `src/api/client.js`: in development the Vite proxy forwards `/api`
+to {{ api_base_url | default('http://localhost:3000') }}; in production `VITE_API_URL` is baked in at
+build time (or left empty so nginx proxies `/api` to the backend container).
+{% endif %}{% if 'fastapi' in bricks %}
+### Backend (`backend/`, FastAPI)
+
+Layered so each concern can change independently:
+
+```text
+app/main.py            app factory, CORS, routers, error mapping
+app/core/config.py     pydantic-settings; every knob comes from the env
+app/api/routes/        HTTP layer: parsing, status codes, response models
+app/services/          business rules (validation, duplicates, search)
+{% if 'postgres' in bricks or 'mysql' in bricks %}app/repositories/      storage; SQLAlchemy repository on the real
+                       database (DATABASE_URL), in-memory fallback class
+                       kept for tests/doubles
+{% else %}app/repositories/      storage; in-memory today, swap for SQL without
+                       touching routes or services
+{% endif %}app/models/            domain entities
+app/schemas/           request/response contracts (pydantic)
+```
+
+Routes never touch storage directly and services never see HTTP objects,
+which is what makes the test suite fast: tests drive the real app through
+FastAPI's `TestClient` against a reset {% if 'postgres' in bricks or 'mysql' in bricks %}database repository
+(throwaway SQLite locally, the real service in CI){% else %}in-memory repository{% endif %}.
+{% endif %}{% if 'express' in bricks %}
+### Backend (`backend/`, Express)
+
+Layered so each concern can change independently:
+
+```text
+src/index.js           process entry: optional DB connect, then listen
+src/app.js             express app factory (exported, no listen — testable)
+src/config.js          every knob comes from the environment
+src/routes/            HTTP layer: parsing, status codes
+src/services/          business rules (validation, duplicates, search)
+src/middleware/        404 and central error handling
+{% if 'mongodb' in bricks %}src/db/mongo.js        mongoose connection lifecycle (+ index build)
+src/models/item.js     mongoose schema: limits + unique-name index
+src/repositories/      mongoose-items.js — MongoDB persistence
+{% elif 'postgres' in bricks or 'mysql' in bricks or 'sqlite' in bricks %}src/repositories/      sql-items.js — SQL persistence (schema + queries)
+{% else %}src/repositories/      memory-items.js — in-memory store (same surface)
+{% endif %}```
+
+`app.js` never binds a port, so tests can mount it on an ephemeral port and
+exercise it with real `fetch` calls.
+{% endif %}{% if 'django' in bricks %}
+### Backend (`backend/`, Django)
+
+Django project (`config/`) plus one app (`items/`) so each concern can
+change independently:
+
+```text
+config/settings.py     env-driven settings; DATABASE_URL parsed, else SQLite
+config/middleware.py   CORS allow-list middleware (CORS_ORIGINS)
+config/views.py        root index, health, readiness (DB check)
+items/models.py        ORM model + case-insensitive unique name constraint
+items/services.py      business rules (validation, duplicates, search)
+items/serializers.py   payload validation + JSON shape (no DRF dependency)
+items/views.py         thin JSON HTTP layer over the service
+items/migrations/      real migrations; `manage.py migrate` is the schema
+```
+
+Unlike the in-memory backends, Django persists through the ORM from day one:
+SQLite locally, PostgreSQL when `DATABASE_URL` is set (Docker Compose wires
+it to the `postgres` service). `python manage.py seed_demo` loads demo rows
+idempotently; tests run against a throwaway test database.
+{% endif %}{% if 'flask' in bricks %}
+### Backend (`backend/`, Flask)
+
+Layered so each concern can change independently:
+
+```text
+wsgi.py                entry point for `flask --app wsgi run` and gunicorn
+app/__init__.py        app factory: CORS, blueprints, error mapping
+app/config.py          every knob comes from the environment
+app/routes/            HTTP layer: parsing, status codes
+app/services/          business rules (validation, duplicates, search)
+{% if 'postgres' in bricks or 'mysql' in bricks or 'sqlite' in bricks %}app/repositories/      storage; SQLAlchemy repository on the real
+                       database (DATABASE_URL), in-memory fallback class
+                       kept for tests/doubles
+{% else %}app/repositories/      storage; in-memory today, swap for SQL without
+                       touching routes or services
+{% endif %}app/models/            domain entities
+app/schemas/           payload validation (strict types, unknown fields)
+```
+
+The factory never binds a port, so tests drive the real app through Flask's
+test client against a reset {% if 'postgres' in bricks or 'mysql' in bricks or 'sqlite' in bricks %}database repository
+(throwaway SQLite locally, the real service in CI){% else %}in-memory repository{% endif %}.
+{% endif %}{% if 'nestjs' in bricks %}
+### Backend (`backend/`, NestJS)
+
+TypeScript modules so each concern can change independently:
+
+```text
+src/main.ts            bootstrap: CORS allow-list, validation pipe, filter
+src/app.module.ts      root module (config + feature modules)
+src/config/            env-driven configuration (port, CORS origins)
+src/health/            liveness/readiness controller + service
+src/items/             items module: controller, service, repository, DTOs
+src/common/            exception filter normalising errors to {detail}
+```
+
+Controllers are thin HTTP adapters; DTOs (class-validator) reject unknown
+fields and bad types before the service runs; the service owns business
+rules (duplicates, search, pagination) over an async repository surface
+{% if 'mongodb' in bricks %}bound to a Mongoose implementation, so items persist in MongoDB across
+restarts (connect + index build + seed-if-empty on module init){% else %}bound to an in-memory implementation (add the mongodb brick for real
+Mongoose persistence behind the same surface){% endif %}. Unit tests (Jest) cover the
+service and end-to-end tests (supertest) drive the real HTTP surface.
+{% endif %}{% if 'postgres' in bricks %}
+### Database (PostgreSQL)
+
+`db/postgres/init.sql` creates the `items` table with a case-insensitive
+unique name index, a `created_at` index and seed rows. The backend reads
+`DATABASE_URL` from the environment; Docker Compose rewrites the host to the
+`postgres` service name and gates backend startup on the database
+healthcheck.{% if 'fastapi' in bricks or 'flask' in bricks %} The backend persists through its SQLAlchemy
+repository (`app/repositories/sqlalchemy_items.py`); the table it
+creates matches `init.sql`, so either may run first.{% else %} The repository layer is the seam where a SQL implementation
+replaces the in-memory one.{% endif %}
+{% endif %}{% if 'mongodb' in bricks %}
+### Database (MongoDB)
+
+`db/mongodb/init.js` creates the `items` collection with a JSON-schema
+validator, a unique case-insensitive name index and seed documents. The
+backend reads `MONGODB_URI` from the environment; Docker Compose rewrites
+the host to the `mongodb` service name and gates backend startup on the
+database healthcheck.{% if 'express' in bricks %} The backend persists
+through its Mongoose repository (`src/repositories/mongoose-items.js`);
+the schema/indexes it builds match `init.js`, so either may run first,
+demo documents seed only when the collection is empty, and a
+duplicate-name race surfaces as the API's 409.{% endif %}
+{% endif %}{% if 'mysql' in bricks %}
+### Database (MySQL)
+
+`db/mysql/init.sql` creates the `items` table with a case-insensitive
+unique name (stored generated column), a `created_at` index and seed
+rows. The backend reads `DATABASE_URL` from the environment; Docker
+Compose rewrites the host to the `mysql` service name and gates backend
+startup on the database healthcheck.{% if 'django' in bricks %} Django persists through the ORM
+(PyMySQL driver, migrations own the schema).{% elif 'fastapi' in bricks or 'flask' in bricks %} The backend persists through its
+SQLAlchemy repository (PyMySQL driver); the table it creates matches
+`init.sql`, so either may run first.{% elif 'express' in bricks %} The backend persists through its
+SQL repository (mysql2 driver); the table it creates matches
+`init.sql`, so either may run first.{% else %} The repository layer is the seam
+where a MySQL implementation replaces the in-memory one.{% endif %}
+{% endif %}{% if 'sqlite' in bricks %}
+### Database (SQLite)
+
+A file, not a server: `DATABASE_URL=sqlite:///./data/app.db` relative
+to `backend/`, git-ignored, persisted in Compose via a named volume at
+`/app/data`. `db/sqlite/init.sql` is the standalone schema + seed
+contract.{% if 'django' in bricks %} Django persists through the ORM and creates the data
+directory on boot.{% elif 'fastapi' in bricks %} The FastAPI repository
+(`app/repositories/sqlite_items.py`, stdlib `sqlite3`, WAL) creates the
+schema on first boot and seeds only when empty, so data survives
+restarts.{% elif 'flask' in bricks %} The Flask SQLAlchemy repository creates the
+schema on first boot and seeds only when empty, so data survives
+restarts.{% elif 'express' in bricks %} The Express SQL repository
+(`src/repositories/sql-items.js`, Node's built-in `node:sqlite`, WAL)
+creates the schema on first boot and seeds only when empty, so data
+survives restarts.{% endif %}
+{% endif %}{% if 'redis' in bricks %}
+### Cache (Redis)
+
+Redis is the cache layer, never the primary database. The backend
+reads `REDIS_URL` / `REDIS_CACHE_TTL`; Compose runs `redis:7-alpine`
+with AOF persistence and gates backend startup on its healthcheck.{% if 'fastapi' in bricks %}
+Item lists are cached cache-aside (`app/core/cache.py`) and invalidated
+on every mutation; if Redis is unreachable the app falls back to a
+process-local cache and keeps serving.{% elif 'django' in bricks %} Django uses it as the
+cache backend when `REDIS_URL` is set, local memory otherwise.{% endif %}
+{% endif %}{% if 'ml' in bricks %}
+### Classical ML (`ml/`, `ml_pipeline`)
+
+Deterministic tabular pipeline with synthetic data generation, train/test
+splitting, `StandardScaler` fit strictly on the training fold, stdlib baseline
+(with optional scikit-learn backend), quality gating, and strict-validated
+JSON inference (`model.json` / `metrics.json`, never pickle).
+{% endif %}{% if 'pytorch' in bricks %}
+### Deep Learning (`pytorch/`, `dl_trainer`)
+
+PyTorch starter package with `CUDA -> MPS -> CPU` device auto-detection,
+platform-safe DataLoader defaults (`num_workers=0` on Windows/MPS),
+deterministic seeding, SHA-256 checkpoint manifests, and an optional `torch`
+guard so unit tests and device diagnostics run cleanly without GPU wheels.
+{% endif %}{% if 'mlops' in bricks %}
+### MLOps (`mlops/`, `mlops_kit`)
+
+Offline-first experiment tracking (`jsonl` default, optional `mlflow` backend),
+atomic local JSON model registry with SHA-256 integrity verification, PSI and
+mean-shift drift detection, framework-agnostic serving contracts, and CLI
+(`python -m mlops_kit.cli`).
+{% endif %}{% if 'ai-rag' in bricks %}
+### AI / RAG (`ai-rag/`, `rag_engine`)
+
+Provider-agnostic retrieval-augmented generation pipeline supporting `mock`
+(offline default), `openai`, `gemini`, `anthropic`, and `ollama`. Retrieved
+context stays isolated inside the user message, API keys are redacted via
+`RAGConfig.safe_dict()`, and an eval harness verifies grounded answers against
+`eval/golden_qa.jsonl`.
+{% endif %}{% if 'docker' in bricks %}
+### Infrastructure (Docker Compose)
+
+`docker-compose.yml` runs every selected component as a service with
+healthchecks and named volumes for database data. Service names are the DNS
+names inside the Compose network, which is why container connection strings
+use `postgres`/`mongodb`{% if 'mysql' in bricks %}/`mysql`{% endif %}{% if 'redis' in bricks %}/`redis`{% endif %} as hosts while local ones use `localhost`.
+{% endif %}{% if 'github-actions-ci' in bricks %}
+### CI (GitHub Actions)
+
+`.github/workflows/ci.yml` runs one job per selected layer (backend tests,
+frontend build) on pushes and pull requests; Dependabot keeps dependencies
+current per ecosystem.
+{% endif %}
+{% if 'fastapi' in bricks or 'express' in bricks or 'django' in bricks or 'flask' in bricks or 'nestjs' in bricks %}## Request flow
+
+```text
+{% if 'react-vite' in bricks or 'vue' in bricks %}browser ──> frontend (Vite/nginx) ──/api──> {% elif 'nextjs' in bricks %}browser ──> frontend (Next.js rewrite) ──/api──> {% endif %}backend routes
+        ──> service (rules) ──> repository ──> {% if 'django' in bricks and 'mysql' in bricks %}Django ORM (MySQL){% elif 'django' in bricks and 'sqlite' in bricks %}Django ORM (SQLite){% elif 'django' in bricks %}Django ORM (PostgreSQL/SQLite){% elif 'sqlite' in bricks %}SQLite file{% elif 'postgres' in bricks %}PostgreSQL{% elif 'mysql' in bricks %}MySQL{% elif 'mongodb' in bricks %}MongoDB{% else %}in-memory store{% endif %}{% if 'redis' in bricks %} (+ Redis cache){% endif %}
+```
+
+Errors are mapped centrally: validation problems return `422`/`400` with a
+readable message, missing items `404`, duplicate names `409`. The frontend
+surfaces the server's message instead of a generic failure.
+
+{% endif %}## Configuration
+
+All configuration is environment-driven (see `.env.example`); nothing
+environment-specific is hard-coded in source.{% if 'fastapi' in bricks or 'express' in bricks or 'django' in bricks or 'flask' in bricks or 'nestjs' in bricks %} CORS origins are an explicit
+allow-list, defaulting to the local frontend origin.{% endif %}
+
+## Growing this project
+
+{% if 'fastapi' in bricks or 'express' in bricks or 'django' in bricks or 'flask' in bricks or 'nestjs' in bricks %}{% if ('fastapi' in bricks and ('postgres' in bricks or 'mysql' in bricks)) or ('flask' in bricks and ('postgres' in bricks or 'mysql' in bricks or 'sqlite' in bricks)) %}- Add Alembic migrations when the schema outgrows `create_all`; the
+  repository interface already isolates storage from routes/services.{% else %}- Replace the in-memory repository with a database-backed one behind the
+  same interface; routes and services stay untouched.{% endif %}
+- Add resources as new route + service + schema modules following `items`.
+- Put authentication in middleware/dependencies, not inside handlers.{% else %}{% if 'ml' in bricks %}- Replace `ml_pipeline.data.generate_dataset` with a validated loader for your
+  real tabular data source and pin `backend: sklearn` once `.[sklearn]` is installed.
+{% endif %}{% if 'pytorch' in bricks %}- Swap the synthetic dataset in `dl_trainer.trainer` for your real dataset and
+  pin a platform-specific PyTorch wheel index in your deployment image.
+{% endif %}{% if 'mlops' in bricks %}- Switch `MLOPS_TRACKING_BACKEND=mlflow` and start the `mlops` Compose profile
+  when moving from local JSONL logs to a shared MLflow tracking server.
+{% endif %}{% if 'ai-rag' in bricks %}- Plug a vector store behind `rag_engine.retrieval.Retriever` when corpus size
+  outgrows the in-memory index, and expand `eval/golden_qa.jsonl` with domain cases.
+{% endif %}{% endif %}

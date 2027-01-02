@@ -1,0 +1,20 @@
+# Platform-specific PyTorch installation instructions (Python >= 3.10, target {{ python_version }})
+#
+# Do NOT uncomment a CUDA wheel index globally here: doing so pulls duplicate
+# multi-GB CUDA wheels on CPU-only machines and breaks macOS Apple Silicon (MPS).
+# Install exactly one variant that matches your machine, after creating a venv.
+#
+# --- macOS (Apple Silicon with MPS acceleration) ---
+# pip install torch
+#
+# --- Linux / Windows (CPU-only) ---
+# pip install torch --index-url https://download.pytorch.org/whl/cpu
+#
+# --- Linux / Windows (NVIDIA CUDA — verify version at https://pytorch.org/get-started/locally/) ---
+# pip install torch --index-url https://download.pytorch.org/whl/cu124
+#
+# --- Optional YAML parser (config.py also includes a stdlib loader for flat YAML/JSON) ---
+# pyyaml>=6.0
+#
+# --- Development tools (installed via pyproject.toml extra) ---
+# pip install -e ".[dev]"

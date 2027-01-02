@@ -1,0 +1,28 @@
+"""Health endpoints for load balancers, Docker and humans."""
+
+from __future__ import annotations
+
+from flask import Blueprint, Response, current_app, jsonify
+
+from app.services.items import item_service
+
+health_bp = Blueprint("health", __name__)
+
+
+@health_bp.get("/health")
+def health() -> Response:
+    """Liveness: the process is up and routing requests."""
+    return jsonify(
+        {
+            "status": "ok",
+            "project": current_app.config["PROJECT_NAME"],
+            "environment": current_app.config["ENVIRONMENT"],
+            "version": current_app.config["VERSION"],
+        }
+    )
+
+
+@health_bp.get("/health/ready")
+def readiness() -> Response:
+    """Readiness: dependencies the app needs are reachable."""
+    return jsonify({"status": "ready", "items": item_service.count()})

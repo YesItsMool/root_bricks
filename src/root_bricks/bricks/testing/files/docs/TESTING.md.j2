@@ -1,0 +1,216 @@
+# Testing — {{ project_name }}
+
+## Run everything
+
+```bash
+make test            # Makefile targets
+./scripts/test.sh    # bash
+.\scripts\test.ps1   # PowerShell
+```
+
+Each runner stops at the first failing suite and exits non-zero, which is
+what CI relies on.
+{% if 'fastapi' in bricks %}
+## Backend (FastAPI)
+
+```bash
+cd backend
+pip install -e ".[dev]"
+pytest -q
+ruff check app tests
+```
+
+Tests in `backend/tests/` drive the real app through FastAPI's `TestClient`
+(health, items CRUD, validation, duplicate-name 409s, 404s, search and
+pagination). A fixture resets the {% if 'postgres' in bricks or 'mysql' in bricks %}database repository (throwaway
+SQLite file locally; CI sets `DATABASE_URL` to a real service) plus
+repository-level persistence tests{% else %}in-memory repository{% endif %} before each test, so
+tests are isolated and order-independent.{% if 'postgres' in bricks or 'mysql' in bricks %}{% else %} No database or network is needed.{% endif %}
+{% endif %}{% if 'django' in bricks %}
+## Backend (Django)
+
+```bash
+cd backend
+pip install -r requirements.txt
+python manage.py test
+ruff check config items tests manage.py
+```
+
+Tests in `backend/tests/` use Django's test runner and test client against a
+throwaway test database (health, items CRUD, validation, duplicate-name
+409s, 404s, search and pagination, CORS, seed idempotency). No running
+database or network is needed; `makemigrations --check` in CI guards against
+model changes without migrations.
+{% endif %}{% if 'flask' in bricks %}
+## Backend (Flask)
+
+```bash
+cd backend
+pip install -e ".[dev]"
+pytest -q
+ruff check app tests wsgi.py
+```
+
+Tests in `backend/tests/` drive the real app through Flask's test client
+(health, items CRUD, validation, duplicate-name 409s, 404s, search and
+pagination, CORS). A fixture resets the {% if 'postgres' in bricks or 'mysql' in bricks or 'sqlite' in bricks %}database repository (throwaway
+SQLite file locally; CI sets `DATABASE_URL` to a real service) plus
+repository-level persistence tests{% else %}in-memory repository{% endif %} before each
+test, so tests are isolated and order-independent.
+{% endif %}{% if 'express' in bricks %}
+## Backend (Express)
+
+```bash
+cd backend
+npm install
+npm test
+```
+
+Tests in `backend/tests/` use the built-in `node:test` runner and real
+`fetch` calls against the app mounted on an ephemeral port — no test-only
+dependencies. The item store is reset before each test.
+{% endif %}{% if 'nestjs' in bricks %}
+## Backend (NestJS)
+
+```bash
+cd backend
+npm install
+npm test            # Jest unit tests (items service)
+npm run test:e2e    # supertest end-to-end tests (real HTTP surface)
+npx tsc --noEmit -p tsconfig.json
+```
+
+Unit tests in `src/items/items.service.spec.ts` cover business rules
+(validation, duplicate-name 409s, search, pagination); e2e tests in
+`test/app.e2e-spec.ts` boot the real Nest application with the same
+validation pipe and exception filter as `src/main.ts` and assert status
+codes and the `{detail}` error shape. The in-memory repository is reset
+before each test, so no database or network is needed.
+{% endif %}{% if 'react-vite' in bricks %}
+## Frontend (React + Vite)
+
+```bash
+cd frontend
+npm install
+npm run build
+```
+
+The production build is the frontend gate today: it catches import errors,
+JSX syntax errors and bundling problems. When you add component tests,
+Vitest + Testing Library drop into the same Vite setup; wire them into
+`make test` and CI at that point.
+{% endif %}{% if 'nextjs' in bricks %}
+## Frontend (Next.js)
+
+```bash
+cd frontend
+npm install
+npm test            # node:test unit tests for lib/api.js
+npm run build       # production build gate
+```
+
+Tests in `frontend/tests/` cover the API client's error-message parsing
+(`detail` and Nest `message` shapes) and payload validation with the
+built-in `node:test` runner — no test-only dependencies. The production
+build catches import/JSX errors and prerenders the items page shell.
+{% endif %}{% if 'vue' in bricks %}
+## Frontend (Vue 3 + Vite)
+
+```bash
+cd frontend
+npm install
+npm test            # node:test unit tests for src/api/client.js
+npm run build       # production build gate
+```
+
+Tests in `frontend/tests/` cover the API client's error-message parsing
+with the built-in `node:test` runner. The production build catches SFC
+compile errors, import errors and bundling problems.
+{% endif %}{% if 'ml' in bricks %}
+## ML pipeline (`ml/`)
+
+```bash
+cd ml
+pip install -e ".[dev]"
+pytest -q
+ruff check src tests
+```
+
+Tests run fully offline using the pure-stdlib baseline (synthetic dataset
+generation, split stratification, scaler fit-on-train integrity, training,
+evaluation, quality gate, and strict-validated inference).
+{% endif %}{% if 'pytorch' in bricks %}
+## PyTorch starter (`pytorch/`)
+
+```bash
+cd pytorch
+pip install -e ".[dev]"
+pytest -q
+ruff check src tests
+```
+
+Device resolution, seeding, and checkpoint manifest tests run without `torch`
+installed; tests that execute tensor training skip cleanly when PyTorch is
+absent.
+{% endif %}{% if 'mlops' in bricks %}
+## MLOps toolkit (`mlops/`)
+
+```bash
+cd mlops
+pip install -e ".[dev]"
+pytest -q
+ruff check src tests
+```
+
+Tests exercise JSONL tracking (and MLflow fallback), atomic local model
+registry registration/promotion/SHA-256 verification, PSI/mean-shift drift
+detection, and the serving contract offline.
+{% endif %}{% if 'ai-rag' in bricks %}
+## AI / RAG engine (`ai-rag/`)
+
+```bash
+cd ai-rag
+pip install -e ".[dev]"
+AI_PROVIDER=mock pytest -q
+ruff check src tests
+```
+
+All tests run offline with `AI_PROVIDER=mock` and require no API keys or
+network access (chunking, retrieval, provider secret redaction, pipeline
+citations, and eval harness).
+{% endif %}{% if 'mysql' in bricks %}
+## Database (MySQL)
+
+Django tests run against SQLite locally by default; CI runs them
+against a real MySQL service container (`DATABASE_URL` pointing at it),
+which is where MySQL-specific behaviour is verified. To reproduce
+locally: `docker compose up mysql`, then
+`DATABASE_URL=mysql://root:root@127.0.0.1:3306/{{ package_name }} python manage.py test`
+from `backend/` (root so the test database can be created).
+{% endif %}{% if 'sqlite' in bricks %}
+## Database (SQLite)
+
+SQLite is a real file under `backend/data/`; tests point
+`DATABASE_URL` at a throwaway temp file so they never touch real data,
+and persistence across restarts is covered by reopening the same file
+in a new repository/process. No server or network is needed.
+{% endif %}{% if 'redis' in bricks %}
+## Cache (Redis)
+
+Tests never require a Redis server: the cache falls back to an
+in-memory store when `REDIS_URL` is empty/unreachable, and the Redis
+path is covered with a fake client. CI additionally provides a real
+Redis service so the live client path is exercised there.
+{% endif %}{% if 'github-actions-ci' in bricks %}
+## CI
+
+GitHub Actions (`.github/workflows/ci.yml`) runs the same suites on every
+push to `main` and on pull requests, one job per layer, so a red job names
+the layer that broke.
+{% endif %}
+## Adding tests
+
+- New API behaviour gets a test next to the existing ones, covering the
+  happy path plus the error mapping (validation, 404, conflicts).
+- Prefer testing through the public surface (HTTP) over internals; drop to
+  service-level tests only for rules that are awkward to reach via HTTP.

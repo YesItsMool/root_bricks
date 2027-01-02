@@ -1,0 +1,56 @@
+# MySQL — {{ project_name }}
+
+Schema and seed data for the `items` table live in `init.sql` (idempotent:
+safe to re-run).
+
+## With Docker Compose
+
+Nothing to do: Compose mounts `init.sql` into
+`/docker-entrypoint-initdb.d/`, so it runs when the `mysql` volume is
+first created. The backend receives
+`DATABASE_URL=mysql://app:app@mysql:3306/{{ package_name }}`
+(the host is the Compose service name), and startup is gated on the
+MySQL healthcheck. To re-apply schema changes from scratch:
+`docker compose down -v && docker compose up --build`.
+
+## Local MySQL
+
+```bash
+mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS {{ package_name }} CHARACTER SET utf8mb4;"
+mysql -h localhost -u app -p {{ package_name }} < db/mysql/init.sql
+```
+
+Set `DATABASE_URL` in `.env` to your local connection string (see the root
+`.env.example`): `{{ database_url }}`.
+
+{% if 'django' in bricks %}## Django wiring
+
+Django parses `DATABASE_URL` (`mysql://user:password@host:3306/dbname`)
+into `django.db.backends.mysql` in `config/settings.py` and uses PyMySQL
+as the driver (installed as the `MySQLdb` shim, so no C compiler or
+`mysqlclient` build is needed). Migrations own the real schema:
+
+```bash
+cd backend
+python manage.py migrate
+python manage.py seed_demo
+```
+
+Without `DATABASE_URL` set, Django falls back to a local SQLite file —
+handy for a quick run, but not the production database for this stack.
+{% else %}## Backend wiring
+
+The backend reads `DATABASE_URL` from the environment and ships the
+MySQL driver dependency for its stack. The repository layer is the seam
+where a MySQL-backed implementation replaces the in-memory one; the
+schema above is the contract it should target.
+{% endif %}
+## Schema notes
+
+- `items.name` is unique case-insensitively (stored generated column
+  `name_lower` with a unique key), matching the API rule that duplicate
+  names return `409`.
+- `quantity` and text lengths carry CHECK constraints mirroring API
+  validation, so the database stays consistent even for direct writes.
+- `updated_at` is maintained by `ON UPDATE CURRENT_TIMESTAMP(6)`;
+  `created_at` defaults to `CURRENT_TIMESTAMP(6)`. Charset is `utf8mb4`.

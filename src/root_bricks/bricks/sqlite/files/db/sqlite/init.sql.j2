@@ -1,0 +1,51 @@
+-- {{ project_name }} — SQLite schema + seed for the items table.
+-- Idempotent: safe to re-run. Apply manually with Python (no sqlite3 CLI
+-- needed):
+--
+--   python -c "import sqlite3; sqlite3.connect('backend/data/app.db')" \
+--       # then executescript() this file — see db/sqlite/README.md
+--
+-- Backends that own their schema (Django migrations, the FastAPI SQLite
+-- repository) create this table themselves; this file is the standalone
+-- contract and a repair/seed tool.
+
+PRAGMA journal_mode = WAL;
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 120),
+    description TEXT NOT NULL DEFAULT ''
+        CHECK (length(description) <= 1000),
+    quantity INTEGER NOT NULL DEFAULT 0
+        CHECK (quantity BETWEEN 0 AND 100000),
+    created_at TEXT NOT NULL
+        DEFAULT (strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now')),
+    updated_at TEXT NOT NULL
+        DEFAULT (strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now'))
+);
+
+-- Case-insensitive uniqueness, matching the API's 409 rule.
+CREATE UNIQUE INDEX IF NOT EXISTS items_name_unique_idx
+    ON items (lower(name));
+
+CREATE INDEX IF NOT EXISTS items_created_at_idx
+    ON items (created_at DESC);
+
+-- Keep updated_at honest on every UPDATE. The WHEN guard stops the
+-- trigger from recursing into itself.
+DROP TRIGGER IF EXISTS items_set_updated_at;
+CREATE TRIGGER items_set_updated_at
+    AFTER UPDATE ON items
+    FOR EACH ROW
+    WHEN NEW.updated_at = OLD.updated_at
+BEGIN
+    UPDATE items
+    SET updated_at = strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now')
+    WHERE id = NEW.id;
+END;
+
+-- Seed rows (same demo data the in-memory repository starts with).
+INSERT OR IGNORE INTO items (name, description, quantity) VALUES
+    ('Welcome item', 'Seeded by root_bricks — edit or delete me.', 1),
+    ('Second item', 'Try creating your own item from the frontend form.', 5);

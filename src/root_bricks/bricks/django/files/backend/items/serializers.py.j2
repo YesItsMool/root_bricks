@@ -1,0 +1,102 @@
+"""Payload validation and item serialization (plain Python, no DRF).
+
+Validation lives here (shape, lengths, ranges); business rules such as
+duplicate names live in :mod:`items.services`. Both raise errors the HTTP
+layer maps to ``{"detail": "..."}`` responses.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from items.models import Item
+
+MAX_NAME_LENGTH = 120
+MAX_DESCRIPTION_LENGTH = 1000
+MAX_QUANTITY = 100_000
+
+
+class ValidationError(Exception):
+    """Raised when a request payload fails validation (HTTP 400)."""
+
+    def __init__(self, detail: str) -> None:
+        super().__init__(detail)
+        self.detail = detail
+
+
+def _clean_name(value: Any) -> str:
+    if not isinstance(value, str):
+        raise ValidationError("name must be a string")
+    cleaned = value.strip()
+    if not cleaned:
+        raise ValidationError("name must not be blank")
+    if len(cleaned) > MAX_NAME_LENGTH:
+        raise ValidationError(f"name must be at most {MAX_NAME_LENGTH} characters")
+    return cleaned
+
+
+def _clean_description(value: Any) -> str:
+    if not isinstance(value, str):
+        raise ValidationError("description must be a string")
+    cleaned = value.strip()
+    if len(cleaned) > MAX_DESCRIPTION_LENGTH:
+        raise ValidationError(
+            f"description must be at most {MAX_DESCRIPTION_LENGTH} characters"
+        )
+    return cleaned
+
+
+def _clean_quantity(value: Any) -> int:
+    # bool is a subclass of int; reject it explicitly.
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValidationError("quantity must be an integer")
+    if value < 0 or value > MAX_QUANTITY:
+        raise ValidationError(f"quantity must be between 0 and {MAX_QUANTITY}")
+    return value
+
+
+_CLEANERS = {
+    "name": _clean_name,
+    "description": _clean_description,
+    "quantity": _clean_quantity,
+}
+
+
+def _clean_payload(payload: Any) -> dict[str, Any]:
+    if not isinstance(payload, dict):
+        raise ValidationError("request body must be a JSON object")
+    return {
+        field: _CLEANERS[field](payload[field])
+        for field in _CLEANERS
+        if field in payload
+    }
+
+
+def clean_create_payload(payload: Any) -> dict[str, Any]:
+    """Validate a create payload, applying defaults for omitted fields."""
+    cleaned = _clean_payload(payload)
+    if "name" not in cleaned:
+        raise ValidationError("name is required")
+    cleaned.setdefault("description", "")
+    cleaned.setdefault("quantity", 0)
+    return cleaned
+
+
+def clean_update_payload(payload: Any) -> dict[str, Any]:
+    """Validate a partial-update payload; at least one field is required."""
+    cleaned = _clean_payload(payload)
+    if not cleaned:
+        raise ValidationError("provide at least one field to update")
+    return cleaned
+
+
+def to_dict(item: Item) -> dict[str, Any]:
+    """Serialize an item exactly as the API contract promises."""
+    return {
+        "id": item.id,
+        "name": item.name,
+        "description": item.description,
+        "quantity": item.quantity,
+        "created_at": item.created_at.isoformat(),
+        "updated_at": item.updated_at.isoformat(),
+    }

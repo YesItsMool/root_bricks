@@ -1,0 +1,64 @@
+"""SQLite repository tests: real file persistence across instances."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from app.repositories.sqlite_items import (
+    SQLiteItemRepository,
+    sqlite_path_from_url,
+)
+
+
+def _repo(tmp_path: Path, *, seed: bool = True) -> SQLiteItemRepository:
+    return SQLiteItemRepository(
+        f"sqlite:///{tmp_path}/app.db", seed=seed
+    )
+
+
+def test_url_parsing() -> None:
+    assert str(sqlite_path_from_url("sqlite:///./data/app.db")) == (
+        "data/app.db"
+    )
+    assert str(sqlite_path_from_url("sqlite:////tmp/x.db")) == "/tmp/x.db"
+    assert sqlite_path_from_url("sqlite:///:memory:") == ":memory:"
+
+
+def test_seeds_once_and_persists_across_restart(tmp_path: Path) -> None:
+    first = _repo(tmp_path)
+    assert [item.name for item in first.list_all()] == [
+        "Welcome item",
+        "Second item",
+    ]
+    created = first.add(name="Persisted", description="real file", quantity=7)
+    first.close()
+
+    # A new instance on the same file = a process restart: the created
+    # row is still there and seeds were not duplicated.
+    second = _repo(tmp_path)
+    names = [item.name for item in second.list_all()]
+    assert names == ["Welcome item", "Second item", "Persisted"]
+    fetched = second.get(created.id)
+    assert fetched is not None and fetched.quantity == 7
+    second.close()
+
+
+def test_crud_and_case_insensitive_lookup(tmp_path: Path) -> None:
+    repo = _repo(tmp_path, seed=False)
+    assert repo.count() == 0
+    item = repo.add(name="Keyboard", description="", quantity=1)
+    assert repo.find_by_name("keyboard") is not None
+    item.quantity = 9
+    assert repo.save(item).quantity == 9
+    assert repo.delete(item.id) is True
+    assert repo.delete(item.id) is False
+    assert repo.get(item.id) is None
+    repo.close()
+
+
+def test_reset_restarts_ids(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    repo.reset(seed=False)
+    assert repo.list_all() == []
+    assert repo.add(name="Fresh", description="", quantity=0).id == 1
+    repo.close()

@@ -1,0 +1,34 @@
+[brick]
+name = "ml"
+version = "1.0.0"
+category = "ml"
+description = "Classical ML / tabular pipeline with synthetic dataset, train/eval/predict, reproducible config, stdlib baseline (scikit-learn compatible) and pytest."
+requires = ["base"]
+conflicts = []
+provides = ["ml", "python"]
+exclusive = []
+tags = ["ml", "tabular", "scikit-learn", "python", "pipeline"]
+
+[[variables]]
+name = "python_version"
+type = "str"
+default = "3.12"
+prompt = "Python version"
+description = "Python version used in Docker and CI."
+
+[[variables]]
+name = "ml_task"
+type = "choice"
+default = "classification"
+choices = ["classification", "regression"]
+prompt = "Default ML task"
+description = "Default supervised learning task for the tabular pipeline."
+
+[[variables]]
+name = "ml_seed"
+type = "int"
+default = 42
+minimum = 0
+maximum = 2147483647
+prompt = "Random seed"
+description = "Default random seed for deterministic data generation and splits."

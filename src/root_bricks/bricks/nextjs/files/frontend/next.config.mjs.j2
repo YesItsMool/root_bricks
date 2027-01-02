@@ -1,0 +1,35 @@
+// Next.js config.
+//
+// API routing has two modes (see lib/api.js and .env.example):
+//
+// 1. Rewrite proxy (default): the browser calls same-origin /api/... and
+//    Next.js forwards those requests server-side to API_PROXY_TARGET.
+//    No CORS setup needed, and in Docker Compose API_PROXY_TARGET can point
+//    at the backend service name (e.g. http://backend:3001), which the
+//    browser itself could never resolve. API_PROXY_TARGET is read when the
+//    Next.js server starts, so it can change per environment without a
+//    rebuild.
+// 2. Direct: set NEXT_PUBLIC_API_URL to a public backend origin and the
+//    browser calls it directly, bypassing these rewrites. That value is
+//    baked in at build time and the backend must allow CORS from this
+//    origin.
+
+const apiProxyTarget = (
+  process.env.API_PROXY_TARGET ||
+  "{{ api_base_url | default('http://localhost:3001') }}"
+).replace(/\/$/, "");
+
+/** @type {import("next").NextConfig} */
+const nextConfig = {
+  reactStrictMode: true,
+  async rewrites() {
+    return [
+      {
+        source: "/api/:path*",
+        destination: `${apiProxyTarget}/api/:path*`,
+      },
+    ];
+  },
+};
+
+export default nextConfig;

@@ -1,0 +1,233 @@
+"""Centralized MLOps configuration (single source of truth).
+
+AI-tool guidance:
+- Always load settings via ``MLOpsConfig.from_env()`` instead of scattering
+  ``os.getenv()`` calls across training, evaluation, or serving code.
+- Never hardcode credentials, tracking tokens, or cloud secrets in source code;
+  supply connection URIs via environment variables only.
+- Use ``path_to_file_uri()`` whenever converting local paths to ``file:///``
+  URIs so Windows drive paths remain valid POSIX URIs.
+"""
+
+from __future__ import annotations
+
+import math
+import os
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+from urllib.parse import unquote
+
+__all__ = [
+    "DEFAULT_DRIFT_THRESHOLD",
+    "DEFAULT_MLFLOW_PORT",
+    "DEFAULT_REGISTRY_DIR",
+    "DEFAULT_TRACKING_BACKEND",
+    "DEFAULT_TRACKING_URI",
+    "VALID_TRACKING_BACKENDS",
+    "MLOpsConfig",
+    "path_to_file_uri",
+    "resolve_local_tracking_dir",
+]
+
+VALID_TRACKING_BACKENDS: tuple[str, ...] = ("jsonl", "mlflow")
+
+DEFAULT_TRACKING_BACKEND = "{{ mlops_tracking_backend }}"
+DEFAULT_TRACKING_URI = "{{ mlops_tracking_uri | json_escape }}"
+DEFAULT_REGISTRY_DIR = "{{ mlops_registry_dir | json_escape }}"
+DEFAULT_DRIFT_THRESHOLD = {{ mlops_drift_threshold }}
+DEFAULT_MLFLOW_PORT = {{ mlops_mlflow_port }}
+
+_WINDOWS_DRIVE_RE = re.compile(r"^[A-Za-z]:(?:[\\/]|$)")
+_REMOTE_SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://")
+
+
+def path_to_file_uri(path: str | Path) -> str:
+    """Convert a local filesystem path into a cross-platform ``file:///`` URI.
+
+    Always normalizes separators via ``Path.as_posix()`` so Windows paths such
+    as ``C:\\ml\\mlruns`` become ``file:///C:/ml/mlruns``.
+    """
+    posix = Path(path).expanduser().resolve().as_posix()
+    if posix.startswith("/"):
+        return f"file://{posix}"
+    return f"file:///{posix}"
+
+
+def resolve_local_tracking_dir(tracking_uri: str) -> Path:
+    """Resolve a local path or ``file:`` URI into a :class:`Path`.
+
+    Raises :class:`ValueError` for remote URIs (for example ``http://`` or
+    ``https://``) so callers explicitly choose how to handle remote tracking.
+    """
+    raw = tracking_uri.strip()
+    if not raw:
+        raise ValueError("tracking_uri must be a non-empty string")
+    lower = raw.lower()
+    if lower.startswith("file:///"):
+        remainder = unquote(raw[len("file:///") :])
+        if _WINDOWS_DRIVE_RE.match(remainder):
+            return Path(remainder)
+        return Path(f"/{remainder}")
+    if lower.startswith("file://localhost/"):
+        remainder = unquote(raw[len("file://localhost/") :])
+        if _WINDOWS_DRIVE_RE.match(remainder):
+            return Path(remainder)
+        return Path(f"/{remainder}")
+    if lower.startswith("file://"):
+        remainder = unquote(raw[len("file://") :])
+        if _WINDOWS_DRIVE_RE.match(remainder):
+            return Path(remainder)
+        raise ValueError(
+            f"Unsupported non-local file URI host in {tracking_uri!r}; "
+            "use file:///path or file:./relative/path"
+        )
+    if lower.startswith("file:"):
+        remainder = unquote(raw[len("file:") :])
+        if not remainder:
+            raise ValueError(f"Empty path in file URI: {tracking_uri!r}")
+        return Path(remainder)
+    if _REMOTE_SCHEME_RE.match(raw):
+        raise ValueError(
+            f"Tracking URI {tracking_uri!r} is not a local path or file: URI"
+        )
+    return Path(raw)
+
+
+def _parse_port(raw: str) -> int:
+    try:
+        port = int(raw.strip(), 10)
+    except ValueError as exc:
+        raise ValueError(
+            f"MLOPS_MLFLOW_PORT must be an integer between 1 and 65535, got {raw!r}"
+        ) from exc
+    if not 1 <= port <= 65535:
+        raise ValueError(
+            f"MLOPS_MLFLOW_PORT must be between 1 and 65535, got {port}"
+        )
+    return port
+
+
+def _parse_threshold(raw: str) -> float:
+    try:
+        value = float(raw.strip())
+    except ValueError as exc:
+        raise ValueError(
+            f"MLOPS_DRIFT_THRESHOLD must be a finite number >= 0, got {raw!r}"
+        ) from exc
+    if not math.isfinite(value) or value < 0.0:
+        raise ValueError(
+            f"MLOPS_DRIFT_THRESHOLD must be a finite number >= 0, got {value!r}"
+        )
+    return value
+
+
+@dataclass(frozen=True)
+class MLOpsConfig:
+    """Validated runtime configuration for ``mlops_kit``."""
+
+    tracking_backend: str = DEFAULT_TRACKING_BACKEND
+    tracking_uri: str = DEFAULT_TRACKING_URI
+    registry_dir: str = DEFAULT_REGISTRY_DIR
+    drift_threshold: float = DEFAULT_DRIFT_THRESHOLD
+    mlflow_port: int = DEFAULT_MLFLOW_PORT
+
+    def __post_init__(self) -> None:
+        backend = self.tracking_backend.strip().lower()
+        if backend not in VALID_TRACKING_BACKENDS:
+            raise ValueError(
+                f"tracking_backend must be one of {VALID_TRACKING_BACKENDS}, "
+                f"got {self.tracking_backend!r}"
+            )
+        object.__setattr__(self, "tracking_backend", backend)
+
+        uri = self.tracking_uri.strip()
+        if not uri:
+            raise ValueError("tracking_uri must be a non-empty string")
+        object.__setattr__(self, "tracking_uri", uri)
+
+        reg_dir = self.registry_dir.strip()
+        if not reg_dir:
+            raise ValueError("registry_dir must be a non-empty string")
+        object.__setattr__(self, "registry_dir", reg_dir)
+
+        if isinstance(self.drift_threshold, bool) or not isinstance(
+            self.drift_threshold, (int, float)
+        ):
+            raise ValueError(
+                f"drift_threshold must be a finite number >= 0, got {self.drift_threshold!r}"
+            )
+        threshold = float(self.drift_threshold)
+        if not math.isfinite(threshold) or threshold < 0.0:
+            raise ValueError(
+                f"drift_threshold must be a finite number >= 0, got {self.drift_threshold!r}"
+            )
+        object.__setattr__(self, "drift_threshold", threshold)
+
+        if isinstance(self.mlflow_port, bool) or not isinstance(self.mlflow_port, int):
+            raise ValueError(
+                f"mlflow_port must be an integer between 1 and 65535, got {self.mlflow_port!r}"
+            )
+        if not 1 <= self.mlflow_port <= 65535:
+            raise ValueError(
+                f"mlflow_port must be between 1 and 65535, got {self.mlflow_port}"
+            )
+
+    @property
+    def registry_path(self) -> Path:
+        """Return ``registry_dir`` as a :class:`Path`."""
+        return Path(self.registry_dir)
+
+    def local_tracking_dir(self) -> Path:
+        """Resolve ``tracking_uri`` to a local directory path."""
+        return resolve_local_tracking_dir(self.tracking_uri)
+
+    def file_uri(self, path: str | Path | None = None) -> str:
+        """Return a POSIX ``file:///`` URI for ``path`` or the local tracking dir."""
+        target = self.local_tracking_dir() if path is None else Path(path)
+        return path_to_file_uri(target)
+
+    @classmethod
+    def from_env(cls, env: Mapping[str, str] | None = None) -> MLOpsConfig:
+        """Build an :class:`MLOpsConfig` from environment variables.
+
+        Reads ``MLOPS_TRACKING_BACKEND``, ``MLOPS_TRACKING_URI``,
+        ``MLOPS_REGISTRY_DIR``, ``MLOPS_DRIFT_THRESHOLD``, and
+        ``MLOPS_MLFLOW_PORT``.
+        """
+        source = os.environ if env is None else env
+        backend = source.get("MLOPS_TRACKING_BACKEND", DEFAULT_TRACKING_BACKEND)
+        tracking_uri = source.get("MLOPS_TRACKING_URI", DEFAULT_TRACKING_URI)
+        registry_dir = source.get("MLOPS_REGISTRY_DIR", DEFAULT_REGISTRY_DIR)
+        raw_threshold = source.get("MLOPS_DRIFT_THRESHOLD")
+        raw_port = source.get("MLOPS_MLFLOW_PORT")
+
+        threshold = (
+            DEFAULT_DRIFT_THRESHOLD
+            if raw_threshold is None or not raw_threshold.strip()
+            else _parse_threshold(raw_threshold)
+        )
+        port = (
+            DEFAULT_MLFLOW_PORT
+            if raw_port is None or not raw_port.strip()
+            else _parse_port(raw_port)
+        )
+        return cls(
+            tracking_backend=backend,
+            tracking_uri=tracking_uri,
+            registry_dir=registry_dir,
+            drift_threshold=threshold,
+            mlflow_port=port,
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize configuration to a JSON-safe dictionary."""
+        return {
+            "tracking_backend": self.tracking_backend,
+            "tracking_uri": self.tracking_uri,
+            "registry_dir": self.registry_dir,
+            "drift_threshold": self.drift_threshold,
+            "mlflow_port": self.mlflow_port,
+        }

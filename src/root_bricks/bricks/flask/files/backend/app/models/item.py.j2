@@ -1,0 +1,38 @@
+"""Domain entity for an item. Storage-agnostic on purpose."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from typing import Any
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+@dataclass
+class Item:
+    """A single inventory-style item."""
+
+    id: int
+    name: str
+    description: str = ""
+    quantity: int = 0
+    created_at: datetime = field(default_factory=_utcnow)
+    updated_at: datetime = field(default_factory=_utcnow)
+
+    def touch(self) -> None:
+        """Mark the item as just modified."""
+        self.updated_at = _utcnow()
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize for the JSON API (timestamps as ISO 8601 strings)."""
+        return {
+            "id": self.id,
+            "name": self.name,
+            "description": self.description,
+            "quantity": self.quantity,
+            "created_at": self.created_at.isoformat(),
+            "updated_at": self.updated_at.isoformat(),
+        }

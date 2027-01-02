@@ -1,0 +1,56 @@
+// Items state + API actions, shared by the items view.
+// Explicit loading / error states: the UI never assumes the API is up.
+import { ref } from "vue";
+
+import { createItem, deleteItem, listItems } from "../api/client.js";
+
+export function useItems() {
+  const items = ref([]);
+  const loading = ref(true);
+  const error = ref("");
+  const submitting = ref(false);
+  const deletingId = ref(null);
+
+  async function load(query = "") {
+    loading.value = true;
+    try {
+      items.value = await listItems(query);
+      error.value = "";
+    } catch (loadError) {
+      error.value = loadError.message;
+    } finally {
+      loading.value = false;
+    }
+  }
+
+  // Returns true on success so the caller can reset the form only then.
+  async function create(payload) {
+    submitting.value = true;
+    try {
+      const created = await createItem(payload);
+      items.value = [...items.value, created];
+      error.value = "";
+      return true;
+    } catch (createError) {
+      error.value = createError.message;
+      return false;
+    } finally {
+      submitting.value = false;
+    }
+  }
+
+  async function remove(item) {
+    deletingId.value = item.id;
+    try {
+      await deleteItem(item.id);
+      items.value = items.value.filter((entry) => entry.id !== item.id);
+      error.value = "";
+    } catch (deleteError) {
+      error.value = deleteError.message;
+    } finally {
+      deletingId.value = null;
+    }
+  }
+
+  return { items, loading, error, submitting, deletingId, load, create, remove };
+}

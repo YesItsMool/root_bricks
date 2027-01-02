@@ -45,6 +45,10 @@ jobs:
       - name: Lint with ruff
         run: ruff check src tests
 
+      - name: Type-check with mypy
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
+        run: mypy src
+
       - name: Run pytest
         run: pytest -q
 
@@ -58,6 +62,8 @@ jobs:
           subprocess.run([py, '-m', 'root_bricks', '--version'], check=True)
           subprocess.run([py, '-m', 'root_bricks', 'list'], check=True)
           subprocess.run([py, '-m', 'root_bricks', 'doctor'], check=True)
+          subprocess.run([py, '-m', 'root_bricks', 'schema', 'all'], check=True, stdout=subprocess.DEVNULL)
+          subprocess.run([py, '-m', 'root_bricks', 'explain', '--all', '--format', 'mermaid'], check=True, stdout=subprocess.DEVNULL)
           subprocess.run([py, '-m', 'root_bricks', 'create', 'mern', 'smoke-shop', '--dry-run'], check=True)
 
           templates = [
@@ -69,7 +75,13 @@ jobs:
                   name = f'smoke-{tmpl}'
                   subprocess.run([py, '-m', 'root_bricks', 'create', tmpl, name, '-o', tmp, '--author', 'CI'], check=True)
                   subprocess.run([py, '-m', 'root_bricks', 'validate', str(Path(tmp) / name)], check=True)
-          print('All 9 templates scaffolded and validated cleanly.')
+              v3_dir = Path(tmp) / 'smoke-ml-v3'
+              subprocess.run([py, '-m', 'root_bricks', 'create', 'smoke-ml-v3', '--preset', 'ml-pipeline', '-o', tmp, '--yes'], check=True)
+              subprocess.run([py, '-m', 'root_bricks', 'add', 'mlops', '-C', str(v3_dir), '--dry-run'], check=True)
+              subprocess.run([py, '-m', 'root_bricks', 'add', 'mlops', '-C', str(v3_dir)], check=True)
+              subprocess.run([py, '-m', 'root_bricks', 'explain', '--project', str(v3_dir)], check=True, stdout=subprocess.DEVNULL)
+              subprocess.run([py, '-m', 'root_bricks', 'validate', str(v3_dir)], check=True)
+          print('All 9 legacy templates and v3 ML/MLOps CLI smoke tests passed.')
           "
 
       - name: Build and verify distributions
@@ -103,6 +115,41 @@ jobs:
           name: dist
           path: dist/
           if-no-files-found: error
+
+  generated-apps-real:
+    name: Generated Apps (real web/DB/ML deps, offline CPU)
+    runs-on: ubuntu-latest
+    env:
+      CUDA_VISIBLE_DEVICES: ""
+      AI_PROVIDER: mock
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+      MPLBACKEND: Agg
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install package and optional generated-app dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]" fastapi httpx pydantic-settings django flask flask-cors sqlalchemy pymysql numpy scikit-learn
+
+      - name: Run generated web, DB, and ML/AI suites with real dependencies
+        run: |
+          pytest -v -rs \
+            tests/v3/test_bricks_django_flask.py \
+            tests/v3/test_bricks_mysql_sqlite_redis.py \
+            tests/v3/test_persistence_sqlalchemy.py \
+            tests/v3/test_bricks_ml_ai.py
+          pytest -v -rs tests/v3/test_integration_presets.py -k "test_generated_fastapi"
 
   release-assets:
     name: Build & attach GitHub Release assets

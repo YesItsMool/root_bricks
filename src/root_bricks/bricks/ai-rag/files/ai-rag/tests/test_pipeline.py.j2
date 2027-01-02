@@ -1,0 +1,75 @@
+"""End-to-end tests for RAGPipeline and prompt template safety."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from rag_engine.config import RAGConfig
+from rag_engine.pipeline import RAGPipeline, main
+from rag_engine.prompts import load_prompt, render_prompt
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+SAMPLE_DOCS = PROJECT_ROOT / "data" / "sample_docs"
+
+
+def test_pipeline_ingest_query_and_citations() -> None:
+    config = RAGConfig(provider="mock", top_k=3)
+    pipeline = RAGPipeline(config=config)
+    chunk_count = pipeline.ingest_dir(SAMPLE_DOCS)
+    assert chunk_count >= 1
+
+    result = pipeline.query("Which providers are supported?")
+    assert result.provider == "mock"
+    assert len(result.citations) >= 1
+    assert any(c.source == "overview.md" for c in result.citations)
+    assert "overview.md#chunk-" in result.answer
+
+
+def test_pipeline_rejects_empty_question() -> None:
+    pipeline = RAGPipeline(config=RAGConfig(provider="mock"))
+    with pytest.raises(ValueError, match="question"):
+        pipeline.query("   ")
+
+
+def test_prompt_loader_blocks_traversal() -> None:
+    with pytest.raises(ValueError, match="Unsafe prompt name"):
+        load_prompt("../secret")
+    with pytest.raises(ValueError, match="Unsafe prompt name"):
+        load_prompt("nested/qa_v1")
+
+
+def test_render_prompt_safe_substitution() -> None:
+    template = 'Return JSON {"ok": true}\nContext: {context}\nQ: {question}'
+    rendered = render_prompt(
+        template,
+        context="Literal {question} inside doc",
+        question="What works?",
+    )
+    assert '{"ok": true}' in rendered
+    assert "Literal {question} inside doc" in rendered
+    assert "Q: What works?" in rendered
+
+    with pytest.raises(KeyError, match="missing_var"):
+        render_prompt("Hello {missing_var}", context="x")
+
+
+def test_pipeline_cli_json_output(capsys: pytest.CaptureFixture[str]) -> None:
+    exit_code = main(
+        [
+            "--docs",
+            str(SAMPLE_DOCS),
+            "--question",
+            "How does Gemini send its API key?",
+            "--provider",
+            "mock",
+            "--json",
+        ]
+    )
+    assert exit_code == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["provider"] == "mock"
+    assert payload["citations"]
+    assert "x-goog-api-key" in payload["answer"].lower()

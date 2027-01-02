@@ -1,0 +1,34 @@
+[brick]
+name = "nestjs"
+version = "1.0.0"
+category = "backend"
+description = "NestJS 11 + TypeScript backend with layered items CRUD, DTO validation, CORS, error handling and Jest tests."
+requires = ["base"]
+conflicts = []
+provides = ["backend", "node", "typescript", "api"]
+exclusive = ["backend"]
+tags = ["api", "node", "nestjs", "typescript", "rest"]
+
+[[variables]]
+name = "backend_port"
+type = "int"
+default = 3000
+prompt = "Backend port"
+description = "Port the NestJS backend listens on."
+minimum = 1
+maximum = 65535
+
+[[variables]]
+name = "node_version"
+type = "str"
+default = "20"
+prompt = "Node.js version"
+description = "Node.js version used in Docker and CI."
+
+[[conditional]]
+path = "backend/src/items/mongoose-items.repository.ts"
+when = "'mongodb' in bricks"
+
+[[conditional]]
+path = "backend/src/items/item.schema.ts"
+when = "'mongodb' in bricks"

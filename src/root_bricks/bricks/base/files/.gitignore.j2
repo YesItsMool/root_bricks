@@ -1,0 +1,80 @@
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# Editors / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+{% if 'fastapi' in bricks or 'django' in bricks or 'flask' in bricks or 'ml' in bricks or 'pytorch' in bricks or 'mlops' in bricks or 'ai-rag' in bricks %}
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+{% endif %}{% if 'django' in bricks %}
+# Django
+db.sqlite3
+staticfiles/
+media/
+{% endif %}{% if 'express' in bricks or 'react-vite' in bricks or 'nestjs' in bricks or 'nextjs' in bricks or 'vue' in bricks %}
+# Node
+node_modules/
+npm-debug.log*
+yarn-error.log*
+{% endif %}{% if 'nestjs' in bricks %}
+# NestJS build output
+backend/dist/
+{% endif %}{% if 'nextjs' in bricks %}
+# Next.js build output
+frontend/.next/
+frontend/out/
+next-env.d.ts
+{% endif %}{% if 'react-vite' in bricks or 'vue' in bricks %}
+# Vite build output
+frontend/dist/
+{% endif %}{% if 'docker' in bricks %}
+# Docker local overrides
+docker-compose.override.yml
+{% endif %}{% if 'sqlite' in bricks %}
+# SQLite database files (never commit the database)
+backend/data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+{% endif %}{% if 'redis' in bricks %}
+# Redis local persistence dumps
+dump.rdb
+appendonlydir/
+{% endif %}{% if 'ml' in bricks %}# ML data & artifacts (never commit raw datasets or trained artifacts)
+ml/artifacts/
+ml/data/raw/
+{% endif %}{% if 'pytorch' in bricks %}# PyTorch checkpoints & weights
+pytorch/checkpoints/
+pytorch/artifacts/
+{% endif %}{% if 'mlops' in bricks %}# MLOps tracking runs & registry blobs
+mlops/artifacts/
+{% endif %}{% if 'ai-rag' in bricks %}# AI/RAG local vector/search index
+ai-rag/.index/
+{% endif %}{% if 'ml' in bricks or 'pytorch' in bricks or 'mlops' in bricks %}# Model binary weights (never commit to git)
+*.pt
+*.pth
+*.safetensors
+*.onnx
+{% endif %}
+# root_bricks metadata is kept in git on purpose (.root-bricks/)

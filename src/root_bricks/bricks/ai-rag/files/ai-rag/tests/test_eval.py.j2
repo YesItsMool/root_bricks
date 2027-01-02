@@ -1,0 +1,52 @@
+"""Offline tests for the golden QA evaluation harness."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from rag_engine.config import RAGConfig
+from rag_engine.eval import main, run_eval
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+SAMPLE_DOCS = PROJECT_ROOT / "data" / "sample_docs"
+GOLDEN_DATASET = PROJECT_ROOT / "eval" / "golden_qa.jsonl"
+
+
+def test_offline_eval_meets_quality_thresholds() -> None:
+    report = run_eval(
+        GOLDEN_DATASET,
+        SAMPLE_DOCS,
+        config=RAGConfig(provider="mock", top_k=3),
+    )
+    assert report.total_cases >= 4
+    assert report.hit_rate >= 0.8
+    assert report.citation_rate == 1.0
+    assert report.avg_keyword_coverage >= 0.8
+    assert report.avg_latency_ms >= 0.0
+
+
+def test_eval_cli_writes_json_report(tmp_path: Path) -> None:
+    out_file = tmp_path / "eval_report.json"
+    exit_code = main(
+        [
+            "--dataset",
+            str(GOLDEN_DATASET),
+            "--docs",
+            str(SAMPLE_DOCS),
+            "--provider",
+            "mock",
+            "--min-hit-rate",
+            "0.8",
+            "--min-citation-rate",
+            "1.0",
+            "--output",
+            str(out_file),
+        ]
+    )
+    assert exit_code == 0
+    assert out_file.is_file()
+    data = json.loads(out_file.read_text(encoding="utf-8"))
+    assert data["hit_rate"] >= 0.8
+    assert data["citation_rate"] == 1.0
+    assert len(data["cases"]) >= 4

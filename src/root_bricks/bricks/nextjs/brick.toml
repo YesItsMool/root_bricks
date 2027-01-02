@@ -1,0 +1,26 @@
+[brick]
+name = "nextjs"
+version = "1.0.0"
+category = "frontend"
+description = "Next.js 15 App Router frontend (JavaScript) wired to the backend items API, with an /api rewrite proxy and node:test tests for the API client."
+requires = ["base"]
+conflicts = []
+provides = ["frontend", "node", "react"]
+exclusive = ["frontend"]
+tags = ["frontend", "react", "nextjs", "ssr"]
+
+[[variables]]
+name = "frontend_port"
+type = "int"
+default = 3000
+prompt = "Frontend port"
+description = "Port the Next.js server listens on."
+minimum = 1
+maximum = 65535
+
+[[variables]]
+name = "node_version"
+type = "str"
+default = "20"
+prompt = "Node.js version"
+description = "Node.js version used in Docker and CI."

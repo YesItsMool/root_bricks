@@ -1,0 +1,38 @@
+[brick]
+name = "docker"
+version = "1.0.0"
+category = "infra"
+description = "Docker Compose stack and Dockerfiles wiring backend, frontend and database services."
+requires = ["base"]
+conflicts = []
+provides = ["containers"]
+exclusive = []
+tags = ["docker", "compose", "infra"]
+
+[[conditional]]
+path = "backend/Dockerfile"
+when = "'fastapi' in bricks or 'express' in bricks or 'django' in bricks or 'flask' in bricks or 'nestjs' in bricks"
+
+[[conditional]]
+path = "frontend/Dockerfile"
+when = "'react-vite' in bricks or 'vue' in bricks or 'nextjs' in bricks"
+
+[[conditional]]
+path = "frontend/nginx.conf"
+when = "'react-vite' in bricks or 'vue' in bricks"
+
+[[conditional]]
+path = "ml/Dockerfile"
+when = "'ml' in bricks"
+
+[[conditional]]
+path = "pytorch/Dockerfile"
+when = "'pytorch' in bricks"
+
+[[conditional]]
+path = "mlops/Dockerfile"
+when = "'mlops' in bricks"
+
+[[conditional]]
+path = "ai-rag/Dockerfile"
+when = "'ai-rag' in bricks"

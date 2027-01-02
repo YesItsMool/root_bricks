@@ -1,0 +1,117 @@
+"""SQLAlchemy repository tests: real persistence on a SQLite file.
+
+The same repository code runs against PostgreSQL/MySQL in production
+(``DATABASE_URL`` selects the engine); SQLite here proves the SQL,
+seeding, uniqueness and restart behaviour without needing a server.
+CI additionally runs the whole suite against a real database service
+when one is configured.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from app.repositories.sqlalchemy_items import (
+    DuplicateItemNameError,
+    SQLAlchemyItemRepository,
+    normalize_database_url,
+)
+
+
+def _repo(tmp_path: Path, *, seed: bool = True) -> SQLAlchemyItemRepository:
+    return SQLAlchemyItemRepository(
+        f"sqlite:///{tmp_path}/app.db", seed=seed
+    )
+
+
+def test_normalize_database_url() -> None:
+    assert normalize_database_url(
+        "postgresql://app:app@localhost:5432/shop"
+    ) == "postgresql+psycopg://app:app@localhost:5432/shop"
+    assert normalize_database_url(
+        "postgres://app:app@localhost:5432/shop"
+    ) == "postgresql+psycopg://app:app@localhost:5432/shop"
+    assert normalize_database_url(
+        "mysql://app:app@localhost:3306/shop"
+    ) == "mysql+pymysql://app:app@localhost:3306/shop?charset=utf8mb4"
+    assert normalize_database_url(
+        "mysql://app:app@localhost:3306/shop?charset=latin1"
+    ) == "mysql+pymysql://app:app@localhost:3306/shop?charset=latin1"
+    assert (
+        normalize_database_url("sqlite:///./data/app.db")
+        == "sqlite:///./data/app.db"
+    )
+    # A URL that already names a driver is respected as-is.
+    assert normalize_database_url(
+        "postgresql+psycopg://app:app@localhost:5432/shop"
+    ) == "postgresql+psycopg://app:app@localhost:5432/shop"
+    with pytest.raises(ValueError, match="unsupported"):
+        normalize_database_url("oracle://app:app@localhost:1521/shop")
+    with pytest.raises(ValueError, match="must not be empty"):
+        normalize_database_url("  ")
+
+
+def test_seeds_once_and_persists_across_restart(tmp_path: Path) -> None:
+    first = _repo(tmp_path)
+    assert [item.name for item in first.list_all()] == [
+        "Welcome item",
+        "Second item",
+    ]
+    created = first.add(
+        name="Persisted", description="real database", quantity=7
+    )
+    assert first.ping() is True
+    first.close()
+
+    # A new instance on the same file = a process restart: the created
+    # row is still there and seeds were not duplicated.
+    second = _repo(tmp_path)
+    assert [item.name for item in second.list_all()] == [
+        "Welcome item",
+        "Second item",
+        "Persisted",
+    ]
+    fetched = second.get(created.id)
+    assert fetched is not None and fetched.quantity == 7
+    assert fetched.created_at.tzinfo is not None
+    second.close()
+
+
+def test_crud_and_case_insensitive_lookup(tmp_path: Path) -> None:
+    repo = _repo(tmp_path, seed=False)
+    assert repo.count() == 0
+    item = repo.add(name="Keyboard", description="", quantity=1)
+    assert repo.find_by_name("keyboard") is not None
+    assert repo.find_by_name("  KEYBOARD ") is not None
+    item.quantity = 9
+    assert repo.save(item).quantity == 9
+    assert repo.delete(item.id) is True
+    assert repo.delete(item.id) is False
+    assert repo.get(item.id) is None
+    repo.close()
+
+
+def test_database_enforces_unique_names(tmp_path: Path) -> None:
+    repo = _repo(tmp_path, seed=False)
+    repo.add(name="Monitor", description="", quantity=1)
+    # Even bypassing the service pre-check, the unique index on
+    # lower(name) rejects the duplicate.
+    with pytest.raises(DuplicateItemNameError):
+        repo.add(name="monitor", description="", quantity=1)
+    assert repo.count() == 1
+    repo.close()
+
+
+def test_reset_restarts_ids(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    repo.reset(seed=False)
+    assert repo.list_all() == []
+    assert repo.add(name="Fresh", description="", quantity=0).id == 1
+    repo.reset(seed=True)
+    assert [item.name for item in repo.list_all()] == [
+        "Welcome item",
+        "Second item",
+    ]
+    repo.close()

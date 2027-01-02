@@ -1,0 +1,40 @@
+# {{ project_name }} — weekly dependency updates per ecosystem present.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+{% if 'fastapi' in bricks or 'django' in bricks or 'flask' in bricks %}  - package-ecosystem: "pip"
+    directory: "/backend"
+    schedule:
+      interval: "weekly"
+{% endif %}{% if 'express' in bricks or 'nestjs' in bricks %}  - package-ecosystem: "npm"
+    directory: "/backend"
+    schedule:
+      interval: "weekly"
+{% endif %}{% if 'react-vite' in bricks or 'nextjs' in bricks or 'vue' in bricks %}  - package-ecosystem: "npm"
+    directory: "/frontend"
+    schedule:
+      interval: "weekly"
+{% endif %}{% if 'ml' in bricks %}  - package-ecosystem: "pip"
+    directory: "/ml"
+    schedule:
+      interval: "weekly"
+{% endif %}{% if 'pytorch' in bricks %}  - package-ecosystem: "pip"
+    directory: "/pytorch"
+    schedule:
+      interval: "weekly"
+{% endif %}{% if 'mlops' in bricks %}  - package-ecosystem: "pip"
+    directory: "/mlops"
+    schedule:
+      interval: "weekly"
+{% endif %}{% if 'ai-rag' in bricks %}  - package-ecosystem: "pip"
+    directory: "/ai-rag"
+    schedule:
+      interval: "weekly"
+{% endif %}{% if 'docker' in bricks %}  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+{% endif %}

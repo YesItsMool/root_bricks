@@ -1,0 +1,60 @@
+# {{ project_name }} — common developer tasks. Run `make help` for the list.
+.DEFAULT_GOAL := help
+.PHONY: help test lint build{% if 'docker' in bricks %} up down{% endif %}{% if 'mysql' in bricks or 'sqlite' in bricks %} db-init{% endif %}{% if 'redis' in bricks %} cache-flush{% endif %}
+
+help: ## Show available targets
+	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
+
+test: ## Run all test suites
+{% if 'fastapi' in bricks %}	cd backend && python -m pytest -q
+{% endif %}{% if 'django' in bricks %}	cd backend && python manage.py test
+{% endif %}{% if 'flask' in bricks %}	cd backend && python -m pytest -q
+{% endif %}{% if 'express' in bricks %}	cd backend && npm test
+{% endif %}{% if 'nestjs' in bricks %}	cd backend && npm test && npm run test:e2e
+{% endif %}{% if 'react-vite' in bricks %}	cd frontend && npm run build
+{% endif %}{% if 'nextjs' in bricks %}	cd frontend && npm test && npm run build
+{% endif %}{% if 'vue' in bricks %}	cd frontend && npm test && npm run build
+{% endif %}{% if 'ml' in bricks %}	cd ml && python -m pytest -q
+{% endif %}{% if 'pytorch' in bricks %}	cd pytorch && python -m pytest -q
+{% endif %}{% if 'mlops' in bricks %}	cd mlops && python -m pytest -q
+{% endif %}{% if 'ai-rag' in bricks %}	cd ai-rag && AI_PROVIDER=mock python -m pytest -q
+{% endif %}{% if 'fastapi' not in bricks and 'express' not in bricks and 'django' not in bricks and 'flask' not in bricks and 'nestjs' not in bricks and 'react-vite' not in bricks and 'nextjs' not in bricks and 'vue' not in bricks and 'ml' not in bricks and 'pytorch' not in bricks and 'mlops' not in bricks and 'ai-rag' not in bricks %}	@echo "No test suites in this project composition."
+{% endif %}
+lint: ## Lint and syntax-check everything
+{% if 'fastapi' in bricks %}	cd backend && ruff check app tests
+{% endif %}{% if 'django' in bricks %}	cd backend && ruff check config items tests manage.py
+{% endif %}{% if 'flask' in bricks %}	cd backend && ruff check app tests wsgi.py
+{% endif %}{% if 'express' in bricks %}	cd backend && find src tests -name '*.js' -print0 | xargs -0 -n1 node --check
+{% endif %}{% if 'nestjs' in bricks %}	cd backend && npx tsc --noEmit -p tsconfig.json
+{% endif %}{% if 'react-vite' in bricks %}	cd frontend && node --check vite.config.js && node --check src/api/client.js
+{% endif %}{% if 'nextjs' in bricks %}	cd frontend && node --check next.config.mjs && node --check lib/api.js
+{% endif %}{% if 'vue' in bricks %}	cd frontend && node --check vite.config.js && node --check src/api/client.js && node --check src/composables/useItems.js
+{% endif %}{% if 'ml' in bricks %}	cd ml && ruff check src tests
+{% endif %}{% if 'pytorch' in bricks %}	cd pytorch && ruff check src tests
+{% endif %}{% if 'mlops' in bricks %}	cd mlops && ruff check src tests
+{% endif %}{% if 'ai-rag' in bricks %}	cd ai-rag && ruff check src tests
+{% endif %}{% if 'fastapi' not in bricks and 'express' not in bricks and 'django' not in bricks and 'flask' not in bricks and 'nestjs' not in bricks and 'react-vite' not in bricks and 'nextjs' not in bricks and 'vue' not in bricks and 'ml' not in bricks and 'pytorch' not in bricks and 'mlops' not in bricks and 'ai-rag' not in bricks %}	@echo "Nothing to lint in this project composition."
+{% endif %}
+build: ## Build production artifacts
+{% if 'nestjs' in bricks %}	cd backend && npm run build
+{% endif %}{% if 'react-vite' in bricks %}	cd frontend && npm run build
+{% endif %}{% if 'nextjs' in bricks %}	cd frontend && npm run build
+{% endif %}{% if 'vue' in bricks %}	cd frontend && npm run build
+{% endif %}{% if 'docker' in bricks %}	docker compose build
+{% endif %}{% if 'nestjs' not in bricks and 'react-vite' not in bricks and 'nextjs' not in bricks and 'vue' not in bricks and 'docker' not in bricks %}	@echo "Nothing to build in this project composition."
+{% endif %}{% if 'mysql' in bricks %}
+db-init: ## Apply MySQL schema + seed via Compose
+	docker compose exec -T mysql mysql -u app -papp {{ package_name }} < db/mysql/init.sql
+{% endif %}{% if 'sqlite' in bricks %}
+db-init: ## Apply SQLite schema + seed to backend/data/app.db
+	python -c "import sqlite3,pathlib; pathlib.Path('backend/data').mkdir(parents=True,exist_ok=True); c=sqlite3.connect('backend/data/app.db'); c.executescript(pathlib.Path('db/sqlite/init.sql').read_text()); c.commit()"
+{% endif %}{% if 'redis' in bricks %}
+cache-flush: ## Flush the Redis cache via Compose
+	docker compose exec redis redis-cli FLUSHDB
+{% endif %}{% if 'docker' in bricks %}
+up: ## Start the full stack with Docker Compose
+	docker compose up --build
+
+down: ## Stop the Docker Compose stack
+	docker compose down
+{% endif %}

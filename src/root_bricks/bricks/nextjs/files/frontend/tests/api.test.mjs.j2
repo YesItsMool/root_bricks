@@ -1,0 +1,121 @@
+// Unit tests for the pure helpers in lib/api.js (no network, no Next.js).
+// Run with: npm test
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+
+import {
+  ApiError,
+  parseErrorMessage,
+  validateItemPayload,
+} from "../lib/api.js";
+
+describe("parseErrorMessage", () => {
+  test("returns FastAPI/Express detail string verbatim", () => {
+    assert.equal(
+      parseErrorMessage({ detail: "Item not found" }, 404),
+      "Item not found",
+    );
+  });
+
+  test("joins FastAPI validation detail entries", () => {
+    const body = {
+      detail: [
+        { loc: ["body", "name"], msg: "Field required" },
+        { loc: ["body", "quantity"], msg: "Input should be a valid integer" },
+      ],
+    };
+    assert.equal(
+      parseErrorMessage(body, 422),
+      "Field required; Input should be a valid integer",
+    );
+  });
+
+  test("returns NestJS message string", () => {
+    assert.equal(
+      parseErrorMessage({ message: "Cannot GET /api/items", statusCode: 404 }, 404),
+      "Cannot GET /api/items",
+    );
+  });
+
+  test("joins NestJS validation message array", () => {
+    const body = {
+      message: ["name should not be empty", "quantity must be an integer"],
+      statusCode: 400,
+    };
+    assert.equal(
+      parseErrorMessage(body, 400),
+      "name should not be empty; quantity must be an integer",
+    );
+  });
+
+  test("falls back to the status for empty or unknown bodies", () => {
+    assert.equal(parseErrorMessage(null, 500), "Request failed with status 500");
+    assert.equal(parseErrorMessage({}, 503), "Request failed with status 503");
+    assert.equal(
+      parseErrorMessage({ detail: "  " }, 400),
+      "Request failed with status 400",
+    );
+  });
+});
+
+describe("validateItemPayload", () => {
+  test("trims fields and applies defaults", () => {
+    assert.deepEqual(validateItemPayload({ name: "  Keyboard  " }), {
+      name: "Keyboard",
+      description: "",
+      quantity: 0,
+    });
+    assert.deepEqual(
+      validateItemPayload({
+        name: " Mouse ",
+        description: "  Wireless  ",
+        quantity: "3",
+      }),
+      { name: "Mouse", description: "Wireless", quantity: 3 },
+    );
+  });
+
+  test("treats blank quantity as 0", () => {
+    assert.equal(
+      validateItemPayload({ name: "Cable", quantity: "" }).quantity,
+      0,
+    );
+  });
+
+  test("rejects a blank or missing name", () => {
+    assert.throws(
+      () => validateItemPayload({ name: "   ", quantity: 1 }),
+      /Name must not be blank/,
+    );
+    assert.throws(() => validateItemPayload({}), /Name must not be blank/);
+    assert.throws(() => validateItemPayload(), /Name must not be blank/);
+  });
+
+  test("rejects negative quantity", () => {
+    assert.throws(
+      () => validateItemPayload({ name: "Keyboard", quantity: -1 }),
+      /Quantity must be a whole number of 0 or more/,
+    );
+  });
+
+  test("rejects non-integer quantity", () => {
+    assert.throws(
+      () => validateItemPayload({ name: "Keyboard", quantity: 1.5 }),
+      /Quantity must be a whole number of 0 or more/,
+    );
+    assert.throws(
+      () => validateItemPayload({ name: "Keyboard", quantity: "many" }),
+      /Quantity must be a whole number of 0 or more/,
+    );
+  });
+});
+
+describe("ApiError", () => {
+  test("carries status and message", () => {
+    const error = new ApiError(404, "Item not found");
+    assert.equal(error.name, "ApiError");
+    assert.equal(error.status, 404);
+    assert.equal(error.message, "Item not found");
+    assert.ok(error instanceof Error);
+  });
+});

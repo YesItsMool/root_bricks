@@ -1,0 +1,59 @@
+# SQLite — {{ project_name }}
+
+SQLite is a file, not a server: zero setup, and the database lives at
+`backend/data/app.db` by default (`DATABASE_URL={{ database_url }}`,
+relative to `backend/`). The `data/` directory and `*.db` files are
+git-ignored — never commit the database file.
+
+## How the backend uses it
+
+{% if 'django' in bricks %}Django parses `DATABASE_URL` (`sqlite:///./data/app.db`, or
+`sqlite:////absolute/path.db`) in `config/settings.py`, creates the
+parent directory if needed, and persists through the ORM. Migrations own
+the schema:
+
+```bash
+cd backend
+python manage.py migrate
+python manage.py seed_demo
+```
+{% elif 'fastapi' in bricks %}FastAPI persists through `backend/app/repositories/sqlite_items.py`
+(stdlib `sqlite3`, WAL mode): the schema is created on first boot, demo
+rows are seeded only when the table is empty, and data survives restarts
+because it is a real file. Point `DATABASE_URL` elsewhere to move it.
+{% else %}The backend reads `DATABASE_URL` from the environment
+(`sqlite:///./data/app.db`). The repository layer is the seam where a
+SQLite-backed implementation replaces the in-memory one; `init.sql` is
+the schema contract it should target.
+{% endif %}
+## Docker Compose
+
+Compose mounts a named volume at `/app/data` in the backend container,
+so the database file survives container rebuilds. `docker compose down`
+keeps it; `docker compose down -v` deletes it.
+
+## Manual schema / seed
+
+`init.sql` is idempotent. Apply it with Python's stdlib (no `sqlite3`
+CLI required):
+
+```bash
+python - <<'PY'
+import sqlite3
+from pathlib import Path
+
+conn = sqlite3.connect("backend/data/app.db")
+conn.executescript(Path("db/sqlite/init.sql").read_text(encoding="utf-8"))
+conn.commit()
+PY
+```
+
+## Schema notes
+
+- `items.name` is unique case-insensitively (`lower(name)` index),
+  matching the API rule that duplicate names return `409`.
+- CHECK constraints mirror API validation (name 1–120 chars after trim,
+  description ≤ 1000, quantity 0–100000).
+- WAL journal mode is enabled so readers do not block the writer.
+- Back up by copying the `.db` file while the app is stopped (or use
+  SQLite's online backup API); there is no server to dump from.

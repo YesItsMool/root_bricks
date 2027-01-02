@@ -1,0 +1,39 @@
+"""Shared pytest fixtures: add src/ to sys.path and strip real API keys."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+
+SRC_DIR = Path(__file__).resolve().parents[1] / "src"
+if str(SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(SRC_DIR))
+
+_STRIPPED_ENV_VARS = (
+    "AI_PROVIDER",
+    "AI_MODEL",
+    "OPENAI_API_KEY",
+    "GEMINI_API_KEY",
+    "ANTHROPIC_API_KEY",
+    "OPENAI_BASE_URL",
+    "GEMINI_BASE_URL",
+    "ANTHROPIC_BASE_URL",
+    "OLLAMA_BASE_URL",
+    "ANTHROPIC_VERSION",
+    "AI_CHUNK_SIZE",
+    "AI_CHUNK_OVERLAP",
+    "AI_TOP_K",
+    "AI_REQUEST_TIMEOUT",
+    "AI_MAX_TOKENS",
+    "AI_TEMPERATURE",
+    "AI_PROMPT_NAME",
+)
+
+
+@pytest.fixture(autouse=True)
+def _clean_ai_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Prevent real environment API keys or overrides from affecting tests."""
+    for name in _STRIPPED_ENV_VARS:
+        monkeypatch.delenv(name, raising=False)

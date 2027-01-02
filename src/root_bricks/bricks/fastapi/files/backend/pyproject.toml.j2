@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "{{ project_slug }}-backend"
+version = "0.1.0"
+description = "{{ description | json_escape }}"
+requires-python = ">=3.10"
+{% if author %}authors = [{ name = "{{ author | json_escape }}" }]
+{% endif %}dependencies = [
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.29",
+    "pydantic-settings>=2.2",
+{% if 'postgres' in bricks or 'mysql' in bricks %}    "sqlalchemy>=2.0",
+{% endif %}{% if 'postgres' in bricks %}    "psycopg[binary]>=3.1",
+{% endif %}{% if 'mysql' in bricks %}    "pymysql>=1.1",
+{% endif %}{% if 'redis' in bricks %}    "redis>=5.0",
+{% endif %}]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "httpx>=0.27",
+    "ruff>=0.4",
+]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

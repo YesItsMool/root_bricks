@@ -1,0 +1,32 @@
+// Mongoose connection lifecycle. Imported only by the process entry point,
+// never by app.js, so tests can mount the app without a database.
+import mongoose from "mongoose";
+
+import { config } from "../config.js";
+import { Item } from "../models/item.js";
+
+export async function connectMongo(uri = config.mongodbUri) {
+  if (mongoose.connection.readyState === 1) {
+    return mongoose.connection;
+  }
+  mongoose.connection.on("error", (error) => {
+    console.error("MongoDB connection error:", error.message);
+  });
+  await mongoose.connect(uri, {
+    serverSelectionTimeoutMS: 5000,
+  });
+  // Build indexes (incl. the case-insensitive unique name index) before
+  // serving, so uniqueness is enforced from the first request.
+  await Item.init();
+  console.log(`Connected to MongoDB (${mongoose.connection.name})`);
+  return mongoose.connection;
+}
+
+export async function disconnectMongo() {
+  await mongoose.disconnect();
+}
+
+export function mongoReadyState() {
+  // 0 disconnected, 1 connected, 2 connecting, 3 disconnecting
+  return mongoose.connection.readyState;
+}

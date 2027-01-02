@@ -1,0 +1,105 @@
+// In-memory items repository: same async surface as the Mongoose
+// repository, used when no database brick is selected. Data resets on
+// process restart; add the mongodb brick for real persistence.
+
+const seedItems = [
+  { name: "Welcome item", description: "Seeded by root_bricks — edit or delete me.", quantity: 1 },
+  { name: "Second item", description: "Try creating your own item from the frontend form.", quantity: 5 },
+];
+
+export class DuplicateItemNameError extends Error {
+  constructor(name) {
+    super(`an item named '${name}' already exists`);
+    this.name = "DuplicateItemNameError";
+  }
+}
+
+let items = new Map();
+let nextId = 1;
+
+function nowIso() {
+  return new Date().toISOString();
+}
+
+function insert({ name, description, quantity }) {
+  const timestamp = nowIso();
+  const item = {
+    id: nextId,
+    name,
+    description,
+    quantity,
+    created_at: timestamp,
+    updated_at: timestamp,
+  };
+  items.set(item.id, item);
+  nextId += 1;
+  return { ...item };
+}
+
+export async function resetItems({ seed = false } = {}) {
+  items = new Map();
+  nextId = 1;
+  if (seed) {
+    for (const item of seedItems) insert(item);
+  }
+}
+
+export async function seedItemsIfEmpty() {
+  if (items.size === 0) {
+    for (const item of seedItems) insert(item);
+  }
+}
+
+export async function listItems({ query = "", limit = 50, offset = 0 } = {}) {
+  let result = [...items.values()].sort((a, b) => a.id - b.id);
+  const needle = String(query).trim().toLowerCase();
+  if (needle) {
+    result = result.filter(
+      (item) =>
+        item.name.toLowerCase().includes(needle) ||
+        item.description.toLowerCase().includes(needle),
+    );
+  }
+  return result.slice(offset, offset + limit).map((item) => ({ ...item }));
+}
+
+export async function getItemById(id) {
+  const item = items.get(Number(id));
+  return item ? { ...item } : null;
+}
+
+export async function findItemByName(name) {
+  const needle = name.toLowerCase();
+  for (const item of items.values()) {
+    if (item.name.toLowerCase() === needle) return { ...item };
+  }
+  return null;
+}
+
+export async function createItemRecord({ name, description, quantity }) {
+  if (await findItemByName(name)) {
+    throw new DuplicateItemNameError(name);
+  }
+  return insert({ name, description, quantity });
+}
+
+export async function updateItemRecord(id, fields) {
+  const item = items.get(Number(id));
+  if (!item) return null;
+  if (fields.name !== undefined) {
+    const existing = await findItemByName(fields.name);
+    if (existing && existing.id !== item.id) {
+      throw new DuplicateItemNameError(fields.name);
+    }
+  }
+  Object.assign(item, fields, { updated_at: nowIso() });
+  return { ...item };
+}
+
+export async function deleteItemRecord(id) {
+  return items.delete(Number(id));
+}
+
+export async function countItemRecords() {
+  return items.size;
+}

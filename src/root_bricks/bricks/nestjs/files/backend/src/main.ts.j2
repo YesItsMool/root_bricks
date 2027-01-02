@@ -1,0 +1,45 @@
+// Process entry point: build the Nest app, apply CORS, the global
+// validation pipe and the error filter, then listen.
+import { ValidationPipe } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { NestFactory } from '@nestjs/core';
+
+import { AppModule } from './app.module';
+import { HttpExceptionFilter } from './common/http-exception.filter';
+
+async function bootstrap(): Promise<void> {
+  const app = await NestFactory.create(AppModule);
+  const config = app.get(ConfigService);
+
+  const corsOrigins = config.get<string[]>('corsOrigins') ?? [];
+  app.enableCors({
+    origin: (
+      origin: string | undefined,
+      callback: (error: Error | null, allow?: boolean) => void,
+    ) => {
+      // Non-browser clients send no Origin; browsers must be allow-listed.
+      if (!origin || corsOrigins.includes(origin)) {
+        callback(null, true);
+      } else {
+        callback(new Error(`origin ${origin} is not allowed by CORS`));
+      }
+    },
+  });
+
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+    }),
+  );
+  app.useGlobalFilters(new HttpExceptionFilter());
+
+  const host = config.get<string>('host') ?? '0.0.0.0';
+  const port = config.get<number>('port') ?? {{ backend_port }};
+  const projectName = config.get<string>('projectName') ?? "{{ project_name | json_escape }}";
+  await app.listen(port, host);
+  console.log(`${projectName} backend listening on http://${host}:${port}`);
+}
+
+void bootstrap();

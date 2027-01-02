@@ -1,0 +1,43 @@
+[brick]
+name = "pytorch"
+version = "1.0.0"
+category = "dl"
+description = "PyTorch deep learning starter with CPU/CUDA/MPS device auto-detection, deterministic seeding, checkpoint save/load, trainer/inference split and optional torch guard."
+requires = ["base"]
+conflicts = []
+provides = ["dl", "pytorch", "python"]
+exclusive = []
+tags = ["dl", "deep-learning", "pytorch", "ml", "python"]
+
+[[variables]]
+name = "python_version"
+type = "str"
+default = "3.12"
+prompt = "Python version"
+description = "Python version used in Docker and CI."
+
+[[variables]]
+name = "pytorch_device"
+type = "choice"
+default = "auto"
+choices = ["auto", "cpu", "cuda", "mps"]
+prompt = "Default PyTorch device"
+description = "Default compute device preference (auto selects CUDA, then MPS, then CPU)."
+
+[[variables]]
+name = "pytorch_seed"
+type = "int"
+default = 42
+minimum = 0
+maximum = 2147483647
+prompt = "Random seed"
+description = "Default deterministic random seed for training runs."
+
+[[variables]]
+name = "pytorch_epochs"
+type = "int"
+default = 5
+minimum = 1
+maximum = 1000
+prompt = "Training epochs"
+description = "Default number of training epochs for the starter training loop."

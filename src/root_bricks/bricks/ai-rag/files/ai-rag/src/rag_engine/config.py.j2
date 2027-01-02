@@ -1,0 +1,226 @@
+"""Environment-driven configuration for ``rag_engine``.
+
+AI-tool guidance:
+- Keep secrets exclusively in environment variables; never hard-code API keys
+  or write them into committed config files or tests.
+- Keep ``AI_PROVIDER=mock`` as the default for offline tests and CI runs.
+- Any new secret field added to ``RAGConfig`` must use ``field(repr=False)``
+  and be redacted inside :meth:`RAGConfig.safe_dict`.
+- Preserve ``chunk_overlap < chunk_size`` so document chunking always makes
+  forward progress.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import Any
+from urllib.parse import urlsplit
+
+SUPPORTED_PROVIDERS: tuple[str, ...] = (
+    "mock",
+    "openai",
+    "gemini",
+    "anthropic",
+    "ollama",
+)
+
+DEFAULT_MODELS: dict[str, str] = {
+    "mock": "mock-grounded-v1",
+    "openai": "gpt-4o-mini",
+    "gemini": "gemini-2.0-flash",
+    "anthropic": "claude-3-5-sonnet-latest",
+    "ollama": "llama3.2",
+}
+
+DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
+DEFAULT_GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
+DEFAULT_ANTHROPIC_BASE_URL = "https://api.anthropic.com/v1"
+DEFAULT_OLLAMA_BASE_URL = "{{ ollama_base_url | json_escape }}"
+DEFAULT_ANTHROPIC_VERSION = "2023-06-01"
+
+
+def _redact(value: str) -> str:
+    return "***" if value else ""
+
+
+def _parse_int(env_name: str, raw: str | None, default: int) -> int:
+    if raw is None or raw.strip() == "":
+        return default
+    try:
+        return int(raw.strip(), 10)
+    except ValueError as exc:
+        raise ValueError(f"{env_name} must be an integer, got {raw!r}") from exc
+
+
+def _parse_float(env_name: str, raw: str | None, default: float) -> float:
+    if raw is None or raw.strip() == "":
+        return default
+    try:
+        return float(raw.strip())
+    except ValueError as exc:
+        raise ValueError(f"{env_name} must be a number, got {raw!r}") from exc
+
+
+def _validate_base_url(value: str, field_name: str) -> str:
+    cleaned = value.strip().rstrip("/")
+    parsed = urlsplit(cleaned)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise ValueError(f"{field_name} must be a valid http(s) URL, got {value!r}")
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError(f"{field_name} must not include embedded credentials")
+    if parsed.query or parsed.fragment:
+        raise ValueError(f"{field_name} must not include query parameters or fragments")
+    return cleaned
+
+
+@dataclass(frozen=True)
+class RAGConfig:
+    """Validated runtime settings for the RAG pipeline."""
+
+    provider: str = "{{ ai_provider }}"
+    model: str = "{{ ai_model | json_escape }}"
+    openai_api_key: str = field(default="", repr=False)
+    gemini_api_key: str = field(default="", repr=False)
+    anthropic_api_key: str = field(default="", repr=False)
+    openai_base_url: str = DEFAULT_OPENAI_BASE_URL
+    gemini_base_url: str = DEFAULT_GEMINI_BASE_URL
+    anthropic_base_url: str = DEFAULT_ANTHROPIC_BASE_URL
+    ollama_base_url: str = DEFAULT_OLLAMA_BASE_URL
+    anthropic_version: str = DEFAULT_ANTHROPIC_VERSION
+    chunk_size: int = {{ ai_chunk_size }}
+    chunk_overlap: int = {{ ai_chunk_overlap }}
+    top_k: int = {{ ai_top_k }}
+    request_timeout: float = 30.0
+    max_tokens: int = 512
+    temperature: float = 0.0
+    prompt_name: str = "qa_v1"
+
+    def __post_init__(self) -> None:
+        normalized_provider = self.provider.strip().lower()
+        if normalized_provider not in SUPPORTED_PROVIDERS:
+            allowed = ", ".join(SUPPORTED_PROVIDERS)
+            raise ValueError(
+                f"Unsupported AI_PROVIDER {self.provider!r}; expected one of: {allowed}"
+            )
+        object.__setattr__(self, "provider", normalized_provider)
+        object.__setattr__(self, "model", self.model.strip())
+        object.__setattr__(self, "openai_api_key", self.openai_api_key.strip())
+        object.__setattr__(self, "gemini_api_key", self.gemini_api_key.strip())
+        object.__setattr__(self, "anthropic_api_key", self.anthropic_api_key.strip())
+        object.__setattr__(
+            self,
+            "openai_base_url",
+            _validate_base_url(self.openai_base_url, "openai_base_url"),
+        )
+        object.__setattr__(
+            self,
+            "gemini_base_url",
+            _validate_base_url(self.gemini_base_url, "gemini_base_url"),
+        )
+        object.__setattr__(
+            self,
+            "anthropic_base_url",
+            _validate_base_url(self.anthropic_base_url, "anthropic_base_url"),
+        )
+        object.__setattr__(
+            self,
+            "ollama_base_url",
+            _validate_base_url(self.ollama_base_url, "ollama_base_url"),
+        )
+        if not self.anthropic_version.strip():
+            raise ValueError("anthropic_version must be non-empty")
+        if self.chunk_size < 1:
+            raise ValueError("chunk_size must be >= 1")
+        if self.chunk_overlap < 0:
+            raise ValueError("chunk_overlap must be >= 0")
+        if self.chunk_overlap >= self.chunk_size:
+            raise ValueError(
+                f"chunk_overlap ({self.chunk_overlap}) must be less than "
+                f"chunk_size ({self.chunk_size})"
+            )
+        if self.top_k < 1:
+            raise ValueError("top_k must be >= 1")
+        if self.request_timeout <= 0:
+            raise ValueError("request_timeout must be > 0")
+        if self.max_tokens < 1:
+            raise ValueError("max_tokens must be >= 1")
+        if not (0.0 <= self.temperature <= 2.0):
+            raise ValueError("temperature must be between 0.0 and 2.0")
+        if not self.prompt_name.strip():
+            raise ValueError("prompt_name must be non-empty")
+
+    @property
+    def resolved_model(self) -> str:
+        """Configured model name, or the default model for the active provider."""
+        return self.model or DEFAULT_MODELS[self.provider]
+
+    def api_key_for(self, provider: str | None = None) -> str:
+        """Return the configured API key for ``provider`` (never logged)."""
+        target = (provider or self.provider).strip().lower()
+        if target == "openai":
+            return self.openai_api_key
+        if target == "gemini":
+            return self.gemini_api_key
+        if target == "anthropic":
+            return self.anthropic_api_key
+        return ""
+
+    def safe_dict(self) -> dict[str, Any]:
+        """Return a JSON-safe config snapshot with all API keys redacted."""
+        return {
+            "provider": self.provider,
+            "model": self.resolved_model,
+            "openai_api_key": _redact(self.openai_api_key),
+            "gemini_api_key": _redact(self.gemini_api_key),
+            "anthropic_api_key": _redact(self.anthropic_api_key),
+            "openai_base_url": self.openai_base_url,
+            "gemini_base_url": self.gemini_base_url,
+            "anthropic_base_url": self.anthropic_base_url,
+            "ollama_base_url": self.ollama_base_url,
+            "anthropic_version": self.anthropic_version,
+            "chunk_size": self.chunk_size,
+            "chunk_overlap": self.chunk_overlap,
+            "top_k": self.top_k,
+            "request_timeout": self.request_timeout,
+            "max_tokens": self.max_tokens,
+            "temperature": self.temperature,
+            "prompt_name": self.prompt_name,
+        }
+
+    @classmethod
+    def from_env(cls, env: Mapping[str, str] | None = None) -> RAGConfig:
+        """Build a :class:`RAGConfig` from environment variables."""
+        source = os.environ if env is None else env
+        return cls(
+            provider=source.get("AI_PROVIDER") or "{{ ai_provider }}",
+            model=source.get("AI_MODEL", "{{ ai_model | json_escape }}"),
+            openai_api_key=source.get("OPENAI_API_KEY", ""),
+            gemini_api_key=source.get("GEMINI_API_KEY", ""),
+            anthropic_api_key=source.get("ANTHROPIC_API_KEY", ""),
+            openai_base_url=source.get("OPENAI_BASE_URL") or DEFAULT_OPENAI_BASE_URL,
+            gemini_base_url=source.get("GEMINI_BASE_URL") or DEFAULT_GEMINI_BASE_URL,
+            anthropic_base_url=(
+                source.get("ANTHROPIC_BASE_URL") or DEFAULT_ANTHROPIC_BASE_URL
+            ),
+            ollama_base_url=source.get("OLLAMA_BASE_URL") or DEFAULT_OLLAMA_BASE_URL,
+            anthropic_version=(
+                source.get("ANTHROPIC_VERSION") or DEFAULT_ANTHROPIC_VERSION
+            ),
+            chunk_size=_parse_int(
+                "AI_CHUNK_SIZE", source.get("AI_CHUNK_SIZE"), {{ ai_chunk_size }}
+            ),
+            chunk_overlap=_parse_int(
+                "AI_CHUNK_OVERLAP", source.get("AI_CHUNK_OVERLAP"), {{ ai_chunk_overlap }}
+            ),
+            top_k=_parse_int("AI_TOP_K", source.get("AI_TOP_K"), {{ ai_top_k }}),
+            request_timeout=_parse_float(
+                "AI_REQUEST_TIMEOUT", source.get("AI_REQUEST_TIMEOUT"), 30.0
+            ),
+            max_tokens=_parse_int("AI_MAX_TOKENS", source.get("AI_MAX_TOKENS"), 512),
+            temperature=_parse_float(
+                "AI_TEMPERATURE", source.get("AI_TEMPERATURE"), 0.0
+            ),
+            prompt_name=source.get("AI_PROMPT_NAME") or "qa_v1",
+        )

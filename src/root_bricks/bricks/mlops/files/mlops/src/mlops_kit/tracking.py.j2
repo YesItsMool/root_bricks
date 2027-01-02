@@ -1,0 +1,505 @@
+"""Experiment tracking protocol with offline JSONL and optional MLflow adapters.
+
+AI-tool guidance:
+- Keep ``JSONLTracker`` dependency-free so unit tests run offline without
+  a tracking server or ``mlflow`` installed.
+- Never put colons (``:``) in generated run IDs, timestamps, or filenames so
+  artifacts stay valid on Windows, macOS, and Linux.
+- Import ``mlflow`` lazily inside ``MLflowTracker`` and fall back loudly via
+  ``logging.warning`` when the optional extra is unavailable.
+"""
+
+from __future__ import annotations
+
+import importlib
+import json
+import logging
+import math
+import threading
+import uuid
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Protocol, runtime_checkable
+
+from .config import MLOpsConfig, path_to_file_uri, resolve_local_tracking_dir
+
+__all__ = [
+    "VALID_RUN_STATUSES",
+    "ExperimentTracker",
+    "JSONLTracker",
+    "MLflowTracker",
+    "RunRecord",
+    "create_tracker",
+]
+
+logger = logging.getLogger(__name__)
+
+VALID_RUN_STATUSES: tuple[str, ...] = ("running", "finished", "failed")
+_MLFLOW_STATUS_MAP: dict[str, str] = {
+    "running": "RUNNING",
+    "finished": "FINISHED",
+    "failed": "FAILED",
+}
+_MLFLOW_REVERSE_STATUS_MAP: dict[str, str] = {
+    "RUNNING": "running",
+    "SCHEDULED": "running",
+    "FINISHED": "finished",
+    "FAILED": "failed",
+    "KILLED": "failed",
+}
+
+
+def _utc_timestamp() -> str:
+    """Return a compact, colon-free UTC timestamp (``%Y%m%dT%H%M%SZ``)."""
+    return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+
+
+def _format_epoch_ms(epoch_ms: int | None) -> str | None:
+    if epoch_ms is None:
+        return None
+    return datetime.fromtimestamp(epoch_ms / 1000.0, tz=timezone.utc).strftime(
+        "%Y%m%dT%H%M%SZ"
+    )
+
+
+def _generate_run_id() -> str:
+    return f"run-{_utc_timestamp()}-{uuid.uuid4().hex[:8]}"
+
+
+def _validate_non_empty(value: str, label: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{label} must be a non-empty string")
+    return value.strip()
+
+
+def _validate_metrics(metrics: Mapping[str, float]) -> dict[str, float]:
+    cleaned: dict[str, float] = {}
+    for key, raw_value in metrics.items():
+        name = _validate_non_empty(str(key), "metric name")
+        if isinstance(raw_value, bool) or not isinstance(raw_value, (int, float)):
+            raise ValueError(
+                f"Metric {name!r} must be a finite real number, got {raw_value!r}"
+            )
+        value = float(raw_value)
+        if not math.isfinite(value):
+            raise ValueError(
+                f"Metric {name!r} must be finite (no NaN/inf), got {raw_value!r}"
+            )
+        cleaned[name] = value
+    return cleaned
+
+
+def _validate_status(status: str) -> str:
+    normalized = status.strip().lower()
+    if normalized not in VALID_RUN_STATUSES:
+        raise ValueError(
+            f"Run status must be one of {VALID_RUN_STATUSES}, got {status!r}"
+        )
+    return normalized
+
+
+@dataclass
+class RunRecord:
+    """Serializable snapshot of a single tracked experiment run."""
+
+    run_id: str
+    experiment: str
+    run_name: str | None = None
+    status: str = "running"
+    params: dict[str, Any] = field(default_factory=dict)
+    metrics: dict[str, float] = field(default_factory=dict)
+    tags: dict[str, str] = field(default_factory=dict)
+    started_at: str = field(default_factory=_utc_timestamp)
+    ended_at: str | None = None
+    backend: str = "jsonl"
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize run record to a JSON-safe dictionary."""
+        return {
+            "run_id": self.run_id,
+            "experiment": self.experiment,
+            "run_name": self.run_name,
+            "status": self.status,
+            "params": dict(self.params),
+            "metrics": dict(self.metrics),
+            "tags": dict(self.tags),
+            "started_at": self.started_at,
+            "ended_at": self.ended_at,
+            "backend": self.backend,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> RunRecord:
+        """Deserialize a :class:`RunRecord` from a JSON object."""
+        return cls(
+            run_id=str(data["run_id"]),
+            experiment=str(data["experiment"]),
+            run_name=None if data.get("run_name") is None else str(data["run_name"]),
+            status=str(data.get("status", "running")),
+            params=dict(data.get("params") or {}),
+            metrics={str(k): float(v) for k, v in (data.get("metrics") or {}).items()},
+            tags={str(k): str(v) for k, v in (data.get("tags") or {}).items()},
+            started_at=str(data.get("started_at", "")),
+            ended_at=None if data.get("ended_at") is None else str(data["ended_at"]),
+            backend=str(data.get("backend", "jsonl")),
+        )
+
+
+@runtime_checkable
+class ExperimentTracker(Protocol):
+    """Common interface implemented by JSONL and MLflow trackers."""
+
+    def start_run(
+        self,
+        experiment: str,
+        run_name: str | None = None,
+        params: Mapping[str, Any] | None = None,
+        tags: Mapping[str, str] | None = None,
+    ) -> RunRecord: ...
+
+    def log_params(self, run_id: str, params: Mapping[str, Any]) -> None: ...
+
+    def log_metrics(self, run_id: str, metrics: Mapping[str, float]) -> None: ...
+
+    def end_run(self, run_id: str, status: str = "finished") -> RunRecord: ...
+
+    def list_runs(self, experiment: str | None = None) -> list[RunRecord]: ...
+
+
+class JSONLTracker:
+    """Append-only UTF-8/LF JSONL experiment tracker (zero external deps).
+
+    Each mutation appends a complete ``RunRecord`` JSON snapshot to
+    ``<tracking_dir>/runs.jsonl``. Reading replays snapshots in order with the
+    latest entry per ``run_id`` winning, making reloads safe across processes.
+    """
+
+    def __init__(self, tracking_dir: str | Path) -> None:
+        self.tracking_dir = Path(tracking_dir)
+        self.tracking_dir.mkdir(parents=True, exist_ok=True)
+        self.runs_file = self.tracking_dir / "runs.jsonl"
+        self.active_backend = "jsonl"
+        self.is_fallback = False
+        self._lock = threading.Lock()
+
+    def _append(self, record: RunRecord) -> None:
+        payload = json.dumps(record.to_dict(), sort_keys=True, ensure_ascii=False)
+        with self.runs_file.open("a", encoding="utf-8", newline="\n") as handle:
+            handle.write(payload + "\n")
+            handle.flush()
+
+    def _load_all(self) -> dict[str, RunRecord]:
+        if not self.runs_file.is_file():
+            return {}
+        records: dict[str, RunRecord] = {}
+        with self.runs_file.open("r", encoding="utf-8") as handle:
+            for line_no, raw_line in enumerate(handle, start=1):
+                line = raw_line.strip()
+                if not line:
+                    continue
+                try:
+                    data = json.loads(line)
+                except json.JSONDecodeError as exc:
+                    raise ValueError(
+                        f"Corrupt JSONL entry in {self.runs_file} at line {line_no}: {exc}"
+                    ) from exc
+                record = RunRecord.from_dict(data)
+                records[record.run_id] = record
+        return records
+
+    def start_run(
+        self,
+        experiment: str,
+        run_name: str | None = None,
+        params: Mapping[str, Any] | None = None,
+        tags: Mapping[str, str] | None = None,
+    ) -> RunRecord:
+        exp = _validate_non_empty(experiment, "experiment")
+        cleaned_name = (
+            None if run_name is None else _validate_non_empty(run_name, "run_name")
+        )
+        record = RunRecord(
+            run_id=_generate_run_id(),
+            experiment=exp,
+            run_name=cleaned_name,
+            status="running",
+            params=dict(params) if params else {},
+            metrics={},
+            tags={str(k): str(v) for k, v in (tags or {}).items()},
+            started_at=_utc_timestamp(),
+            ended_at=None,
+            backend="jsonl",
+        )
+        with self._lock:
+            self._append(record)
+        return record
+
+    def log_params(self, run_id: str, params: Mapping[str, Any]) -> None:
+        if not params:
+            return
+        with self._lock:
+            records = self._load_all()
+            if run_id not in records:
+                raise KeyError(f"Unknown run_id: {run_id!r}")
+            record = records[run_id]
+            record.params.update(dict(params))
+            self._append(record)
+
+    def log_metrics(self, run_id: str, metrics: Mapping[str, float]) -> None:
+        if not metrics:
+            return
+        cleaned = _validate_metrics(metrics)
+        with self._lock:
+            records = self._load_all()
+            if run_id not in records:
+                raise KeyError(f"Unknown run_id: {run_id!r}")
+            record = records[run_id]
+            record.metrics.update(cleaned)
+            self._append(record)
+
+    def end_run(self, run_id: str, status: str = "finished") -> RunRecord:
+        normalized = _validate_status(status)
+        with self._lock:
+            records = self._load_all()
+            if run_id not in records:
+                raise KeyError(f"Unknown run_id: {run_id!r}")
+            record = records[run_id]
+            record.status = normalized
+            record.ended_at = _utc_timestamp()
+            self._append(record)
+            return record
+
+    def list_runs(self, experiment: str | None = None) -> list[RunRecord]:
+        with self._lock:
+            records = list(self._load_all().values())
+        if experiment is not None:
+            exp = _validate_non_empty(experiment, "experiment")
+            records = [item for item in records if item.experiment == exp]
+        records.sort(key=lambda item: (item.started_at, item.run_id))
+        return records
+
+
+class MLflowTracker:
+    """MLflow-backed tracker with automatic warning + JSONL fallback.
+
+    Imports ``mlflow`` lazily on construction. When ``mlflow`` is not
+    installed, emits an explicit ``logging.warning`` and delegates every call
+    to :class:`JSONLTracker`.
+    """
+
+    def __init__(
+        self,
+        tracking_uri: str,
+        fallback_dir: str | Path | None = None,
+    ) -> None:
+        self.tracking_uri = tracking_uri
+        self._mlflow: Any | None = None
+        self._client: Any | None = None
+        self._fallback: JSONLTracker | None = None
+        self._experiment_names: dict[str, str] = {}
+
+        try:
+            mlflow_mod = importlib.import_module("mlflow")
+            tracking_mod = importlib.import_module("mlflow.tracking")
+        except ImportError as exc:
+            resolved_fallback = self._resolve_fallback_dir(tracking_uri, fallback_dir)
+            logger.warning(
+                "Optional package 'mlflow' is not installed (%s); "
+                "falling back to JSONLTracker at %s.",
+                exc,
+                resolved_fallback.as_posix(),
+            )
+            self._fallback = JSONLTracker(resolved_fallback)
+            self.is_fallback = True
+            self.active_backend = "jsonl"
+            return
+
+        effective_uri = self._normalize_mlflow_uri(tracking_uri)
+        mlflow_mod.set_tracking_uri(effective_uri)
+        self._mlflow = mlflow_mod
+        self._client = tracking_mod.MlflowClient(tracking_uri=effective_uri)
+        self.is_fallback = False
+        self.active_backend = "mlflow"
+
+    @staticmethod
+    def _resolve_fallback_dir(
+        tracking_uri: str, fallback_dir: str | Path | None
+    ) -> Path:
+        if fallback_dir is not None:
+            return Path(fallback_dir)
+        try:
+            return resolve_local_tracking_dir(tracking_uri)
+        except ValueError:
+            return Path("mlops/artifacts/mlruns")
+
+    @staticmethod
+    def _normalize_mlflow_uri(tracking_uri: str) -> str:
+        raw = tracking_uri.strip()
+        lower = raw.lower()
+        if lower.startswith("file:") or "://" in raw:
+            return raw
+        return path_to_file_uri(raw)
+
+    def _get_or_create_experiment(self, name: str) -> str:
+        assert self._client is not None
+        existing = self._client.get_experiment_by_name(name)
+        if existing is not None:
+            exp_id = str(existing.experiment_id)
+        else:
+            exp_id = str(self._client.create_experiment(name))
+        self._experiment_names[exp_id] = name
+        return exp_id
+
+    def _record_from_mlflow_run(self, run: Any, experiment_name: str) -> RunRecord:
+        info = run.info
+        data = run.data
+        tags = {str(k): str(v) for k, v in (data.tags or {}).items()}
+        run_name = tags.get("mlflow.runName") or getattr(info, "run_name", None)
+        raw_status = str(getattr(info, "status", "RUNNING")).upper()
+        status = _MLFLOW_REVERSE_STATUS_MAP.get(raw_status, "running")
+        started_at = _format_epoch_ms(getattr(info, "start_time", None)) or _utc_timestamp()
+        ended_at = _format_epoch_ms(getattr(info, "end_time", None))
+        return RunRecord(
+            run_id=str(info.run_id),
+            experiment=experiment_name,
+            run_name=run_name,
+            status=status,
+            params=dict(data.params or {}),
+            metrics={str(k): float(v) for k, v in (data.metrics or {}).items()},
+            tags=tags,
+            started_at=started_at,
+            ended_at=ended_at,
+            backend="mlflow",
+        )
+
+    def start_run(
+        self,
+        experiment: str,
+        run_name: str | None = None,
+        params: Mapping[str, Any] | None = None,
+        tags: Mapping[str, str] | None = None,
+    ) -> RunRecord:
+        if self._fallback is not None:
+            return self._fallback.start_run(
+                experiment, run_name=run_name, params=params, tags=tags
+            )
+        assert self._client is not None
+        exp = _validate_non_empty(experiment, "experiment")
+        exp_id = self._get_or_create_experiment(exp)
+        tag_dict = {str(k): str(v) for k, v in (tags or {}).items()}
+        if run_name is not None:
+            tag_dict["mlflow.runName"] = _validate_non_empty(run_name, "run_name")
+        run = self._client.create_run(experiment_id=exp_id, tags=tag_dict)
+        if params:
+            for key, value in params.items():
+                self._client.log_param(run.info.run_id, str(key), value)
+        refreshed = self._client.get_run(run.info.run_id)
+        return self._record_from_mlflow_run(refreshed, exp)
+
+    def log_params(self, run_id: str, params: Mapping[str, Any]) -> None:
+        if self._fallback is not None:
+            self._fallback.log_params(run_id, params)
+            return
+        assert self._client is not None
+        for key, value in params.items():
+            self._client.log_param(run_id, str(key), value)
+
+    def log_metrics(self, run_id: str, metrics: Mapping[str, float]) -> None:
+        if self._fallback is not None:
+            self._fallback.log_metrics(run_id, metrics)
+            return
+        assert self._client is not None
+        for key, value in _validate_metrics(metrics).items():
+            self._client.log_metric(run_id, key, value)
+
+    def end_run(self, run_id: str, status: str = "finished") -> RunRecord:
+        if self._fallback is not None:
+            return self._fallback.end_run(run_id, status=status)
+        assert self._client is not None
+        normalized = _validate_status(status)
+        self._client.set_terminated(run_id, status=_MLFLOW_STATUS_MAP[normalized])
+        refreshed = self._client.get_run(run_id)
+        exp_id = str(refreshed.info.experiment_id)
+        exp_name = self._experiment_names.get(exp_id, exp_id)
+        return self._record_from_mlflow_run(refreshed, exp_name)
+
+    def list_runs(self, experiment: str | None = None) -> list[RunRecord]:
+        if self._fallback is not None:
+            return self._fallback.list_runs(experiment=experiment)
+        assert self._client is not None
+        if experiment is not None:
+            exp = _validate_non_empty(experiment, "experiment")
+            found = self._client.get_experiment_by_name(exp)
+            if found is None:
+                return []
+            exp_ids = [str(found.experiment_id)]
+            names = {str(found.experiment_id): exp}
+        else:
+            experiments = self._client.search_experiments()
+            exp_ids = [str(item.experiment_id) for item in experiments]
+            names = {str(item.experiment_id): str(item.name) for item in experiments}
+        if not exp_ids:
+            return []
+        runs = self._client.search_runs(experiment_ids=exp_ids)
+        records = [
+            self._record_from_mlflow_run(
+                run, names.get(str(run.info.experiment_id), str(run.info.experiment_id))
+            )
+            for run in runs
+        ]
+        records.sort(key=lambda item: (item.started_at, item.run_id))
+        return records
+
+
+def create_tracker(config: MLOpsConfig | None = None) -> ExperimentTracker:
+    """Instantiate the configured tracker backend (JSONL or MLflow)."""
+    cfg = MLOpsConfig.from_env() if config is None else config
+    try:
+        local_dir: Path | None = cfg.local_tracking_dir()
+    except ValueError:
+        local_dir = None
+
+    if cfg.tracking_backend == "mlflow":
+        fallback_dir = (
+            cfg.registry_path.parent / "mlruns" if local_dir is None else local_dir
+        )
+        return MLflowTracker(cfg.tracking_uri, fallback_dir=fallback_dir)
+
+    if local_dir is None:
+        fallback_dir = cfg.registry_path.parent / "mlruns"
+        logger.warning(
+            "Tracking URI %r is not local for jsonl backend; storing runs in %s.",
+            cfg.tracking_uri,
+            fallback_dir.as_posix(),
+        )
+        return JSONLTracker(fallback_dir)
+    return JSONLTracker(local_dir)
+
+
+def log_run(
+    *,
+    params: Mapping[str, Any] | None = None,
+    metrics: Mapping[str, float] | None = None,
+    name: str | None = None,
+    experiment: str = "default",
+    artifacts: Mapping[str, str] | None = None,
+    tags: Mapping[str, str] | None = None,
+    config: MLOpsConfig | None = None,
+) -> RunRecord:
+    """Convenience helper used by sibling ML/DL bricks to record a single run."""
+    tracker = create_tracker(config)
+    merged_tags = dict(tags or {})
+    if artifacts:
+        for key, value in artifacts.items():
+            merged_tags[f"artifact.{key}"] = str(value)
+    record = tracker.start_run(
+        experiment=experiment,
+        run_name=name,
+        params=dict(params or {}),
+        tags=merged_tags,
+    )
+    if metrics:
+        tracker.log_metrics(record.run_id, metrics)
+    return tracker.end_run(record.run_id, status="finished")

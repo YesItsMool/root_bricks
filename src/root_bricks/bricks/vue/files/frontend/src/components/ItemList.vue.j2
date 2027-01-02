@@ -1,0 +1,35 @@
+<!-- Renders the items list, including the empty state. Emits `delete`. -->
+<script setup>
+defineProps({
+  items: { type: Array, required: true },
+  deletingId: { type: [Number, String], default: null },
+});
+
+defineEmits(["delete"]);
+</script>
+
+<template>
+  <p v-if="items.length === 0" class="empty-state">
+    No items yet. Add the first one with the form above.
+  </p>
+  <ul v-else class="item-list">
+    <li v-for="item in items" :key="item.id" class="item-card">
+      <div class="item-main">
+        <span class="item-name" v-text="item.name"></span>
+        <span
+          v-if="item.description"
+          class="item-description"
+          v-text="item.description"
+        ></span>
+      </div>
+      <span class="item-quantity" title="Quantity" v-text="'×' + item.quantity"></span>
+      <button
+        type="button"
+        class="button button-danger"
+        :disabled="deletingId === item.id"
+        @click="$emit('delete', item)"
+        v-text="deletingId === item.id ? 'Deleting…' : 'Delete'"
+      ></button>
+    </li>
+  </ul>
+</template>

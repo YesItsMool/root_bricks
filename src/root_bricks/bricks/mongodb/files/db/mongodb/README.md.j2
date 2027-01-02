@@ -1,0 +1,30 @@
+# MongoDB — {{ project_name }}
+
+Collection setup (validator, indexes, seed documents) lives in `init.js`
+and is safe to re-run.
+
+## With Docker Compose
+
+Nothing to do: Compose mounts `init.js` into
+`/docker-entrypoint-initdb.d/`, so it runs when the `mongodb` volume is
+first created. The backend receives
+`MONGODB_URI=mongodb://mongodb:27017/{{ project_slug }}`
+(the host is the Compose service name). To start clean:
+`docker compose down -v && docker compose up --build`.
+
+## Local MongoDB
+
+```bash
+mongosh "{{ mongodb_uri }}" db/mongodb/init.js
+```
+
+Set `MONGODB_URI` in `.env` to your local connection string (see the root
+`.env.example`).
+
+## Schema notes
+
+- A `$jsonSchema` validator enforces the same shape the API validates
+  (name length, quantity range), so direct writes cannot corrupt data.
+- `items.name` has a unique index with case-insensitive collation
+  (`strength: 2`), matching the API rule that duplicates return `409`.
+- `created_at` is indexed descending for newest-first listing.

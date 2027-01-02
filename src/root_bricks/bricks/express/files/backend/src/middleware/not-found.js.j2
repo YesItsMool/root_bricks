@@ -1,0 +1,4 @@
+// Catch-all for unmatched routes: JSON 404, never Express's HTML default.
+export function notFound(req, res) {
+  res.status(404).json({ detail: `route ${req.method} ${req.path} not found` });
+}

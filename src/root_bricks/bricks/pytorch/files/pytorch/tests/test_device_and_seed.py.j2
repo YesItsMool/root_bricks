@@ -1,0 +1,142 @@
+"""Offline tests for device auto-detection, num_workers, compat hints, and seeding."""
+
+from __future__ import annotations
+
+import random
+import sys
+from types import SimpleNamespace
+
+import pytest
+
+from dl_trainer.compat import TorchMissingError, install_hint, require_torch
+from dl_trainer.device import default_num_workers, device_info, resolve_device
+from dl_trainer.seed import set_seed
+
+
+def _fake_torch(*, cuda: bool, mps: bool | None, version: str = "2.5.0-fake") -> SimpleNamespace:
+    backends = SimpleNamespace()
+    if mps is not None:
+        backends.mps = SimpleNamespace(is_available=lambda: mps)
+    backends.cudnn = SimpleNamespace(deterministic=False, benchmark=True)
+    cuda_ns = SimpleNamespace(
+        is_available=lambda: cuda,
+        device_count=lambda: 1 if cuda else 0,
+        manual_seed_all=lambda _seed: None,
+    )
+    return SimpleNamespace(
+        __version__=version,
+        cuda=cuda_ns,
+        backends=backends,
+        manual_seed=lambda _seed: None,
+        use_deterministic_algorithms=lambda _flag, warn_only=False: None,
+    )
+
+
+def test_resolve_device_auto_prefers_cuda_over_mps() -> None:
+    fake = _fake_torch(cuda=True, mps=True)
+    assert resolve_device("auto", torch_module=fake) == "cuda"
+
+
+def test_resolve_device_auto_uses_mps_when_no_cuda() -> None:
+    fake = _fake_torch(cuda=False, mps=True)
+    assert resolve_device("auto", torch_module=fake) == "mps"
+
+
+def test_resolve_device_auto_falls_back_to_cpu_without_mps_attr() -> None:
+    fake = _fake_torch(cuda=False, mps=None)
+    assert resolve_device("auto", torch_module=fake) == "cpu"
+
+
+def test_resolve_device_explicit_cpu_and_unavailable_errors() -> None:
+    assert resolve_device("cpu") == "cpu"
+    fake_cpu = _fake_torch(cuda=False, mps=False)
+    with pytest.raises(RuntimeError, match="CUDA is not available"):
+        resolve_device("cuda", torch_module=fake_cpu)
+    with pytest.raises(RuntimeError, match="MPS is not available"):
+        resolve_device("mps", torch_module=fake_cpu)
+    with pytest.raises(ValueError, match="Unsupported device"):
+        resolve_device("tpu", torch_module=fake_cpu)
+
+
+def test_resolve_device_and_require_torch_without_torch(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "torch", None)
+    assert resolve_device("auto") == "cpu"
+    with pytest.raises(TorchMissingError, match="pip install torch"):
+        resolve_device("cuda")
+    with pytest.raises(TorchMissingError, match="pip install torch"):
+        require_torch()
+
+
+def test_install_hint_is_platform_specific() -> None:
+    assert "pip install torch" in install_hint("darwin")
+    assert "cu124" not in install_hint("darwin")
+    assert "whl/cpu" in install_hint("win32")
+    assert "whl/cu124" in install_hint("win32")
+    assert "whl/cpu" in install_hint("linux")
+
+
+def test_default_num_workers_windows_and_mps_are_zero() -> None:
+    assert default_num_workers("cuda", platform_name="win32", cpu_count=16) == 0
+    assert default_num_workers("cpu", platform_name="win32", cpu_count=8) == 0
+    assert default_num_workers("mps", platform_name="darwin", cpu_count=16) == 0
+    assert default_num_workers("cpu", platform_name="linux", cpu_count=1) == 0
+    assert default_num_workers("cuda", platform_name="linux", cpu_count=8) == 2
+
+
+def test_device_info_safe_without_torch(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "torch", None)
+    info = device_info()
+    assert info["torch_available"] is False
+    assert info["torch_version"] is None
+    assert info["cuda_available"] is False
+    assert info["mps_available"] is False
+    assert info["resolved_device"] == "cpu"
+    assert isinstance(info["recommended_num_workers"], int)
+
+
+def test_device_info_with_fake_cuda() -> None:
+    fake = _fake_torch(cuda=True, mps=False, version="2.5.1")
+    info = device_info(torch_module=fake)
+    assert info["torch_available"] is True
+    assert info["torch_version"] == "2.5.1"
+    assert info["cuda_available"] is True
+    assert info["cuda_device_count"] == 1
+    assert info["resolved_device"] == "cuda"
+
+
+def test_set_seed_is_deterministic_with_fake_optional_modules() -> None:
+    recorded: list[tuple[str, object]] = []
+    fake_np = SimpleNamespace(
+        random=SimpleNamespace(seed=lambda value: recorded.append(("np", value)))
+    )
+    fake_torch = _fake_torch(cuda=True, mps=False)
+    fake_torch.manual_seed = lambda value: recorded.append(("torch", value))
+    fake_torch.cuda.manual_seed_all = lambda value: recorded.append(("cuda", value))
+    fake_torch.use_deterministic_algorithms = lambda flag, warn_only=False: recorded.append(
+        ("det", (flag, warn_only))
+    )
+
+    applied = set_seed(123, deterministic=True, numpy_module=fake_np, torch_module=fake_torch)
+    first_draw = [random.random() for _ in range(3)]
+    set_seed(123, deterministic=True, numpy_module=fake_np, torch_module=fake_torch)
+    second_draw = [random.random() for _ in range(3)]
+
+    assert first_draw == second_draw
+    assert applied == {"python": True, "numpy": True, "torch": True, "deterministic": True}
+    assert ("np", 123) in recorded
+    assert ("torch", 123) in recorded
+    assert ("cuda", 123) in recorded
+    assert ("det", (True, True)) in recorded
+    assert fake_torch.backends.cudnn.deterministic is True
+    assert fake_torch.backends.cudnn.benchmark is False
+
+
+def test_set_seed_without_optional_modules(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "numpy", None)
+    monkeypatch.setitem(sys.modules, "torch", None)
+    applied = set_seed(7, deterministic=False)
+    assert applied == {"python": True, "numpy": False, "torch": False, "deterministic": False}
+    with pytest.raises(ValueError, match="between 0 and"):
+        set_seed(-1)
+    with pytest.raises(ValueError, match="integer"):
+        set_seed(True)

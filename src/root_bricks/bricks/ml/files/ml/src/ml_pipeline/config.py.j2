@@ -1,0 +1,296 @@
+"""Configuration loading and validation for ``ml_pipeline``.
+
+AI-tool guidance:
+- Keep config loading pure-stdlib by default (JSON + lightweight YAML fallback)
+  so generated projects work offline with zero mandatory dependencies.
+- Validate all bounds explicitly here rather than scattering checks across
+  training and inference code.
+- Never load secrets or execute code from configuration files.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+VALID_TASKS = ("classification", "regression")
+VALID_BACKENDS = ("auto", "stdlib", "sklearn")
+_MAX_SEED = 2147483647
+_ALLOWED_TOP_KEYS = {
+    "task",
+    "seed",
+    "n_samples",
+    "n_features",
+    "test_size",
+    "backend",
+    "artifact_dir",
+    "min_score",
+    "hyperparams",
+    "learning_rate",
+    "max_iter",
+    "l2_reg",
+    "alpha",
+}
+_ALLOWED_HYPERPARAM_KEYS = {"learning_rate", "max_iter", "l2_reg", "alpha"}
+
+
+@dataclass(frozen=True)
+class TrainConfig:
+    """Validated configuration for reproducible training runs."""
+
+    task: str = "{{ ml_task }}"
+    seed: int = {{ ml_seed }}
+    n_samples: int = 240
+    n_features: int = 6
+    test_size: float = 0.25
+    backend: str = "auto"
+    artifact_dir: str = "artifacts"
+    learning_rate: float = 0.15
+    max_iter: int = 400
+    l2_reg: float = 0.01
+    alpha: float = 1.0
+    min_score: float | None = None
+
+    def __post_init__(self) -> None:
+        self.validate()
+
+    def validate(self) -> None:
+        """Raise ``ValueError`` if any configuration field is invalid."""
+        if self.task not in VALID_TASKS:
+            raise ValueError(f"task must be one of {VALID_TASKS}, got {self.task!r}")
+        if self.backend not in VALID_BACKENDS:
+            raise ValueError(f"backend must be one of {VALID_BACKENDS}, got {self.backend!r}")
+        if isinstance(self.seed, bool) or not isinstance(self.seed, int):
+            raise ValueError(f"seed must be an integer, got {self.seed!r}")
+        if not 0 <= self.seed <= _MAX_SEED:
+            raise ValueError(f"seed must be between 0 and {_MAX_SEED}, got {self.seed}")
+        if isinstance(self.n_samples, bool) or not isinstance(self.n_samples, int):
+            raise ValueError(f"n_samples must be an integer, got {self.n_samples!r}")
+        if self.n_samples < 20:
+            raise ValueError(f"n_samples must be >= 20, got {self.n_samples}")
+        if isinstance(self.n_features, bool) or not isinstance(self.n_features, int):
+            raise ValueError(f"n_features must be an integer, got {self.n_features!r}")
+        if self.n_features < 1:
+            raise ValueError(f"n_features must be >= 1, got {self.n_features}")
+        if not _is_finite_number(self.test_size) or not 0.05 <= float(self.test_size) <= 0.5:
+            raise ValueError(f"test_size must be between 0.05 and 0.5, got {self.test_size!r}")
+        if not isinstance(self.artifact_dir, str) or not self.artifact_dir.strip():
+            raise ValueError("artifact_dir must be a non-empty string")
+        if "\x00" in self.artifact_dir:
+            raise ValueError("artifact_dir must not contain null bytes")
+        if not _is_finite_number(self.learning_rate) or float(self.learning_rate) <= 0.0:
+            raise ValueError(f"learning_rate must be > 0, got {self.learning_rate!r}")
+        if isinstance(self.max_iter, bool) or not isinstance(self.max_iter, int):
+            raise ValueError(f"max_iter must be an integer, got {self.max_iter!r}")
+        if self.max_iter < 1:
+            raise ValueError(f"max_iter must be >= 1, got {self.max_iter}")
+        if not _is_finite_number(self.l2_reg) or float(self.l2_reg) < 0.0:
+            raise ValueError(f"l2_reg must be >= 0, got {self.l2_reg!r}")
+        if not _is_finite_number(self.alpha) or float(self.alpha) < 0.0:
+            raise ValueError(f"alpha must be >= 0, got {self.alpha!r}")
+        if self.min_score is not None:
+            if not _is_finite_number(self.min_score):
+                raise ValueError(f"min_score must be a finite number, got {self.min_score!r}")
+            score = float(self.min_score)
+            if self.task == "classification" and not 0.0 <= score <= 1.0:
+                raise ValueError(f"classification min_score must be in [0.0, 1.0], got {score}")
+            if self.task == "regression" and score > 1.0:
+                raise ValueError(f"regression min_score (R2) must be <= 1.0, got {score}")
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize configuration to a JSON-compatible dictionary."""
+        return {
+            "task": self.task,
+            "seed": self.seed,
+            "n_samples": self.n_samples,
+            "n_features": self.n_features,
+            "test_size": float(self.test_size),
+            "backend": self.backend,
+            "artifact_dir": self.artifact_dir,
+            "min_score": float(self.min_score) if self.min_score is not None else None,
+            "hyperparams": {
+                "learning_rate": float(self.learning_rate),
+                "max_iter": self.max_iter,
+                "l2_reg": float(self.l2_reg),
+                "alpha": float(self.alpha),
+            },
+        }
+
+    @classmethod
+    def from_dict(cls, raw: dict[str, Any]) -> TrainConfig:
+        """Build and validate a ``TrainConfig`` from a mapping."""
+        if not isinstance(raw, dict):
+            raise ValueError("configuration root must be a mapping")
+        unknown_top = sorted(set(raw) - _ALLOWED_TOP_KEYS)
+        if unknown_top:
+            raise ValueError(f"unknown configuration keys: {', '.join(unknown_top)}")
+
+        hyperparams_raw = raw.get("hyperparams", {})
+        if hyperparams_raw is None:
+            hyperparams_raw = {}
+        if not isinstance(hyperparams_raw, dict):
+            raise ValueError("hyperparams must be a mapping")
+        unknown_hp = sorted(set(hyperparams_raw) - _ALLOWED_HYPERPARAM_KEYS)
+        if unknown_hp:
+            raise ValueError(f"unknown hyperparams keys: {', '.join(unknown_hp)}")
+
+        merged: dict[str, Any] = {
+            "task": raw.get("task", "{{ ml_task }}"),
+            "seed": raw.get("seed", {{ ml_seed }}),
+            "n_samples": raw.get("n_samples", 240),
+            "n_features": raw.get("n_features", 6),
+            "test_size": raw.get("test_size", 0.25),
+            "backend": raw.get("backend", "auto"),
+            "artifact_dir": raw.get("artifact_dir", "artifacts"),
+            "min_score": raw.get("min_score"),
+            "learning_rate": hyperparams_raw.get(
+                "learning_rate", raw.get("learning_rate", 0.15)
+            ),
+            "max_iter": hyperparams_raw.get("max_iter", raw.get("max_iter", 400)),
+            "l2_reg": hyperparams_raw.get("l2_reg", raw.get("l2_reg", 0.01)),
+            "alpha": hyperparams_raw.get("alpha", raw.get("alpha", 1.0)),
+        }
+        return cls(**merged)
+
+
+def _is_finite_number(value: Any) -> bool:
+    return (
+        not isinstance(value, bool)
+        and isinstance(value, (int, float))
+        and math.isfinite(float(value))
+    )
+
+
+def _strip_inline_comment(line: str) -> str:
+    in_single = False
+    in_double = False
+    escaped = False
+    for index, char in enumerate(line):
+        if escaped:
+            escaped = False
+            continue
+        if char == "\\" and in_double:
+            escaped = True
+            continue
+        if char == "'" and not in_double:
+            in_single = not in_single
+        elif char == '"' and not in_single:
+            in_double = not in_double
+        elif char == "#" and not in_single and not in_double and (
+            index == 0 or line[index - 1].isspace()
+        ):
+            return line[:index].rstrip()
+    return line.rstrip()
+
+
+def _parse_scalar(raw: str) -> Any:
+    value = raw.strip()
+    if value == "" or value.lower() in ("null", "none") or value == "~":
+        return None
+    if value.lower() == "true":
+        return True
+    if value.lower() == "false":
+        return False
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in ('"', "'"):
+        if value[0] == '"':
+            return json.loads(value)
+        return value[1:-1]
+    try:
+        return int(value, 10)
+    except ValueError:
+        pass
+    try:
+        parsed = float(value)
+    except ValueError:
+        return value
+    if not math.isfinite(parsed):
+        raise ValueError(f"non-finite numeric value in config: {value!r}")
+    return parsed
+
+
+def _parse_simple_yaml(text: str) -> dict[str, Any]:
+    """Parse a flat or single-level-nested YAML mapping without third-party deps."""
+    result: dict[str, Any] = {}
+    current_section: str | None = None
+    section_indent: int | None = None
+
+    for line_no, raw_line in enumerate(text.splitlines(), start=1):
+        if "\t" in raw_line[: len(raw_line) - len(raw_line.lstrip())]:
+            raise ValueError(f"line {line_no}: tabs are not supported in YAML indentation")
+        cleaned = _strip_inline_comment(raw_line)
+        if not cleaned.strip():
+            continue
+        indent = len(cleaned) - len(cleaned.lstrip(" "))
+        stripped = cleaned.strip()
+        if ":" not in stripped:
+            raise ValueError(f"line {line_no}: expected 'key: value', got {stripped!r}")
+        key, raw_value = stripped.split(":", 1)
+        key = key.strip()
+        if not key:
+            raise ValueError(f"line {line_no}: empty YAML key")
+        raw_value = raw_value.strip()
+
+        if indent == 0:
+            current_section = None
+            section_indent = None
+            if raw_value == "":
+                result[key] = {}
+                current_section = key
+            else:
+                result[key] = _parse_scalar(raw_value)
+        else:
+            if current_section is None:
+                raise ValueError(f"line {line_no}: unexpected indentation for key {key!r}")
+            if section_indent is None:
+                section_indent = indent
+            elif indent != section_indent:
+                raise ValueError(
+                    f"line {line_no}: inconsistent indentation for key {key!r}"
+                )
+            if raw_value == "":
+                raise ValueError(
+                    f"line {line_no}: nested section {key!r} beyond depth 1 is not supported"
+                )
+            target = result[current_section]
+            if not isinstance(target, dict):
+                raise ValueError(f"line {line_no}: cannot nest key under {current_section!r}")
+            target[key] = _parse_scalar(raw_value)
+
+    return result
+
+
+def load_config(path: str | Path) -> TrainConfig:
+    """Load and validate a ``TrainConfig`` from a ``.yaml``, ``.yml``, or ``.json`` file."""
+    config_path = Path(path)
+    if not config_path.is_file():
+        raise FileNotFoundError(f"configuration file not found: {config_path}")
+
+    text = config_path.read_text(encoding="utf-8")
+    suffix = config_path.suffix.lower()
+    if suffix == ".json":
+        parsed = json.loads(text)
+    elif suffix in (".yaml", ".yml"):
+        try:
+            import yaml  # type: ignore[import-untyped]
+        except ImportError:
+            parsed = _parse_simple_yaml(text)
+        else:
+            parsed = yaml.safe_load(text) or {}
+    else:
+        raise ValueError(
+            f"unsupported config extension {suffix!r}; use .yaml, .yml, or .json"
+        )
+    if not isinstance(parsed, dict):
+        raise ValueError(f"configuration in {config_path} must be a mapping")
+    import os
+
+    env_task = os.environ.get("ML_TASK", "").strip()
+    if env_task:
+        parsed["task"] = env_task
+    env_seed = os.environ.get("ML_SEED", "").strip()
+    if env_seed:
+        parsed["seed"] = int(env_seed, 10)
+    return TrainConfig.from_dict(parsed)

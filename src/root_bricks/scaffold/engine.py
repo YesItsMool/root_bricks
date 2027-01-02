@@ -151,7 +151,12 @@ def load_config(path: str | Path | None = None) -> dict[str, object]:
             continue
         try:
             if candidate.suffix == ".toml":
-                import tomllib
+                import sys
+
+                if sys.version_info >= (3, 11):
+                    import tomllib
+                else:
+                    import tomli as tomllib
 
                 with candidate.open("rb") as fh:
                     data = tomllib.load(fh)

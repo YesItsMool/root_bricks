@@ -1,0 +1,35 @@
+# {{ project_name }} — Frontend (React + Vite)
+
+{{ description }}
+
+## Run
+
+```bash
+npm install
+npm run dev        # http://localhost:{{ frontend_port }}
+```
+
+The dev server proxies `/api` to {{ api_base_url | default('http://localhost:8000') }}, so start the backend
+first (see `../backend/README.md`).
+
+## Build
+
+```bash
+npm run build      # static output in dist/
+npm run preview    # serve the production build locally
+```
+
+`VITE_API_URL` is read at build time: set it to the public API origin, or
+leave it empty when the frontend and API share an origin (the Docker nginx
+image proxies `/api` to the backend container).
+
+## Layout
+
+| Path | Responsibility |
+| --- | --- |
+| `src/main.jsx` | React root mount |
+| `src/App.jsx` | Page state: loading, error, items, add/delete |
+| `src/api/client.js` | Typed fetch wrapper with server error messages |
+| `src/components/ItemList.jsx` | Item rendering + empty state |
+| `src/components/ItemForm.jsx` | Add-item form with client-side validation |
+| `src/styles.css` | All styling (no framework) |

@@ -1,0 +1,61 @@
+"""Root and health endpoints for load balancers, Docker and humans."""
+
+from __future__ import annotations
+
+from django.conf import settings
+from django.db import connection
+from django.http import HttpRequest, JsonResponse
+
+from config import __version__
+from items import services
+
+
+def _method_not_allowed() -> JsonResponse:
+    response = JsonResponse({"detail": "method not allowed"}, status=405)
+    response.headers["Allow"] = "GET"
+    return response
+
+
+def root(request: HttpRequest) -> JsonResponse:
+    """Index pointing at the API surface."""
+    if request.method != "GET":
+        return _method_not_allowed()
+    return JsonResponse(
+        {
+            "project": settings.PROJECT_NAME,
+            "status": "ok",
+            "health": "/api/health",
+            "items": "/api/items",
+            "admin": "/admin/",
+        }
+    )
+
+
+def health(request: HttpRequest) -> JsonResponse:
+    """Liveness: the process is up and routing requests."""
+    if request.method != "GET":
+        return _method_not_allowed()
+    return JsonResponse(
+        {
+            "status": "ok",
+            "project": settings.PROJECT_NAME,
+            "environment": settings.ENVIRONMENT,
+            "version": __version__,
+        }
+    )
+
+
+def readiness(request: HttpRequest) -> JsonResponse:
+    """Readiness: the database answers and items are countable."""
+    if request.method != "GET":
+        return _method_not_allowed()
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+            cursor.fetchone()
+        items = services.count_items()
+    except Exception:
+        return JsonResponse(
+            {"status": "not ready", "detail": "database unavailable"}, status=503
+        )
+    return JsonResponse({"status": "ready", "items": items})

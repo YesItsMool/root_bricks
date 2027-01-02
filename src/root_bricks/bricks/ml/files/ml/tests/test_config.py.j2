@@ -1,0 +1,104 @@
+"""Tests for configuration loading, fallback YAML parsing, and validation."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from ml_pipeline.config import TrainConfig, _parse_simple_yaml, load_config
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+
+def test_default_yaml_config_loads() -> None:
+    cfg = load_config(PROJECT_ROOT / "configs" / "train.yaml")
+    assert cfg.task == "{{ ml_task }}"
+    assert cfg.seed == {{ ml_seed }}
+    assert cfg.n_samples >= 20
+    assert cfg.n_features >= 1
+    assert 0.05 <= cfg.test_size <= 0.5
+    assert cfg.backend in ("auto", "stdlib", "sklearn")
+
+
+def test_simple_yaml_fallback_parser() -> None:
+    yaml_text = """
+# comment line
+task: regression # trailing comment
+seed: 7
+n_samples: 120
+test_size: 0.2
+artifact_dir: "out/models #1"
+min_score: null
+hyperparams:
+  learning_rate: 0.05
+  max_iter: 150
+  l2_reg: 0.02
+  alpha: 0.5
+"""
+    parsed = _parse_simple_yaml(yaml_text)
+    cfg = TrainConfig.from_dict(parsed)
+    assert cfg.task == "regression"
+    assert cfg.seed == 7
+    assert cfg.n_samples == 120
+    assert cfg.test_size == 0.2
+    assert cfg.artifact_dir == "out/models #1"
+    assert cfg.min_score is None
+    assert cfg.learning_rate == 0.05
+    assert cfg.max_iter == 150
+    assert cfg.l2_reg == 0.02
+    assert cfg.alpha == 0.5
+
+
+def test_json_config_roundtrip(tmp_path: Path) -> None:
+    original = TrainConfig(
+        task="classification",
+        seed=99,
+        n_samples=80,
+        n_features=4,
+        test_size=0.25,
+        backend="stdlib",
+        min_score=0.7,
+    )
+    config_file = tmp_path / "train.json"
+    config_file.write_text(json.dumps(original.to_dict()), encoding="utf-8", newline="\n")
+    loaded = load_config(config_file)
+    assert loaded == original
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"task": "clustering"},
+        {"backend": "unknown"},
+        {"seed": -1},
+        {"seed": True},
+        {"n_samples": 10},
+        {"n_features": 0},
+        {"test_size": 0.9},
+        {"learning_rate": 0.0},
+        {"max_iter": 0},
+        {"l2_reg": -0.1},
+        {"alpha": -1.0},
+        {"artifact_dir": "   "},
+        {"task": "classification", "min_score": 1.5},
+        {"task": "regression", "min_score": 1.2},
+    ],
+)
+def test_invalid_config_raises(kwargs: dict[str, object]) -> None:
+    with pytest.raises(ValueError):
+        TrainConfig(**kwargs)  # type: ignore[arg-type]
+
+
+def test_unknown_keys_and_missing_file(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="unknown configuration keys"):
+        TrainConfig.from_dict({"typo_key": 123})
+    with pytest.raises(ValueError, match="unknown hyperparams keys"):
+        TrainConfig.from_dict({"hyperparams": {"bad_param": 1.0}})
+    with pytest.raises(FileNotFoundError):
+        load_config(tmp_path / "missing.yaml")
+    bad_ext = tmp_path / "config.ini"
+    bad_ext.write_text("task=classification\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="unsupported config extension"):
+        load_config(bad_ext)

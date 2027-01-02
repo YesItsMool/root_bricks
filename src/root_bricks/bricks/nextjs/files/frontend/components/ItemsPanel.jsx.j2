@@ -1,0 +1,128 @@
+"use client";
+
+// Interactive items UI (client component): owns loading / error / items
+// state and talks to the backend through lib/api.js. Explicit loading,
+// error and empty states — the UI never assumes the API is up.
+import { useCallback, useEffect, useState } from "react";
+
+import ItemForm from "@/components/ItemForm";
+import ItemList from "@/components/ItemList";
+import { createItem, deleteItem, listItems } from "@/lib/api";
+
+export default function ItemsPanel() {
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [search, setSearch] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [deletingId, setDeletingId] = useState(null);
+
+  const load = useCallback(async (query) => {
+    setLoading(true);
+    try {
+      setItems(await listItems(query));
+      setError("");
+    } catch (loadError) {
+      setError(loadError.message);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    load("");
+  }, [load]);
+
+  async function handleSearch(event) {
+    event.preventDefault();
+    await load(search.trim());
+  }
+
+  async function handleCreate(payload) {
+    setSubmitting(true);
+    try {
+      const created = await createItem(payload);
+      setItems((current) => [...current, created]);
+      setError("");
+      return true;
+    } catch (createError) {
+      setError(createError.message);
+      return false;
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleDelete(item) {
+    setDeletingId(item.id);
+    try {
+      await deleteItem(item.id);
+      setItems((current) => current.filter((entry) => entry.id !== item.id));
+      setError("");
+    } catch (deleteError) {
+      setError(deleteError.message);
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
+  return (
+    <>
+      <section className="panel">
+        <h2>Add an item</h2>
+        <ItemForm onCreate={handleCreate} submitting={submitting} />
+      </section>
+
+      <section className="panel">
+        <div className="panel-heading">
+          <h2>Items</h2>
+          <form className="search-form" onSubmit={handleSearch}>
+            <input
+              type="search"
+              value={search}
+              placeholder="Search items…"
+              aria-label="Search items"
+              onChange={(event) => setSearch(event.target.value)}
+            />
+            <button type="submit" className="button">
+              Search
+            </button>
+            <button
+              type="button"
+              className="button"
+              onClick={() => {
+                setSearch("");
+                load("");
+              }}
+            >
+              Reset
+            </button>
+          </form>
+        </div>
+
+        {error ? (
+          <div className="error-banner" role="alert">
+            <span>{error}</span>
+            <button
+              type="button"
+              className="button"
+              onClick={() => load(search.trim())}
+            >
+              Retry
+            </button>
+          </div>
+        ) : null}
+
+        {loading ? (
+          <p className="loading-state">Loading items…</p>
+        ) : (
+          <ItemList
+            items={items}
+            onDelete={handleDelete}
+            deletingId={deletingId}
+          />
+        )}
+      </section>
+    </>
+  );
+}

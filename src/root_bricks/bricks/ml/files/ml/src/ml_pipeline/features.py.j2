@@ -1,0 +1,129 @@
+"""Zero-variance-safe tabular feature scaling with JSON serialization."""
+
+from __future__ import annotations
+
+import math
+from typing import Any
+
+_MIN_STD = 1e-12
+
+
+def validate_matrix(
+    rows: Any,
+    *,
+    expected_features: int | None = None,
+) -> list[list[float]]:
+    """Validate and coerce a 2D numeric matrix into finite Python floats."""
+    if not isinstance(rows, (list, tuple)) or len(rows) == 0:
+        raise ValueError("feature matrix must be a non-empty list of rows")
+    parsed: list[list[float]] = []
+    width: int | None = expected_features
+    for row_idx, row in enumerate(rows):
+        if not isinstance(row, (list, tuple)) or len(row) == 0:
+            raise ValueError(f"row {row_idx} must be a non-empty sequence of numbers")
+        if width is None:
+            width = len(row)
+        elif len(row) != width:
+            raise ValueError(
+                f"row {row_idx} has {len(row)} features, expected {width}"
+            )
+        numeric_row: list[float] = []
+        for col_idx, val in enumerate(row):
+            if isinstance(val, bool) or not isinstance(val, (int, float)):
+                raise ValueError(
+                    f"value at ({row_idx}, {col_idx}) must be numeric, got {val!r}"
+                )
+            fval = float(val)
+            if not math.isfinite(fval):
+                raise ValueError(f"value at ({row_idx}, {col_idx}) must be finite")
+            numeric_row.append(fval)
+        parsed.append(numeric_row)
+    return parsed
+
+
+class StandardScaler:
+    """Standardize numeric features to zero mean and unit variance.
+
+    Constant (zero-variance) columns receive ``scale = 1.0`` so they map to
+    ``0.0`` without division-by-zero errors.
+    """
+
+    def __init__(self) -> None:
+        self.mean_: list[float] | None = None
+        self.scale_: list[float] | None = None
+        self.n_features_: int | None = None
+
+    def fit(self, features: list[list[float]]) -> StandardScaler:
+        """Compute per-feature mean and standard deviation from training rows."""
+        matrix = validate_matrix(features)
+        n_rows = len(matrix)
+        n_features = len(matrix[0])
+
+        means = [
+            sum(row[col] for row in matrix) / n_rows for col in range(n_features)
+        ]
+        scales: list[float] = []
+        for col in range(n_features):
+            mean = means[col]
+            variance = sum((row[col] - mean) ** 2 for row in matrix) / n_rows
+            std = math.sqrt(variance)
+            scales.append(1.0 if std <= _MIN_STD else std)
+
+        self.mean_ = means
+        self.scale_ = scales
+        self.n_features_ = n_features
+        return self
+
+    def transform(self, features: list[list[float]]) -> list[list[float]]:
+        """Apply fitted scaling parameters to ``features``."""
+        if self.mean_ is None or self.scale_ is None or self.n_features_ is None:
+            raise ValueError("StandardScaler must be fitted before calling transform")
+        matrix = validate_matrix(features, expected_features=self.n_features_)
+        return [
+            [
+                (row[col] - self.mean_[col]) / self.scale_[col]
+                for col in range(self.n_features_)
+            ]
+            for row in matrix
+        ]
+
+    def fit_transform(self, features: list[list[float]]) -> list[list[float]]:
+        """Fit on ``features`` and return the scaled matrix."""
+        return self.fit(features).transform(features)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize fitted parameters into a JSON-compatible dictionary."""
+        if self.mean_ is None or self.scale_ is None or self.n_features_ is None:
+            raise ValueError("StandardScaler must be fitted before serialization")
+        return {
+            "n_features": self.n_features_,
+            "mean": [float(v) for v in self.mean_],
+            "scale": [float(v) for v in self.scale_],
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> StandardScaler:
+        """Restore a fitted ``StandardScaler`` from serialized parameters."""
+        if not isinstance(data, dict):
+            raise ValueError("scaler payload must be a mapping")
+        n_features = data.get("n_features")
+        mean = data.get("mean")
+        scale = data.get("scale")
+        if isinstance(n_features, bool) or not isinstance(n_features, int) or n_features < 1:
+            raise ValueError("scaler n_features must be a positive integer")
+        if not isinstance(mean, list) or not isinstance(scale, list):
+            raise ValueError("scaler mean and scale must be lists")
+        if len(mean) != n_features or len(scale) != n_features:
+            raise ValueError("scaler mean/scale length must equal n_features")
+        mean_vals = [float(v) for v in mean]
+        scale_vals = [float(v) for v in scale]
+        if any(not math.isfinite(v) for v in mean_vals):
+            raise ValueError("scaler mean values must be finite")
+        if any(not math.isfinite(v) or v <= 0.0 for v in scale_vals):
+            raise ValueError("scaler scale values must be finite and > 0")
+
+        scaler = cls()
+        scaler.n_features_ = n_features
+        scaler.mean_ = mean_vals
+        scaler.scale_ = scale_vals
+        return scaler

@@ -1,0 +1,377 @@
+"""Atomic local JSON model registry with SHA-256 artifact integrity checks.
+
+AI-tool guidance:
+- Validate model names with Windows filename rules before creating files or
+  registry entries (no reserved device names, forbidden characters, or trailing
+  dots/spaces).
+- Call ``verify_artifact()`` (or ``get_latest(..., verify_integrity=True)``)
+  before serving a promoted artifact in production.
+- Never commit large binary model artifacts into git; keep ``registry_dir``
+  artifacts in ignored storage or object storage.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import tempfile
+import threading
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+__all__ = [
+    "PROMOTION_STAGES",
+    "SCHEMA_VERSION",
+    "VALID_STAGES",
+    "IntegrityError",
+    "ModelMetadata",
+    "ModelRegistry",
+    "compute_sha256",
+    "validate_model_name",
+]
+
+SCHEMA_VERSION = 1
+VALID_STAGES: tuple[str, ...] = ("none", "staging", "production", "archived")
+PROMOTION_STAGES: tuple[str, ...] = ("staging", "production", "archived")
+
+_INVALID_WIN_CHARS_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+_RESERVED_WIN_NAMES = frozenset(
+    {
+        "CON",
+        "PRN",
+        "AUX",
+        "NUL",
+        *(f"COM{i}" for i in range(1, 10)),
+        *(f"LPT{i}" for i in range(1, 10)),
+    }
+)
+_HASH_CHUNK_SIZE = 65536
+
+
+class IntegrityError(ValueError):
+    """Raised when a registered model artifact fails SHA-256 verification."""
+
+
+def _utc_timestamp() -> str:
+    """Return a compact, colon-free UTC timestamp (``%Y%m%dT%H%M%SZ``)."""
+    return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+
+
+def validate_model_name(name: str) -> str:
+    """Validate that a model name is safe across Windows, macOS, and Linux."""
+    if not isinstance(name, str) or not name:
+        raise ValueError("Model name must be a non-empty string")
+    if name != name.strip() or name.endswith("."):
+        raise ValueError(
+            f"Invalid model name {name!r}: cannot have leading/trailing spaces or trailing dots"
+        )
+    if ".." in name or "/" in name or "\\" in name:
+        raise ValueError(
+            f"Invalid model name {name!r}: path separators and '..' are not allowed"
+        )
+    if _INVALID_WIN_CHARS_RE.search(name):
+        raise ValueError(
+            f"Invalid model name {name!r}: contains forbidden Windows filename characters"
+        )
+    stem = name.split(".", 1)[0].upper()
+    if stem in _RESERVED_WIN_NAMES:
+        raise ValueError(
+            f"Invalid model name {name!r}: {stem!r} is a reserved Windows device name"
+        )
+    return name
+
+
+def compute_sha256(path: str | Path) -> tuple[str, int]:
+    """Compute ``(hex_sha256, size_bytes)`` by streaming ``path``."""
+    target = Path(path)
+    if not target.is_file():
+        raise FileNotFoundError(f"Artifact file not found: {target}")
+    digest = hashlib.sha256()
+    total_bytes = 0
+    with target.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(_HASH_CHUNK_SIZE), b""):
+            digest.update(chunk)
+            total_bytes += len(chunk)
+    return digest.hexdigest(), total_bytes
+
+
+def _atomic_write_json(target: Path, payload: Mapping[str, Any]) -> None:
+    """Write UTF-8 LF JSON atomically using temp file + fsync + ``os.replace``."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            newline="\n",
+            dir=target.parent,
+            prefix=f".{target.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as handle:
+            tmp_path = Path(handle.name)
+            json.dump(payload, handle, indent=2, sort_keys=True, ensure_ascii=False)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_path, target)
+    except Exception:
+        if tmp_path is not None and tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+        raise
+
+
+@dataclass
+class ModelMetadata:
+    """Metadata record for a single registered model version."""
+
+    name: str
+    version: int
+    stage: str
+    artifact_path: str
+    artifact_sha256: str
+    artifact_size_bytes: int
+    created_at: str
+    updated_at: str
+    run_id: str | None = None
+    description: str = ""
+    metrics: dict[str, float] = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize model version metadata to a JSON-safe dictionary."""
+        return {
+            "name": self.name,
+            "version": self.version,
+            "stage": self.stage,
+            "artifact_path": self.artifact_path,
+            "artifact_sha256": self.artifact_sha256,
+            "artifact_size_bytes": self.artifact_size_bytes,
+            "created_at": self.created_at,
+            "updated_at": self.updated_at,
+            "run_id": self.run_id,
+            "description": self.description,
+            "metrics": dict(self.metrics),
+            "metadata": dict(self.metadata),
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> ModelMetadata:
+        """Deserialize :class:`ModelMetadata` from a JSON object."""
+        return cls(
+            name=str(data["name"]),
+            version=int(data["version"]),
+            stage=str(data["stage"]),
+            artifact_path=str(data["artifact_path"]),
+            artifact_sha256=str(data["artifact_sha256"]),
+            artifact_size_bytes=int(data["artifact_size_bytes"]),
+            created_at=str(data["created_at"]),
+            updated_at=str(data["updated_at"]),
+            run_id=None if data.get("run_id") is None else str(data["run_id"]),
+            description=str(data.get("description", "")),
+            metrics={str(k): float(v) for k, v in (data.get("metrics") or {}).items()},
+            metadata=dict(data.get("metadata") or {}),
+        )
+
+
+class ModelRegistry:
+    """File-backed atomic JSON model registry (stdlib only).
+
+    Stores all model versions inside ``<registry_dir>/registry.json`` with
+    UTF-8 LF encoding and atomic replacement on every write.
+    """
+
+    def __init__(self, registry_dir: str | Path) -> None:
+        self.registry_dir = Path(registry_dir)
+        self.registry_dir.mkdir(parents=True, exist_ok=True)
+        self.index_path = self.registry_dir / "registry.json"
+        self._lock = threading.Lock()
+
+    def _load_index(self) -> dict[str, list[ModelMetadata]]:
+        if not self.index_path.is_file():
+            return {}
+        raw = json.loads(self.index_path.read_text(encoding="utf-8"))
+        models_raw = raw.get("models")
+        if not isinstance(models_raw, Mapping):
+            raise ValueError(f"Invalid registry manifest format in {self.index_path}")
+        models: dict[str, list[ModelMetadata]] = {}
+        for name, entries in models_raw.items():
+            if not isinstance(entries, list):
+                raise ValueError(
+                    f"Invalid versions list for model {name!r} in {self.index_path}"
+                )
+            models[str(name)] = sorted(
+                (ModelMetadata.from_dict(item) for item in entries),
+                key=lambda item: item.version,
+            )
+        return models
+
+    def _save_index(self, models: Mapping[str, list[ModelMetadata]]) -> None:
+        payload = {
+            "schema_version": SCHEMA_VERSION,
+            "updated_at": _utc_timestamp(),
+            "models": {
+                name: [item.to_dict() for item in sorted(versions, key=lambda v: v.version)]
+                for name, versions in sorted(models.items())
+            },
+        }
+        _atomic_write_json(self.index_path, payload)
+
+    def register(
+        self,
+        name: str,
+        artifact_path: str | Path,
+        *,
+        run_id: str | None = None,
+        description: str = "",
+        metrics: Mapping[str, float] | None = None,
+        metadata: Mapping[str, Any] | None = None,
+        copy_artifact: bool = False,
+    ) -> ModelMetadata:
+        """Register a new monotonically versioned artifact for ``name``."""
+        validated = validate_model_name(name)
+        source = Path(artifact_path).expanduser().resolve()
+        sha256, size_bytes = compute_sha256(source)
+
+        with self._lock:
+            models = self._load_index()
+            for existing in models:
+                if existing.lower() == validated.lower() and existing != validated:
+                    raise ValueError(
+                        f"Model name {validated!r} collides case-insensitively with "
+                        f"existing model {existing!r}"
+                    )
+            versions = models.get(validated, [])
+            next_version = 1 if not versions else versions[-1].version + 1
+
+            stored_path = source
+            if copy_artifact:
+                blobs_dir = self.registry_dir / "blobs"
+                blobs_dir.mkdir(parents=True, exist_ok=True)
+                dest_name = f"{validated}-v{next_version}-{sha256[:12]}{source.suffix}"
+                dest = blobs_dir / dest_name
+                shutil.copy2(source, dest)
+                stored_path = dest.resolve()
+
+            now = _utc_timestamp()
+            record = ModelMetadata(
+                name=validated,
+                version=next_version,
+                stage="none",
+                artifact_path=stored_path.as_posix(),
+                artifact_sha256=sha256,
+                artifact_size_bytes=size_bytes,
+                created_at=now,
+                updated_at=now,
+                run_id=run_id,
+                description=description,
+                metrics={str(k): float(v) for k, v in (metrics or {}).items()},
+                metadata=dict(metadata or {}),
+            )
+            versions.append(record)
+            models[validated] = versions
+            self._save_index(models)
+            return record
+
+    def list_models(self) -> list[str]:
+        """Return sorted registered model names."""
+        with self._lock:
+            return sorted(self._load_index())
+
+    def list_versions(self, name: str) -> list[ModelMetadata]:
+        """Return all registered versions of ``name``, ascending by version."""
+        validated = validate_model_name(name)
+        with self._lock:
+            return list(self._load_index().get(validated, []))
+
+    def get_version(self, name: str, version: int) -> ModelMetadata:
+        """Fetch a specific model version or raise :class:`KeyError`."""
+        validated = validate_model_name(name)
+        with self._lock:
+            versions = self._load_index().get(validated, [])
+        for record in versions:
+            if record.version == version:
+                return record
+        raise KeyError(f"Model {validated!r} version {version} not found")
+
+    def promote(self, name: str, version: int, stage: str) -> ModelMetadata:
+        """Promote ``name`` version ``version`` to ``staging|production|archived``.
+
+        Promoting a version to ``production`` automatically transitions any
+        previously ``production`` version of the same model to ``archived``.
+        """
+        validated = validate_model_name(name)
+        normalized_stage = stage.strip().lower()
+        if normalized_stage not in PROMOTION_STAGES:
+            raise ValueError(
+                f"Invalid promotion stage {stage!r}; must be one of {PROMOTION_STAGES}"
+            )
+        with self._lock:
+            models = self._load_index()
+            versions = models.get(validated)
+            if not versions:
+                raise KeyError(f"Model {validated!r} not found")
+            target: ModelMetadata | None = None
+            for item in versions:
+                if item.version == version:
+                    target = item
+                    break
+            if target is None:
+                raise KeyError(f"Model {validated!r} version {version} not found")
+            now = _utc_timestamp()
+            if normalized_stage == "production":
+                for item in versions:
+                    if item.version != version and item.stage == "production":
+                        item.stage = "archived"
+                        item.updated_at = now
+            target.stage = normalized_stage
+            target.updated_at = now
+            self._save_index(models)
+            return target
+
+    def get_latest(
+        self,
+        name: str,
+        stage: str | None = None,
+        *,
+        verify_integrity: bool = False,
+    ) -> ModelMetadata | None:
+        """Return the highest version for ``name`` (optionally filtered by ``stage``)."""
+        validated = validate_model_name(name)
+        target_stage: str | None = None
+        if stage is not None:
+            target_stage = stage.strip().lower()
+            if target_stage not in VALID_STAGES:
+                raise ValueError(
+                    f"Invalid stage filter {stage!r}; must be one of {VALID_STAGES}"
+                )
+        with self._lock:
+            versions = self._load_index().get(validated, [])
+        if target_stage is not None:
+            versions = [item for item in versions if item.stage == target_stage]
+        if not versions:
+            return None
+        latest = max(versions, key=lambda item: item.version)
+        if verify_integrity:
+            self._verify_record(latest)
+        return latest
+
+    @staticmethod
+    def _verify_record(record: ModelMetadata) -> bool:
+        actual_sha256, _ = compute_sha256(record.artifact_path)
+        if actual_sha256 != record.artifact_sha256:
+            raise IntegrityError(
+                f"SHA-256 mismatch for {record.name!r} v{record.version}: "
+                f"expected {record.artifact_sha256}, got {actual_sha256}"
+            )
+        return True
+
+    def verify_artifact(self, name: str, version: int) -> bool:
+        """Verify the SHA-256 digest of a registered model artifact."""
+        return self._verify_record(self.get_version(name, version))

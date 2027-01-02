@@ -1,0 +1,82 @@
+[brick]
+name = "fastapi"
+version = "1.0.0"
+category = "backend"
+description = "Layered FastAPI backend with items CRUD, pydantic-settings config, CORS and tests."
+requires = ["base"]
+conflicts = []
+provides = ["backend", "python", "api"]
+exclusive = ["backend"]
+tags = ["api", "python", "fastapi", "rest"]
+
+[[variables]]
+name = "backend_port"
+type = "int"
+default = 8000
+prompt = "Backend port"
+description = "Port the FastAPI backend listens on."
+minimum = 1
+maximum = 65535
+
+[[variables]]
+name = "python_version"
+type = "str"
+default = "3.12"
+prompt = "Python version"
+description = "Python version used in Docker and CI."
+
+[[conditional]]
+path = "backend/app/repositories/sqlite_items.py"
+when = "'sqlite' in bricks"
+
+[[conditional]]
+path = "backend/tests/test_sqlite_repository.py"
+when = "'sqlite' in bricks"
+
+[[conditional]]
+path = "backend/app/repositories/sqlalchemy_items.py"
+when = "'postgres' in bricks or 'mysql' in bricks"
+
+[[conditional]]
+path = "backend/tests/test_sqlalchemy_repository.py"
+when = "'postgres' in bricks or 'mysql' in bricks"
+
+[[conditional]]
+path = "backend/app/core/cache.py"
+when = "'redis' in bricks"
+
+[[conditional]]
+path = "backend/tests/test_cache.py"
+when = "'redis' in bricks"
+
+[[conditional]]
+path = "backend/app/api/routes/ml.py"
+when = "'ml' in bricks"
+
+[[conditional]]
+path = "backend/tests/test_ml_route.py"
+when = "'ml' in bricks"
+
+[[conditional]]
+path = "backend/app/api/routes/dl.py"
+when = "'pytorch' in bricks"
+
+[[conditional]]
+path = "backend/tests/test_dl_route.py"
+when = "'pytorch' in bricks"
+
+[[conditional]]
+path = "backend/app/api/routes/mlops.py"
+when = "'mlops' in bricks"
+
+[[conditional]]
+path = "backend/tests/test_mlops_route.py"
+when = "'mlops' in bricks"
+
+[[conditional]]
+path = "backend/app/api/routes/rag.py"
+when = "'ai-rag' in bricks"
+
+[[conditional]]
+path = "backend/tests/test_rag_route.py"
+when = "'ai-rag' in bricks"

@@ -1,6 +1,6 @@
 # root_bricks
 
-> Cross-platform Python CLI (v0.2.0, GPL-3.0-or-later) that scaffolds complete, linked starter projects on Windows, macOS, and Linux (Python 3.10+, only runtime dependency: `jinja2>=3.0.0`). Zero remote hooks, zero secrets, Windows-safe project names.
+> Cross-platform Python CLI (v0.3.0, GPL-3.0-or-later) that composes 21 bricks and 24 linked presets (full-stack web, SQL/NoSQL/Redis, Docker/CI/testing, plus orthogonal `ml`, `pytorch`, `mlops`, and `ai-rag` bricks) on Windows, macOS, and Linux (Python 3.10+, runtime deps: `jinja2>=3.0.0`, `pyyaml>=6.0`, `tomli>=2.0` on `<3.11`). Zero default-on hooks, zero secrets, Windows-safe names.
 
 Install from [PyPI](https://pypi.org/project/root-bricks/) (works with `pip`, `pipx`, and `uv`):
 
@@ -10,37 +10,33 @@ pip install root-bricks
 # Or: pipx install root-bricks
 ```
 
-Quick use: `root-bricks list`, `root-bricks doctor`, `root-bricks create mern my-shop --git`, `root-bricks validate my-shop`.
+Quick use: `root-bricks list`, `root-bricks doctor`, `root-bricks create my-app --preset ai-rag-fullstack --yes`, `root-bricks add mlops -C my-ml-app`, `root-bricks explain --preset mern --format mermaid`, `root-bricks schema all`, `root-bricks validate my-app`.
 
 ## Documentation
 
-- [Live Documentation Website](https://yesitsmool.github.io/root_bricks/): Interactive guide with OS install tabs, live search, dark/light theme, all 9 templates, diagrams, and screenshots.
-- [Full LLM Reference (llms-full.txt)](https://yesitsmool.github.io/root_bricks/llms-full.txt): Single-file complete Markdown knowledge base for LLMs and RAG crawlers.
-- [Complete Manual PDF (14 pages)](https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-v0.2.0-Complete-Manual.pdf): Website-style printable manual covering every command, template, safety rule, CI/CD, and FAQ.
-- [Quick Reference PDF (2 pages)](https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-v0.2.0-Quick-Reference.pdf): Printable cheat sheet.
+- [Live Documentation Website](https://yesitsmool.github.io/root_bricks/): Interactive guide with OS install tabs, live search, dark/light theme, diagrams, and screenshots (manual PDFs below cover `v0.2.0`).
+- [Full LLM Reference (llms-full.txt)](https://yesitsmool.github.io/root_bricks/llms-full.txt): Single-file Markdown reference.
+- [v0.2.0 Complete Manual PDF (14 pages)](https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-v0.2.0-Complete-Manual.pdf): Printable guide covering the 9 v2 templates, safety rules, CI/CD, and FAQ.
+- [v0.2.0 Quick Reference PDF (2 pages)](https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-v0.2.0-Quick-Reference.pdf): Printable cheat sheet.
 - [Per-OS Usage Guide](https://github.com/YesItsMool/root_bricks/blob/main/docs/USAGE.md): Windows PowerShell, macOS, and Linux setup and troubleshooting.
+- [CHANGELOG](https://github.com/YesItsMool/root_bricks/blob/main/CHANGELOG.md): Full `v0.3.0` release notes.
 
 ## AI Agent Integration
 
 - [AGENTS.md](https://github.com/YesItsMool/root_bricks/blob/main/AGENTS.md): Universal instructions for ChatGPT/Codex, Gemini CLI, Claude Code, DeepSeek coding agents, Cursor, and Copilot.
-- [SKILL.md](https://github.com/YesItsMool/root_bricks/blob/main/skills/root-bricks/SKILL.md): Reusable Agent Skill teaching coding agents to run `doctor` -> `create --dry-run` -> `create` -> `validate`.
+- [SKILL.md](https://github.com/YesItsMool/root_bricks/blob/main/skills/root-bricks/SKILL.md): Reusable Agent Skill (`doctor` -> `create --dry-run` -> `create` -> `validate`).
 - [CLAUDE.md](https://github.com/YesItsMool/root_bricks/blob/main/CLAUDE.md): Claude Code instructions.
 - [GEMINI.md](https://github.com/YesItsMool/root_bricks/blob/main/GEMINI.md): Gemini CLI & Code Assist instructions.
 
-## Built-in Templates (9)
+## Key Bricks (21) & Presets (24)
 
-- `mern`: Linked Express API (`:5000`, CORS, `/api/health`) + React/Vite frontend (`:5173`)
-- `python-package`: Installable `src`-layout Python package + `pytest`
-- `fastapi`: FastAPI service + `/health` + tests
-- `flask`: Flask app factory + `/health` + tests
-- `express`: Standalone Express.js API (`:3000`)
-- `react-vite`: React + Vite SPA (`:5173`)
-- `ml`: ML / data-science project layout (`data/`, `notebooks/`, `src/`, `models/`, `reports/`)
-- `cli-tool`: Installable Python CLI with console script entry point
-- `static-site`: Plain HTML/CSS/JS site (zero build step)
+- **Web & DB:** `fastapi`, `express`, `django`, `flask`, `nestjs`, `react-vite`, `nextjs`, `vue`, `postgres`, `mongodb`, `mysql`, `sqlite`, `redis`, `docker`, `github-actions-ci`, `testing`
+- **Orthogonal ML / DL / MLOps / AI:** `ml` (`ml_pipeline`), `pytorch` (`dl_trainer`), `mlops` (`mlops_kit`), `ai-rag` (`rag_engine`)
+- **Featured presets:** `mern`, `fastapi-react-postgres`, `django-react-postgres`, `flask-react`, `nestjs-nextjs`, `nestjs-vue`, `ml-pipeline`, `pytorch-starter`, `mlops-platform`, `mlops-api`, `ai-rag-api`, `ai-rag-fullstack`
+- **v2 templates (9):** `mern`, `python-package`, `fastapi`, `flask`, `express`, `react-vite`, `ml`, `cli-tool`, `static-site`
 
 ## Releases & Verification
 
-- [GitHub Repository](https://github.com/YesItsMool/root_bricks): Public GPL-3.0-or-later repository with 12/12 passing CI matrix (`ubuntu-latest`, `windows-latest`, `macos-latest` × Python 3.10–3.13, 222 tests).
-- [Latest Release v0.2.0](https://github.com/YesItsMool/root_bricks/releases/tag/v0.2.0): Wheel, sdist, screenshots, and PDF manual set.
-- [Security Policy](https://github.com/YesItsMool/root_bricks/blob/main/SECURITY.md): Private vulnerability reporting and zero-remote-hook design guarantees.
+- [GitHub Repository](https://github.com/YesItsMool/root_bricks): Public GPL-3.0-or-later repository with 13/13 passing CI matrix (`ubuntu-latest`, `windows-latest`, `macos-latest` × Python 3.10–3.13 + Tier-2 `generated-apps-real`, 604 passed + 58 real-deps generated-app tests).
+- [Latest Release](https://github.com/YesItsMool/root_bricks/releases/latest): Wheel, sdist, and SHA-256 checksums.
+- [Security Policy](https://github.com/YesItsMool/root_bricks/blob/main/SECURITY.md): Private vulnerability reporting and safety guarantees.

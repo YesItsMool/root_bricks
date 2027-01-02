@@ -1,0 +1,91 @@
+"""Item business rules.
+
+Services raise domain errors; the HTTP layer maps them to status codes.
+Keeping rules here means they are testable without HTTP and reusable from
+a management command or worker later.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from django.db import IntegrityError, transaction
+from django.db.models import Q
+
+from items.models import Item
+
+
+class ItemNotFoundError(Exception):
+    """Raised when an item id does not exist."""
+
+    def __init__(self, item_id: int) -> None:
+        super().__init__(f"item {item_id} not found")
+        self.item_id = item_id
+
+
+class DuplicateItemError(Exception):
+    """Raised when an item name is already taken (case-insensitive)."""
+
+    def __init__(self, name: str) -> None:
+        super().__init__(f"an item named {name!r} already exists")
+        self.name = name
+
+
+def list_items(
+    *, query: str | None = None, limit: int = 50, offset: int = 0
+) -> list[Item]:
+    """List items ordered by id, with optional search and paging."""
+    items = Item.objects.all()
+    if query and query.strip():
+        needle = query.strip()
+        items = items.filter(
+            Q(name__icontains=needle) | Q(description__icontains=needle)
+        )
+    return list(items[offset : offset + limit])
+
+
+def get_item(item_id: int) -> Item:
+    """Fetch one item or raise :class:`ItemNotFoundError`."""
+    try:
+        return Item.objects.get(id=item_id)
+    except Item.DoesNotExist:
+        raise ItemNotFoundError(item_id) from None
+
+
+def create_item(data: dict[str, Any]) -> Item:
+    """Create an item from validated data; duplicate names raise 409s."""
+    if Item.objects.filter(name__iexact=data["name"]).exists():
+        raise DuplicateItemError(data["name"])
+    try:
+        with transaction.atomic():
+            return Item.objects.create(**data)
+    except IntegrityError:
+        # Lost a race against the case-insensitive unique constraint.
+        raise DuplicateItemError(data["name"]) from None
+
+
+def update_item(item_id: int, data: dict[str, Any]) -> Item:
+    """Apply validated partial updates to an existing item."""
+    item = get_item(item_id)
+    if "name" in data and data["name"].casefold() != item.name.casefold():
+        clash = Item.objects.filter(name__iexact=data["name"]).exclude(id=item.id)
+        if clash.exists():
+            raise DuplicateItemError(data["name"])
+    for field, value in data.items():
+        setattr(item, field, value)
+    try:
+        with transaction.atomic():
+            item.save(update_fields=[*data, "updated_at"])
+    except IntegrityError:
+        raise DuplicateItemError(data.get("name", item.name)) from None
+    return item
+
+
+def delete_item(item_id: int) -> None:
+    """Delete an item or raise :class:`ItemNotFoundError`."""
+    get_item(item_id).delete()
+
+
+def count_items() -> int:
+    """Total number of items (readiness reporting)."""
+    return Item.objects.count()

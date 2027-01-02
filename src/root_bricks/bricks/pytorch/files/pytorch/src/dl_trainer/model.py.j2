@@ -1,0 +1,62 @@
+"""Starter neural network specification and builder."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import asdict, dataclass
+from typing import Any
+
+from .compat import require_torch
+
+
+def _positive_int(name: str, value: Any) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError(f"{name} must be a positive integer, got {value!r}")
+    return value
+
+
+@dataclass(frozen=True)
+class ModelSpec:
+    """Architecture parameters for the starter MLP classifier."""
+
+    input_dim: int = 8
+    hidden_dim: int = 32
+    output_dim: int = 2
+
+    def __post_init__(self) -> None:
+        _positive_int("input_dim", self.input_dim)
+        _positive_int("hidden_dim", self.hidden_dim)
+        _positive_int("output_dim", self.output_dim)
+
+    def to_dict(self) -> dict[str, int]:
+        """Return a JSON-serializable spec dictionary."""
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> ModelSpec:
+        """Reconstruct and validate a :class:`ModelSpec` from a mapping."""
+        if not isinstance(data, Mapping):
+            raise ValueError("model_spec must be a mapping")
+        expected = {"input_dim", "hidden_dim", "output_dim"}
+        missing = sorted(expected - set(data.keys()))
+        extra = sorted(set(data.keys()) - expected)
+        if missing:
+            raise ValueError(f"model_spec missing keys: {', '.join(missing)}")
+        if extra:
+            raise ValueError(f"model_spec unexpected keys: {', '.join(extra)}")
+        return cls(
+            input_dim=data["input_dim"],
+            hidden_dim=data["hidden_dim"],
+            output_dim=data["output_dim"],
+        )
+
+
+def build_mlp(spec: ModelSpec) -> Any:
+    """Build a compact two-layer MLP returning ``torch.nn.Module``."""
+    torch = require_torch()
+    nn = torch.nn
+    return nn.Sequential(
+        nn.Linear(spec.input_dim, spec.hidden_dim),
+        nn.ReLU(),
+        nn.Linear(spec.hidden_dim, spec.output_dim),
+    )

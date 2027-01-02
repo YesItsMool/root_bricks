@@ -1,0 +1,21 @@
+import { Module } from '@nestjs/common';
+
+import { ItemsController } from './items.controller';
+{% if 'mongodb' in bricks %}import { ItemsRepository } from './items.repository';
+{% else %}import { ItemsRepository, MemoryItemsRepository } from './items.repository';
+{% endif %}
+{% if 'mongodb' in bricks %}import { MongooseItemsRepository } from './mongoose-items.repository';
+{% endif %}import { ItemsService } from './items.service';
+
+@Module({
+  controllers: [ItemsController],
+  providers: [
+    ItemsService,
+{% if 'mongodb' in bricks %}    // mongodb brick selected: real MongoDB persistence.
+    { provide: ItemsRepository, useClass: MongooseItemsRepository },
+{% else %}    // No database brick: in-memory store (add mongodb to persist).
+    { provide: ItemsRepository, useClass: MemoryItemsRepository },
+{% endif %}  ],
+  exports: [ItemsService],
+})
+export class ItemsModule {}

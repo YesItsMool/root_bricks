@@ -1,0 +1,121 @@
+// Unit tests for the items business rules. The service is constructed
+// directly over the in-memory repository — no Nest container, no HTTP,
+// no database. Run with `npm test`.
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
+
+import { QueryItemsDto } from './dto/query-items.dto';
+import { MemoryItemsRepository } from './items.repository';
+import { ItemsService } from './items.service';
+
+function query(overrides: Partial<QueryItemsDto> = {}): QueryItemsDto {
+  return Object.assign(new QueryItemsDto(), overrides);
+}
+
+describe('ItemsService', () => {
+  let service: ItemsService;
+
+  beforeEach(async () => {
+    service = new ItemsService(new MemoryItemsRepository());
+    await service.reset({ seed: false });
+  });
+
+  it('creates an item with defaults and fetches it back', async () => {
+    const created = await service.create({ name: 'Keyboard' });
+    expect(created.id).toBe(1);
+    expect(created.name).toBe('Keyboard');
+    expect(created.description).toBe('');
+    expect(created.quantity).toBe(0);
+    expect(created.created_at).toBe(created.updated_at);
+    expect(await service.get(created.id)).toEqual(created);
+    expect(await service.list(query())).toHaveLength(1);
+  });
+
+  it('trims names and descriptions on create', async () => {
+    const created = await service.create({
+      name: '  Mouse  ',
+      description: '  Wireless  ',
+      quantity: 3,
+    });
+    expect(created.name).toBe('Mouse');
+    expect(created.description).toBe('Wireless');
+    expect(created.quantity).toBe(3);
+  });
+
+  it('rejects duplicate names case-insensitively with 409', async () => {
+    await service.create({ name: 'Monitor' });
+    await expect(service.create({ name: 'monitor' })).rejects.toThrow(
+      ConflictException,
+    );
+    await expect(service.create({ name: ' MONITOR ' })).rejects.toThrow(
+      /already exists/,
+    );
+  });
+
+  it('throws NotFoundException for a missing item', async () => {
+{% if 'mongodb' in bricks %}    const missingId = '507f1f77bcf86cd799439011';
+{% else %}    const missingId = 999;
+{% endif %}    await expect(service.get(missingId)).rejects.toThrow(NotFoundException);
+    await expect(service.get(missingId)).rejects.toThrow(
+      `item ${missingId} not found`,
+    );
+    await expect(service.remove(missingId)).rejects.toThrow(
+      NotFoundException,
+    );
+  });
+
+  it('searches by name/description and paginates', async () => {
+    await service.create({ name: 'Red keyboard', quantity: 1 });
+    await service.create({
+      name: 'Blue mouse',
+      description: 'Pairs with a keyboard',
+    });
+    await service.create({ name: 'Green cable' });
+
+    const found = await service.list(query({ q: 'KEYBOARD' }));
+    expect(found.map((item) => item.name)).toEqual([
+      'Red keyboard',
+      'Blue mouse',
+    ]);
+
+    const page = await service.list(query({ limit: 2, offset: 1 }));
+    expect(page.map((item) => item.name)).toEqual(['Blue mouse', 'Green cable']);
+    expect(await service.list(query({ limit: 1 }))).toHaveLength(1);
+  });
+
+  it('updates fields and rejects renaming onto another item', async () => {
+    const first = await service.create({ name: 'Desk' });
+    const second = await service.create({ name: 'Chair', quantity: 2 });
+
+    const updated = await service.update(second.id, { quantity: 10 });
+    expect(updated.quantity).toBe(10);
+    expect(updated.name).toBe('Chair');
+
+    const renamed = await service.update(second.id, { name: 'chair' });
+    expect(renamed.name).toBe('chair');
+
+    await expect(service.update(first.id, { name: 'CHAIR' })).rejects.toThrow(
+      ConflictException,
+    );
+  });
+
+  it('rejects an update with no fields', async () => {
+    const created = await service.create({ name: 'Lamp' });
+    await expect(service.update(created.id, {})).rejects.toThrow(
+      BadRequestException,
+    );
+    await expect(service.update(created.id, {})).rejects.toThrow(
+      'provide at least one field to update',
+    );
+  });
+
+  it('deletes an item', async () => {
+    const created = await service.create({ name: 'Shelf' });
+    await service.remove(created.id);
+    expect(await service.count()).toBe(0);
+    await expect(service.get(created.id)).rejects.toThrow(NotFoundException);
+  });
+});

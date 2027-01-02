@@ -1,0 +1,60 @@
+// API client for the backend items resource.
+//
+// VITE_API_URL is baked in at build time. When it is empty the app calls
+// same-origin /api, which Vite proxies in development and nginx proxies in
+// the Docker image. Server error messages (FastAPI `detail`, Express
+// `detail`) are surfaced verbatim so users see the real reason.
+
+const API_BASE = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
+
+export class ApiError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function request(path, options = {}) {
+  let response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      headers: { "content-type": "application/json" },
+      ...options,
+    });
+  } catch {
+    throw new ApiError(
+      0,
+      "Could not reach the backend. Is it running on {{ api_base_url | default('http://localhost:8000') }}?",
+    );
+  }
+  if (response.status === 204) return null;
+  const body = await response.json().catch(() => null);
+  if (!response.ok) {
+    const detail =
+      body && typeof body.detail === "string"
+        ? body.detail
+        : `Request failed with status ${response.status}`;
+    throw new ApiError(response.status, detail);
+  }
+  return body;
+}
+
+export function listItems(query = "") {
+  const suffix = query ? `?q=${encodeURIComponent(query)}` : "";
+  return request(`/api/items${suffix}`);
+}
+
+export function createItem({ name, description, quantity }) {
+  return request("/api/items", {
+    method: "POST",
+    body: JSON.stringify({ name, description, quantity }),
+  });
+}
+
+export function deleteItem(id) {
+  return request(`/api/items/${id}`, { method: "DELETE" });
+}
+
+export function checkHealth() {
+  return request("/api/health");
+}

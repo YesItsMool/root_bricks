@@ -1,0 +1,66 @@
+[brick]
+name = "ai-rag"
+version = "1.0.0"
+category = "ai"
+description = "Provider-agnostic AI/RAG pipeline supporting OpenAI, Gemini, Anthropic, Ollama and an offline mock provider, with chunking, retrieval, prompt templates and eval harness."
+requires = ["base"]
+conflicts = []
+provides = ["ai", "rag", "llm", "python"]
+exclusive = []
+tags = ["ai", "rag", "llm", "openai", "gemini", "anthropic", "ollama", "python"]
+
+[[variables]]
+name = "python_version"
+type = "str"
+default = "3.12"
+prompt = "Python version"
+description = "Python version used in Docker and CI."
+
+[[variables]]
+name = "ai_provider"
+type = "choice"
+default = "mock"
+choices = ["mock", "openai", "gemini", "anthropic", "ollama"]
+prompt = "AI provider"
+description = "Default LLM provider used by the RAG pipeline (mock runs offline with no keys)."
+
+[[variables]]
+name = "ai_model"
+type = "str"
+default = ""
+prompt = "AI model"
+description = "Optional model override; empty uses each provider's built-in default model."
+
+[[variables]]
+name = "ollama_base_url"
+type = "str"
+default = "http://localhost:11434"
+prompt = "Ollama base URL"
+description = "Base URL of a local or remote Ollama server."
+
+[[variables]]
+name = "ai_chunk_size"
+type = "int"
+default = 500
+minimum = 50
+maximum = 8000
+prompt = "Chunk size"
+description = "Maximum character length of each document chunk."
+
+[[variables]]
+name = "ai_chunk_overlap"
+type = "int"
+default = 80
+minimum = 0
+maximum = 2000
+prompt = "Chunk overlap"
+description = "Character overlap between consecutive chunks (must be less than chunk size)."
+
+[[variables]]
+name = "ai_top_k"
+type = "int"
+default = 3
+minimum = 1
+maximum = 50
+prompt = "Top-K chunks"
+description = "Default number of retrieved chunks supplied to the prompt."

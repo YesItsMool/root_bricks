@@ -1,0 +1,26 @@
+[brick]
+name = "redis"
+version = "1.0.0"
+category = "database"
+description = "Redis cache with REDIS_URL wiring and a cache-aside seam (graceful fallback without a server)."
+requires = ["base"]
+conflicts = []
+provides = ["cache", "redis"]
+exclusive = ["cache"]
+tags = ["cache", "redis", "database"]
+
+[[variables]]
+name = "redis_url"
+type = "str"
+default = "redis://localhost:6379/0"
+prompt = "Redis URL"
+description = "Redis connection URL (REDIS_URL). Empty disables the cache client."
+
+[[variables]]
+name = "redis_cache_ttl"
+type = "int"
+default = 60
+prompt = "Cache TTL (seconds)"
+description = "TTL for cached item lists (REDIS_CACHE_TTL)."
+minimum = 1
+maximum = 3600

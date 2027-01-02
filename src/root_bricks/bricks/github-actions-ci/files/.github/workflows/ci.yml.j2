@@ -1,0 +1,436 @@
+# {{ project_name }} CI — one job per selected layer.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: {% raw %}${{ github.workflow }}-${{ github.ref }}{% endraw %}
+
+  cancel-in-progress: true
+
+jobs:
+  repo-check:
+    name: Repository check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: List project layout
+        run: ls -la
+{% if 'fastapi' in bricks %}
+  backend:
+    name: Backend (FastAPI)
+    runs-on: ubuntu-latest
+{% if 'postgres' in bricks or 'mysql' in bricks or 'redis' in bricks %}    services:
+{% if 'postgres' in bricks %}      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: "{{ project_slug }}"
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U app"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+{% endif %}{% if 'mysql' in bricks %}      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: "{{ package_name }}"
+          MYSQL_USER: app
+          MYSQL_PASSWORD: app
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h localhost -u app -papp"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+{% endif %}{% if 'redis' in bricks %}      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+{% endif %}{% endif %}    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "{{ python_version }}"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest httpx ruff
+      - name: Lint
+        run: ruff check app tests
+      - name: Test
+{% if 'postgres' in bricks or 'mysql' in bricks or 'redis' in bricks %}        env:
+{% if 'postgres' in bricks %}          DATABASE_URL: "postgresql://app:app@127.0.0.1:5432/{{ project_slug }}"
+{% endif %}{% if 'mysql' in bricks %}          DATABASE_URL: "mysql://app:app@127.0.0.1:3306/{{ package_name }}"
+{% endif %}{% if 'redis' in bricks %}          REDIS_URL: redis://127.0.0.1:6379/0
+{% endif %}{% endif %}        run: python -m pytest -q
+{% endif %}{% if 'django' in bricks %}
+  backend:
+    name: Backend (Django)
+    runs-on: ubuntu-latest
+{% if 'mysql' in bricks %}    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: "{{ package_name }}"
+          MYSQL_USER: app
+          MYSQL_PASSWORD: app
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h localhost -u app -papp"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+{% endif %}    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "{{ python_version }}"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt ruff
+      - name: Lint
+        run: ruff check config items tests manage.py
+      - name: Migration check
+        run: python manage.py makemigrations --check --dry-run
+      - name: Test
+{% if 'mysql' in bricks %}        env:
+          # Root so the test runner may create the test database.
+          DATABASE_URL: "mysql://root:root@127.0.0.1:3306/{{ package_name }}"
+{% endif %}        run: python manage.py test
+{% endif %}{% if 'flask' in bricks %}
+  backend:
+    name: Backend (Flask)
+    runs-on: ubuntu-latest
+{% if 'postgres' in bricks or 'mysql' in bricks %}    services:
+{% if 'postgres' in bricks %}      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: "{{ project_slug }}"
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U app"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+{% endif %}{% if 'mysql' in bricks %}      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: "{{ package_name }}"
+          MYSQL_USER: app
+          MYSQL_PASSWORD: app
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h localhost -u app -papp"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+{% endif %}{% endif %}    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "{{ python_version }}"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest ruff
+      - name: Lint
+        run: ruff check app tests wsgi.py
+      - name: Test
+{% if 'postgres' in bricks %}        env:
+          DATABASE_URL: "postgresql://app:app@127.0.0.1:5432/{{ project_slug }}"
+{% endif %}{% if 'mysql' in bricks %}        env:
+          DATABASE_URL: "mysql://app:app@127.0.0.1:3306/{{ package_name }}"
+{% endif %}        run: python -m pytest -q
+{% endif %}{% if 'express' in bricks %}
+  backend:
+    name: Backend (Express)
+    runs-on: ubuntu-latest
+{% if 'mongodb' in bricks or 'postgres' in bricks or 'mysql' in bricks %}    services:
+{% if 'postgres' in bricks %}      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: {{ project_slug }}
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U app"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+{% endif %}{% if 'mysql' in bricks %}      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: {{ package_name }}
+          MYSQL_USER: app
+          MYSQL_PASSWORD: app
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h localhost -u app -papp"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+{% endif %}{% if 'mongodb' in bricks %}      mongodb:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 })'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+{% endif %}{% endif %}    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "{% if 'sqlite' in bricks %}22{% else %}{{ node_version }}{% endif %}"
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Syntax check
+        run: |
+          find src tests -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: Test
+{% if 'mongodb' in bricks %}        env:
+          MONGODB_URI_TEST: "mongodb://127.0.0.1:27017/{{ package_name }}_test"
+{% elif 'postgres' in bricks %}        env:
+          DATABASE_URL_TEST: "postgresql://app:app@127.0.0.1:5432/{{ project_slug }}"
+{% elif 'mysql' in bricks %}        env:
+          DATABASE_URL_TEST: "mysql://app:app@127.0.0.1:3306/{{ package_name }}"
+{% endif %}        run: npm test
+{% endif %}{% if 'nestjs' in bricks %}
+  backend:
+    name: Backend (NestJS)
+    runs-on: ubuntu-latest
+{% if 'mongodb' in bricks %}    services:
+      mongodb:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 })'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+{% endif %}    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "{{ node_version }}"
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Typecheck
+        run: npx tsc --noEmit -p tsconfig.json
+      - name: Unit tests
+        run: npm test
+      - name: End-to-end tests
+{% if 'mongodb' in bricks %}        env:
+          MONGODB_URI_TEST: "mongodb://127.0.0.1:27017/{{ package_name }}_test"
+{% endif %}        run: npm run test:e2e
+      - name: Build
+        run: npm run build
+{% endif %}{% if 'react-vite' in bricks %}
+  frontend:
+    name: Frontend (React + Vite)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "{{ node_version }}"
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build
+        env:
+          VITE_API_URL: "{{ api_base_url | default('http://localhost:8000') }}"
+        run: npm run build
+{% endif %}{% if 'nextjs' in bricks %}
+  frontend:
+    name: Frontend (Next.js)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "{{ node_version }}"
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Test
+        run: npm test
+      - name: Build
+        env:
+          NEXT_PUBLIC_API_URL: "{{ api_base_url | default('http://localhost:3001') }}"
+        run: npm run build
+{% endif %}{% if 'vue' in bricks %}
+  frontend:
+    name: Frontend (Vue 3 + Vite)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "{{ node_version }}"
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Test
+        run: npm test
+      - name: Build
+        env:
+          VITE_API_URL: "{{ api_base_url | default('http://localhost:3000') }}"
+        run: npm run build
+{% endif %}{% if 'ml' in bricks %}
+  ml:
+    name: ML pipeline
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ml
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "{{ python_version }}"
+          cache: pip
+          cache-dependency-path: ml/pyproject.toml
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Lint
+        run: ruff check src tests
+      - name: Test
+        run: python -m pytest -q
+{% endif %}{% if 'pytorch' in bricks %}
+  pytorch:
+    name: PyTorch starter
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: pytorch
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "{{ python_version }}"
+          cache: pip
+          cache-dependency-path: pytorch/pyproject.toml
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Lint
+        run: ruff check src tests
+      - name: Test
+        run: python -m pytest -q
+{% endif %}{% if 'mlops' in bricks %}
+  mlops:
+    name: MLOps toolkit
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mlops
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "{{ python_version }}"
+          cache: pip
+          cache-dependency-path: mlops/pyproject.toml
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Lint
+        run: ruff check src tests
+      - name: Test
+        run: python -m pytest -q
+{% endif %}{% if 'ai-rag' in bricks %}
+  ai-rag:
+    name: AI / RAG engine
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ai-rag
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "{{ python_version }}"
+          cache: pip
+          cache-dependency-path: ai-rag/pyproject.toml
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Lint
+        run: ruff check src tests
+      - name: Test
+        env:
+          AI_PROVIDER: mock
+        run: python -m pytest -q
+{% endif %}{% if 'docker' in bricks %}
+  docker:
+    name: Docker Compose config
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate compose file
+        run: docker compose config --quiet
+{% endif %}

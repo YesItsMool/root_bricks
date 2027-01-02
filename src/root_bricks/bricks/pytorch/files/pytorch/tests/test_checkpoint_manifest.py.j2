@@ -1,0 +1,130 @@
+"""Offline tests for checkpoint manifests, tamper detection, and config loading."""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pytest
+
+from dl_trainer.checkpoint import (
+    load_manifest,
+    make_artifact_stem,
+    save_manifest,
+    verify_manifest,
+)
+from dl_trainer.config import TrainingConfig, _parse_simple_yaml, load_config
+
+
+def test_make_artifact_stem_has_no_colons_and_sanitizes_windows_names() -> None:
+    ts = datetime(2027, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
+    stem = make_artifact_stem('bad:name<with>*chars? ', timestamp=ts)
+    assert ":" not in stem
+    assert stem.endswith("20270102T030405Z")
+    for forbidden in '<>:"/\\|?*':
+        assert forbidden not in stem
+
+    reserved = make_artifact_stem("CON", timestamp=ts)
+    assert reserved == "artifact-CON-20270102T030405Z"
+
+
+def test_manifest_save_load_verify_and_lf_encoding(tmp_path: Path) -> None:
+    stem = make_artifact_stem("unit", timestamp=datetime(2027, 1, 2, 3, 4, 5, tzinfo=timezone.utc))
+    artifact = tmp_path / f"{stem}.bin"
+    artifact.write_bytes(b"deterministic-checkpoint-bytes")
+
+    manifest_path = save_manifest(
+        artifact,
+        config=TrainingConfig().to_dict(),
+        model_spec={"input_dim": 8, "hidden_dim": 32, "output_dim": 2},
+        metrics={"final_loss": 0.42},
+        device="cpu",
+        torch_version=None,
+    )
+    raw = manifest_path.read_bytes()
+    assert b"\r\n" not in raw
+    assert raw.endswith(b"\n")
+
+    loaded = load_manifest(manifest_path)
+    assert loaded.artifact_filename == artifact.name
+    assert ":" not in loaded.created_at_utc
+    assert loaded.metrics["final_loss"] == pytest.approx(0.42)
+
+    ok, reason = verify_manifest(artifact, manifest_path)
+    assert ok is True
+    assert reason == "ok"
+
+
+def test_manifest_detects_tampering_and_missing_files(tmp_path: Path) -> None:
+    artifact = tmp_path / "model-20270102T030405Z.pt"
+    artifact.write_bytes(b"original-weights")
+    manifest_path = save_manifest(
+        artifact,
+        config=TrainingConfig().to_dict(),
+        model_spec={"input_dim": 4, "hidden_dim": 8, "output_dim": 2},
+        metrics={"final_loss": 1.0},
+        device="cpu",
+    )
+
+    artifact.write_bytes(b"tampered-weights")
+    ok, reason = verify_manifest(artifact, manifest_path)
+    assert ok is False
+    assert "sha256" in reason
+
+    artifact.write_bytes(b"longer-tampered-weights")
+    ok, reason = verify_manifest(artifact, manifest_path)
+    assert ok is False
+    assert "size" in reason
+
+    renamed = tmp_path / "other-20270102T030405Z.pt"
+    renamed.write_bytes(b"original-weights")
+    ok, reason = verify_manifest(renamed, manifest_path)
+    assert ok is False
+    assert "filename" in reason
+
+    ok, reason = verify_manifest(tmp_path / "missing.pt", manifest_path)
+    assert ok is False
+    assert "missing" in reason
+
+    ok, reason = verify_manifest(artifact, tmp_path / "missing.manifest.json")
+    assert ok is False
+    assert "missing" in reason
+
+
+def test_load_default_yaml_and_simple_parser() -> None:
+    cfg_path = Path(__file__).resolve().parent.parent / "configs" / "train.yaml"
+    cfg = load_config(cfg_path)
+    assert cfg.device == "{{ pytorch_device }}"
+    assert cfg.seed == {{ pytorch_seed }}
+    assert cfg.epochs == {{ pytorch_epochs }}
+    assert cfg.num_workers == 0
+
+    parsed = _parse_simple_yaml(cfg_path.read_text(encoding="utf-8"))
+    assert TrainingConfig.from_dict(parsed) == cfg
+
+
+def test_load_json_config_and_validation(tmp_path: Path) -> None:
+    json_path = tmp_path / "train.json"
+    json_path.write_text(
+        json.dumps({"device": "cpu", "seed": 11, "epochs": 2, "lr": 0.01}),
+        encoding="utf-8",
+    )
+    cfg = load_config(json_path)
+    assert cfg.device == "cpu"
+    assert cfg.seed == 11
+    assert cfg.epochs == 2
+    assert cfg.lr == pytest.approx(0.01)
+
+    with pytest.raises(ValueError, match="Unknown configuration keys"):
+        TrainingConfig.from_dict({"bogus_key": 1})
+    with pytest.raises(ValueError, match="device"):
+        TrainingConfig(device="invalid")
+    with pytest.raises(ValueError, match="seed"):
+        TrainingConfig(seed=-5)
+    with pytest.raises(ValueError, match="epochs"):
+        TrainingConfig(epochs=0)
+    with pytest.raises(ValueError, match="lr"):
+        TrainingConfig(lr=float("nan"))
+    with pytest.raises(ValueError, match="num_workers"):
+        TrainingConfig(num_workers=-1)

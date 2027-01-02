@@ -1,0 +1,25 @@
+# {{ project_name }} — Classical ML pipeline (Debian slim, CPU default).
+# Build context is the project root (see docker-compose.yml).
+FROM python:{{ python_version }}-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PYTHONPATH=/app/src
+
+WORKDIR /app
+
+# Dependencies first so code changes reuse this layer (stdlib runs offline).
+COPY ml/requirements.txt ./requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY ml/pyproject.toml ml/README.md ./
+COPY ml/src ./src
+COPY ml/configs ./configs
+
+RUN mkdir -p /app/artifacts \
+    && useradd --create-home appuser \
+    && chown -R appuser /app
+USER appuser
+
+CMD ["python", "-m", "ml_pipeline.train", "--config", "configs/train.yaml"]

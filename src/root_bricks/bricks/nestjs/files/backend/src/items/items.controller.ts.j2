@@ -1,0 +1,58 @@
+// Items CRUD endpoints. Thin HTTP layer over the items service.
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+{% if 'mongodb' not in bricks %}  ParseIntPipe,
+{% endif %}  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
+
+import { CreateItemDto } from './dto/create-item.dto';
+import { QueryItemsDto } from './dto/query-items.dto';
+import { UpdateItemDto } from './dto/update-item.dto';
+import { Item } from './entities/item.entity';
+import { ItemsService } from './items.service';
+
+@Controller('api/items')
+export class ItemsController {
+  constructor(private readonly items: ItemsService) {}
+
+  @Get()
+  list(@Query() query: QueryItemsDto): Promise<Item[]> {
+    return this.items.list(query);
+  }
+
+  @Post()
+  @HttpCode(HttpStatus.CREATED)
+  create(@Body() dto: CreateItemDto): Promise<Item> {
+    return this.items.create(dto);
+  }
+
+  @Get(':id')
+{% if 'mongodb' in bricks %}  get(@Param('id') id: string): Promise<Item> {
+{% else %}  get(@Param('id', ParseIntPipe) id: number): Promise<Item> {
+{% endif %}    return this.items.get(id);
+  }
+
+  @Patch(':id')
+  update(
+{% if 'mongodb' in bricks %}    @Param('id') id: string,
+{% else %}    @Param('id', ParseIntPipe) id: number,
+{% endif %}    @Body() dto: UpdateItemDto,
+  ): Promise<Item> {
+    return this.items.update(id, dto);
+  }
+
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+{% if 'mongodb' in bricks %}  remove(@Param('id') id: string): Promise<void> {
+{% else %}  remove(@Param('id', ParseIntPipe) id: number): Promise<void> {
+{% endif %}    return this.items.remove(id);
+  }
+}
