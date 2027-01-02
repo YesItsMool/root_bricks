@@ -1,6 +1,8 @@
 # root_bricks
 
 [![CI](https://github.com/YesItsMool/root_bricks/actions/workflows/python-package.yml/badge.svg)](https://github.com/YesItsMool/root_bricks/actions/workflows/python-package.yml)
+[![PyPI](https://img.shields.io/pypi/v/root-bricks)](https://pypi.org/project/root-bricks/)
+[![Python](https://img.shields.io/pypi/pyversions/root-bricks)](https://pypi.org/project/root-bricks/)
 [![Docs](https://img.shields.io/badge/Docs-GitHub%20Pages-2563eb)](https://yesitsmool.github.io/root_bricks/)
 [![Release](https://img.shields.io/github/v/release/YesItsMool/root_bricks)](https://github.com/YesItsMool/root_bricks/releases/latest)
 [![License: GPL v3+](https://img.shields.io/badge/License-GPLv3%2B-blue.svg)](LICENSE)
@@ -13,6 +15,7 @@ licence, `.env.example`, tests and exact run steps - no template hunting,
 no wiring ports and API URLs by hand.
 
 > Status: beta (0.2.0). Built by Mulchand Chandravanshi.
+> **[PyPI](https://pypi.org/project/root-bricks/)** &bull;
 > **[Live Docs Website](https://yesitsmool.github.io/root_bricks/)** &bull;
 > **[Complete Manual PDF (14 pages)](https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-v0.2.0-Complete-Manual.pdf)** &bull;
 > **[Quick Reference PDF (2 pages)](https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-v0.2.0-Quick-Reference.pdf)**
@@ -20,12 +23,12 @@ no wiring ports and API URLs by hand.
 ## Quick start
 
 ```bash
-# Install the latest release directly from GitHub
-pip install https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-0.2.0-py3-none-any.whl
+# Install from PyPI
+pip install root-bricks
 
 # Or isolated via pipx / uv:
-# pipx install git+https://github.com/YesItsMool/root_bricks.git@v0.2.0
-# uv tool install git+https://github.com/YesItsMool/root_bricks.git@v0.2.0
+# pipx install root-bricks
+# uv tool install root-bricks   (or run directly: uvx root-bricks list)
 
 root-bricks list               # see templates
 root-bricks create mern my-shop --git
@@ -34,8 +37,7 @@ cd my-shop
 
 Windows PowerShell, macOS and Linux are all supported; see
 [docs/USAGE.md](docs/USAGE.md) or the [live docs site](https://yesitsmool.github.io/root_bricks/)
-for per-OS install and run instructions (PyPI Trusted Publishing is configured
-in CI and will go live once the maintainer's PyPI account verification clears).
+for per-OS install and run instructions.
 
 ## Screenshots
 
@@ -147,4 +149,7 @@ and verify with `root-bricks validate`. Never pass `--force` without asking.
 
 ## Licence
 
-GNU General Public License v3 - see [LICENSE](LICENSE).
+The `root_bricks` CLI itself is licensed under GNU General Public License v3
+or later (`GPL-3.0-or-later`) - see [LICENSE](LICENSE). Generated projects
+use whatever license you choose via `--license` (`MIT`, `Apache-2.0`,
+`GPL-3.0`, or `none`).

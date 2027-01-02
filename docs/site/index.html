@@ -28,7 +28,7 @@
   "softwareVersion": "0.2.0",
   "license": "https://www.gnu.org/licenses/gpl-3.0.html",
   "url": "https://yesitsmool.github.io/root_bricks/",
-  "downloadUrl": "https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-0.2.0-py3-none-any.whl",
+  "downloadUrl": "https://pypi.org/project/root-bricks/",
   "codeRepository": "https://github.com/YesItsMool/root_bricks",
   "description": "Cross-platform Python CLI to scaffold complete, linked full-stack starter projects (MERN, FastAPI, Flask, Express, React+Vite, Python package, CLI tool, ML, static site) with zero remote hooks.",
   "author": { "@type": "Person", "name": "Mulchand Chandravanshi" }
@@ -231,12 +231,13 @@ footer {
     <section class="hero" id="intro">
       <div class="hero-badges">
         <span class="pill pill-sky">Beta v0.2.0</span>
+        <span class="pill pill-green">Live on PyPI</span>
         <span class="pill pill-green">12/12 CI Passing (Linux &bull; Windows &bull; macOS)</span>
         <span class="pill pill-sky">GPL-3.0-or-later</span>
       </div>
       <h1>One command, a complete project — frontend &amp; backend already linked.</h1>
       <p>Scaffold ready-to-run projects across Windows, macOS, and Linux with matching ports, CORS, <code>.env.example</code> placeholders, tests, license, and <code>.root-bricks.json</code> answers file. Zero remote hooks.</p>
-      <div class="codewrap"><button class="copybtn" onclick="copyCode(this)">Copy</button><pre>pip install https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-0.2.0-py3-none-any.whl
+      <div class="codewrap"><button class="copybtn" onclick="copyCode(this)">Copy</button><pre>pip install root-bricks
 root-bricks list
 root-bricks create mern my-shop --git</pre></div>
       <div class="stats">
@@ -258,7 +259,7 @@ root-bricks create mern my-shop --git</pre></div>
       </div>
     </section>
 
-    <section id="install" class="searchable" data-q="install windows powershell macos linux pipx uv wheel doctor">
+    <section id="install" class="searchable" data-q="install windows powershell macos linux pipx uv uvx pypi wheel doctor">
       <h2>Installation (Windows, macOS &amp; Linux)</h2>
       <p>Requires Python 3.10+. Runtime dependency: <code>jinja2&gt;=3.0.0</code> only.</p>
       <div class="tabs">
@@ -266,20 +267,20 @@ root-bricks create mern my-shop --git</pre></div>
         <button class="tab" onclick="openTab('mac',this)">macOS</button>
         <button class="tab" onclick="openTab('lin',this)">Linux</button>
       </div>
-      <div id="win" class="tabpanel active codewrap"><button class="copybtn" onclick="copyCode(this)">Copy</button><pre>py -m pip install --user https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-0.2.0-py3-none-any.whl
-# Or with uv / pipx:
-# uv tool install git+https://github.com/YesItsMool/root_bricks.git@v0.2.0
+      <div id="win" class="tabpanel active codewrap"><button class="copybtn" onclick="copyCode(this)">Copy</button><pre>py -m pip install --user root-bricks
+# Or isolated: pipx install root-bricks
+# Or without installing: uvx root-bricks list
 root-bricks --version
 root-bricks doctor</pre></div>
-      <div id="mac" class="tabpanel codewrap"><button class="copybtn" onclick="copyCode(this)">Copy</button><pre>python3 -m pip install --user https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-0.2.0-py3-none-any.whl
-# Or isolated: pipx install git+https://github.com/YesItsMool/root_bricks.git@v0.2.0
-# Or with uv:  uv tool install git+https://github.com/YesItsMool/root_bricks.git@v0.2.0
+      <div id="mac" class="tabpanel codewrap"><button class="copybtn" onclick="copyCode(this)">Copy</button><pre>python3 -m pip install --user root-bricks
+# Or isolated: pipx install root-bricks
+# Or without installing: uvx root-bricks list
 root-bricks doctor</pre></div>
-      <div id="lin" class="tabpanel codewrap"><button class="copybtn" onclick="copyCode(this)">Copy</button><pre>python3 -m pip install --user https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-0.2.0-py3-none-any.whl
-# Or isolated: pipx install git+https://github.com/YesItsMool/root_bricks.git@v0.2.0
-# Or with uv:  uv tool install git+https://github.com/YesItsMool/root_bricks.git@v0.2.0
+      <div id="lin" class="tabpanel codewrap"><button class="copybtn" onclick="copyCode(this)">Copy</button><pre>python3 -m pip install --user root-bricks
+# Or isolated: pipx install root-bricks
+# Or without installing: uvx root-bricks list
 root-bricks doctor</pre></div>
-      <div class="callout">PyPI Trusted Publishing (OIDC) is pre-configured in CI. Until the maintainer's PyPI account verification clears, install directly from the public GitHub Release wheel or <code>git+https://github.com/YesItsMool/root_bricks.git@v0.2.0</code>.</div>
+      <div class="callout">Published live on <a href="https://pypi.org/project/root-bricks/">PyPI</a> via GitHub Actions Trusted Publishing (OIDC). Release wheels, sdist, and SHA-256 checksums are also mirrored on <a href="https://github.com/YesItsMool/root_bricks/releases/tag/v0.2.0">GitHub Releases</a>.</div>
       <img class="shot" loading="lazy" src="https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/01-cli-overview.png" alt="root_bricks CLI overview showing version, list, and doctor">
       <div class="cap">Real captured output from the released v0.2.0 wheel.</div>
     </section>
@@ -666,13 +667,13 @@ js/main.js</pre>
           <tr><td><code>Node templates fail to start</code></td><td>Run <code>root-bricks doctor</code>; Node.js/npm is required only for JS templates.</td></tr>
         </tbody>
       </table></div>
-      <p>Licensed under <strong>GNU General Public License v3.0 or later (<code>GPL-3.0-or-later</code>)</strong>. Copyright (C) 2024–2026 Mulchand Chandravanshi &amp; Harshit Sahu. Source: <a href="https://github.com/YesItsMool/root_bricks">github.com/YesItsMool/root_bricks</a>.</p>
+      <p>The <code>root_bricks</code> CLI is licensed under <strong>GNU General Public License v3.0 or later (<code>GPL-3.0-or-later</code>)</strong>; generated projects use whatever license you pick via <code>--license</code> (<code>MIT</code>, <code>Apache-2.0</code>, <code>GPL-3.0</code>, or <code>none</code>). Copyright (C) 2024–2026 Mulchand Chandravanshi &amp; Harshit Sahu. Source: <a href="https://github.com/YesItsMool/root_bricks">github.com/YesItsMool/root_bricks</a>.</p>
     </section>
   </main>
 </div>
 
 <footer>
-  root_bricks v0.2.0 &bull; <a href="https://github.com/YesItsMool/root_bricks">GitHub</a> &bull; <a href="https://github.com/YesItsMool/root_bricks/releases/tag/v0.2.0">Releases</a> &bull; <a href="https://github.com/YesItsMool/root_bricks/issues">Issues</a> &bull; GPL-3.0-or-later
+  root_bricks v0.2.0 &bull; <a href="https://pypi.org/project/root-bricks/">PyPI</a> &bull; <a href="https://github.com/YesItsMool/root_bricks">GitHub</a> &bull; <a href="https://github.com/YesItsMool/root_bricks/releases/tag/v0.2.0">Releases</a> &bull; <a href="https://github.com/YesItsMool/root_bricks/issues">Issues</a> &bull; GPL-3.0-or-later
 </footer>
 
 <script>

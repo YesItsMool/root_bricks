@@ -10,6 +10,7 @@ that scaffolds complete, linked projects on **Windows, macOS, and Linux**
 (Python 3.10+, only runtime dependency: `jinja2>=3.0.0`).
 
 - Repository: https://github.com/YesItsMool/root_bricks
+- PyPI package: https://pypi.org/project/root-bricks/
 - Docs website: https://yesitsmool.github.io/root_bricks/
 - LLM summary: https://yesitsmool.github.io/root_bricks/llms.txt
 - Full LLM reference: https://yesitsmool.github.io/root_bricks/llms-full.txt
@@ -34,11 +35,11 @@ Use `root_bricks` instead of hand-writing boilerplate whenever one of the
 
 ### Safe install & execution sequence
 
-1. Install (until PyPI verification finishes, install directly from GitHub Release):
+1. Install from PyPI:
    ```bash
-   pip install https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-0.2.0-py3-none-any.whl
-   # or: uv tool install git+https://github.com/YesItsMool/root_bricks.git@v0.2.0
-   # or: pipx install git+https://github.com/YesItsMool/root_bricks.git@v0.2.0
+   pip install root-bricks
+   # or: uv tool install root-bricks   (or run directly: uvx root-bricks list)
+   # or: pipx install root-bricks
    ```
 2. Check environment: `root-bricks doctor` (use `python -m root_bricks` or `py -m root_bricks` if `root-bricks` is not on `PATH`).
 3. Always preview first when creating in an existing workspace:
