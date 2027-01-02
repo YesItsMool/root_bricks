@@ -3,6 +3,76 @@
 All notable changes to root_bricks. Format follows
 [Keep a Changelog](https://keepachangelog.com/); versions follow SemVer.
 
+## [0.3.0] - 2027-01-02
+
+First stable release of the composable **bricks** platform (superseding
+`v0.2.0` while keeping v2 templates and legacy commands compatible).
+Includes all Wave 1 foundation, Wave 2 web/database persistence wiring, and
+Wave 3A orthogonal ML/DL/MLOps/AI bricks plus advanced CLI tooling.
+
+### Added
+- **21 composable bricks & 24 linked presets**, including 4 new strictly
+  orthogonal AI/ML bricks (each requires only `base`, owns a disjoint
+  top-level directory, runs offline with stdlib defaults, and includes
+  AI-tool guidance comments):
+  - `ml` (`ml_pipeline`): synthetic tabular data, scaling/features,
+    JSON-only estimator (no pickle), train/eval/predict CLI, `ML_TASK` /
+    `ML_SEED` env overrides.
+  - `pytorch` (`dl_trainer`): CPU/CUDA/MPS auto-detection, Windows/MPS-safe
+    `num_workers=0`, SHA-256 checkpoint manifests, `weights_only=True`,
+    `PYTORCH_*` env overrides.
+  - `mlops` (`mlops_kit`): `JSONLTracker` + lazy `MLflowTracker` fallback
+    warning + `log_run()`, atomic Windows-safe `ModelRegistry`,
+    PSI/mean-shift drift CLI, serving contract.
+  - `ai-rag` (`rag_engine`): offline `mock` provider + stdlib
+    OpenAI/Gemini (`x-goog-api-key`)/Anthropic/Ollama adapters,
+    `_NoRedirectHandler`, 10 MiB response cap, URL userinfo rejection,
+    secret redaction, TF-IDF retriever, golden QA eval harness.
+- **6 new ML/DL/MLOps/AI presets**: `ml-pipeline`, `pytorch-starter`,
+  `mlops-platform`, `mlops-api`, `ai-rag-api`, `ai-rag-fullstack`.
+- **Golden-safe stack linking**: conditional Compose profiles (Debian-slim
+  CPU Dockerfiles, `ml_artifacts` mount, `127.0.0.1`-bound MLflow, Ollama
+  DNS), FastAPI routes (`/api/{ml,dl,mlops,rag}` returning clean `503` on
+  missing optional deps/prompts and redacted `artifact_path`), testing
+  targets, and CI jobs.
+- **Advanced CLI (CLI-first, AI-agent ready)**:
+  - `root-bricks add <brick...>`: symlink-safe orphan detection/`--prune`,
+    transitive secret discovery, `DERIVED_VARIABLES` stripping, `"***"`
+    secret preservation, idempotency, conflict exit `4`, `--dry-run`,
+    `--diff`, `--force`, `--no-hooks`, `--json`.
+  - `root-bricks explain` (alias `graph`): `--project`, `--preset`,
+    `--brick`, `--all`, `--format ascii|mermaid|json`, pure 7-bit ASCII,
+    sanitized Mermaid IDs, ports/URLs/env/services wiring summary.
+  - `root-bricks schema [target]`: zero-dep Draft 2020-12 JSON Schema
+    export (`all|cli|manifest|lockfile|brick|answers|config|catalog`,
+    `--out FILE`).
+  - Post-create wiring summary in `create` and `_result_data` bug fix
+    (resolved bricks + `lockfile_path`).
+- **CI upgrade**: `mypy src` (Ubuntu 3.12), extended v3 CLI smoke checks,
+  and Tier-2 `Generated Apps (real web/DB/ML deps, offline CPU)` job.
+
+### Fixed
+- Shared Windows path/name validator (`core/paths.py`) enforcing reserved
+  names, illegal characters, control chars, trailing dots/spaces, and
+  drive/backslash rejection across plan/CLI/renderer/loader.
+- LF & UTF-8 determinism in `answers.py`, `manifest.py` (with `.tmp`
+  cleanup), `hooks.py`; `.ps1`/`.bat`/`.cmd` no longer marked executable.
+- Python 3.10 `sys.version_info >= (3, 11)` `tomllib`/`tomli` guard across
+  `cli/config.py`, `cli/app.py`, and `scaffold/engine.py`.
+- Removed stray tracked `Dockerfile` and `src/root_bricks/cli/testedbackup.md`,
+  fixed `.gitignore` `/lib/`, isolated `tests/test_env_setup.py`.
+- Self-audit fixes across `mlops_kit.log_run()`, env var overrides,
+  Compose mounts/`OLLAMA_BASE_URL`/MLflow bind, `artifact_path` redaction,
+  RAG `prompts/` `503`, HTTP redirect/size/userinfo guards, `add.py`
+  symlink/idempotency handling, and `lockfile` schema alignment.
+
+### Verified
+- GitHub Actions run `53297319212`: **13/13 jobs passed** (Ubuntu, Windows,
+  macOS × Python 3.10–3.13 + Tier-2 `Generated Apps` job); `ruff` clean,
+  `mypy src` (`0` errors in 68 source files), `pytest` (`604 passed, 11 skipped`),
+  Tier-2 real-deps (`57 passed` + `1 passed`), clean-venv wheel smoke tests
+  on all OSes, and all 9 existing golden snapshots byte-for-byte unchanged.
+
 ## [0.3.0.dev7] - unreleased (feature/platform-v3, Wave 2 Node persistence)
 
 ### Added

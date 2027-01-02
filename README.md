@@ -16,23 +16,22 @@ vars already wired, generated code layered (routes/services/models) and
 tested, plus a manifest + lockfile so the project can be inspected,
 validated, extended and upgraded over its life.
 
-> Status: **0.3.0.dev7 — v3 redesign in progress** (Wave 1 foundation +
-> Wave 2 brick library: 17 bricks, 18 presets; FastAPI/Flask persist
-> through SQLAlchemy repositories on PostgreSQL/MySQL/SQLite, Django via
-> its ORM, Express via Mongoose on MongoDB and a SQL repository on PostgreSQL/MySQL/SQLite; see [ROADMAP.md](ROADMAP.md)).
-> Stable release `v0.2.0`: **[PyPI](https://pypi.org/project/root-bricks/)** &bull;
+> Status: **`v0.3.0` — Composable Bricks Platform** (21 bricks, 24 presets:
+> full-stack web + SQL/NoSQL/Redis persistence + orthogonal `ml`, `pytorch`,
+> `mlops`, and `ai-rag` bricks + `add`/`explain`/`schema` CLI; see
+> [ROADMAP.md](ROADMAP.md) & [CHANGELOG.md](CHANGELOG.md)).
+> Install: **[PyPI](https://pypi.org/project/root-bricks/)** &bull;
 > **[Live Docs](https://yesitsmool.github.io/root_bricks/)** &bull;
-> **[Complete Manual PDF (14 pages)](https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-v0.2.0-Complete-Manual.pdf)** &bull;
-> **[Quick Reference PDF (2 pages)](https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-v0.2.0-Quick-Reference.pdf)**.
-> The v2 template engine and the legacy generator still work; see
+> **[v0.2.0 Complete Manual PDF (14 pages)](https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-v0.2.0-Complete-Manual.pdf)** &bull;
+> **[v0.2.0 Quick Reference PDF (2 pages)](https://github.com/YesItsMool/root_bricks/releases/download/v0.2.0/root_bricks-v0.2.0-Quick-Reference.pdf)**.
+> The v2 template engine and legacy generator remain compatible; see
 > "Compatibility" below.
 
 ## Quick start
 
 ```bash
-# Install stable v0.2.0 from PyPI (for v3 dev branch: pip install -e .)
+# Install from PyPI (or: pipx install root-bricks | uvx root-bricks list)
 pip install root-bricks
-# Or isolated: pipx install root-bricks   |   uvx root-bricks list
 
 # Full-stack preset: FastAPI + React-Vite + Postgres + Docker + CI + testing
 root-bricks create my-app --preset fastapi-react-postgres
@@ -40,8 +39,18 @@ root-bricks create my-app --preset fastapi-react-postgres
 # MERN: Express + React-Vite + MongoDB + Docker + CI + testing
 root-bricks create shop --preset mern --yes
 
-# Compose your own
+# Orthogonal ML / DL / MLOps / AI-RAG presets (offline stdlib defaults)
+root-bricks create rag-app --preset ai-rag-fullstack --yes
+root-bricks create ml-proj --preset ml-pipeline --yes
+
+# Compose your own & extend an existing project later
 root-bricks create api-only --brick fastapi --brick postgres --brick docker
+root-bricks add mlops -C ./ml-proj --dry-run
+root-bricks add mlops -C ./ml-proj
+
+# Inspect, visualize, and export JSON Schema (great for AI agents & GUIs)
+root-bricks explain --preset ai-rag-fullstack --format mermaid
+root-bricks schema all --out root-bricks-schema.json
 
 # Preview before writing anything (plan = file list, diff = unified diff)
 root-bricks plan my-app --preset mern
@@ -88,12 +97,12 @@ ProjectSpec ──► resolve ──► variables ──► render ──► pla
 - **Answers files** (YAML/JSON/TOML) + `--set key=value` + interactive
   prompts + user config defaults, in that precedence order.
 
-## Built-in bricks (Wave 2)
+## Built-in bricks (21)
 
 | Brick | Category | What you get |
 |---|---|---|
 | `base` | base | README, LICENSE, .gitignore, .env.example, architecture doc — all conditional on the selected stack |
-| `fastapi` | backend | Layered FastAPI app (routes/services/models/schemas/repositories), pydantic-settings config, CORS from env, items CRUD, TestClient test suite |
+| `fastapi` | backend | Layered FastAPI app (routes/services/models/schemas/repositories), pydantic-settings config, CORS from env, items CRUD, TestClient test suite, optional `/api/{ml,dl,mlops,rag}` routes |
 | `express` | backend | ESM Express app (routes/services/middleware), node:test suite, Mongoose on MongoDB, SQL repository on PostgreSQL/MySQL/SQLite |
 | `django` | backend | Django project + `items` app (models/services/serializers/views), real ORM persistence (SQLite locally, PostgreSQL/MySQL via `DATABASE_URL`), migrations, seed command, CORS middleware, Django test suite |
 | `flask` | backend | Layered Flask app (factory/blueprints/services/repositories/schemas), flask-cors, strict payload validation, pytest suite |
@@ -106,28 +115,33 @@ ProjectSpec ──► resolve ──► variables ──► render ──► pla
 | `mysql` | database | init SQL (generated-column unique name, seed), Django ORM wiring via `DATABASE_URL` + PyMySQL |
 | `sqlite` | database | file DB schema/seed, explicit `DATABASE_URL`; FastAPI persists for real (stdlib sqlite3, WAL), Django ORM explicit |
 | `redis` | database | cache brick: `REDIS_URL` wiring, FastAPI cache-aside with in-memory fallback, Django cache backend |
-| `docker` | infra | docker-compose with conditional services/healthchecks/volumes, per-stack Dockerfiles, nginx for the frontend |
+| `ml` | ml | Orthogonal tabular ML brick (`ml/`, `ml_pipeline`): synthetic dataset, scaling, JSON-only estimator (no pickle), train/eval/predict CLI, pytest |
+| `pytorch` | ml | Orthogonal PyTorch brick (`pytorch/`, `dl_trainer`): CPU/CUDA/MPS auto-detect, SHA-256 checkpoint manifests, `weights_only=True`, decoupled trainer/predictor, pytest |
+| `mlops` | mlops | Orthogonal MLOps brick (`mlops/`, `mlops_kit`): `JSONLTracker` + lazy `MLflowTracker`, atomic `ModelRegistry`, PSI/mean-shift drift CLI, serving contract, pytest |
+| `ai-rag` | ai | Orthogonal RAG brick (`ai-rag/`, `rag_engine`): offline `mock` + stdlib OpenAI/Gemini/Anthropic/Ollama adapters, SSRF/redirect/size guards, TF-IDF retriever, golden QA eval harness, pytest |
+| `docker` | infra | docker-compose with conditional services/healthchecks/volumes, Debian-slim CPU Dockerfiles, nginx for the frontend |
 | `github-actions-ci` | ci | Conditional CI jobs per selected stack + dependabot |
 | `testing` | testing | Makefile targets, test scripts (sh + PowerShell), testing guide, pre-commit |
 
-Presets (17 bricks, 18 presets): `mern`, `fastapi-react-postgres`,
+Presets (21 bricks, 24 presets): `mern`, `fastapi-react-postgres`,
 `fastapi-api`, `express-api`, `django-react-postgres`, `django-api`,
 `flask-react`, `flask-api`, `nestjs-nextjs`, `nestjs-vue`, `nestjs-api`,
 `nestjs-mongodb`, `django-react-mysql`, `fastapi-sqlite-redis`,
-`django-sqlite`, `flask-sqlite`, `express-postgres`, `express-sqlite`.
+`django-sqlite`, `flask-sqlite`, `express-postgres`, `express-sqlite`,
+`ml-pipeline`, `pytorch-starter`, `mlops-platform`, `mlops-api`,
+`ai-rag-api`, `ai-rag-fullstack`.
 
-Generated apps are verified in this repo's own test suite: the generated
-FastAPI/Flask test suites run under pytest, the generated Django suite runs
-under Django's test runner, generated JavaScript passes `node --check`, and
-the full-stack presets are pinned by golden snapshots. The NestJS/Next.js/
-Vue generated apps are additionally verified per wave by actually installing
-dependencies and running their Jest/node:test suites and production builds
-(see CHANGELOG).
+Generated apps are verified in this repo's CI: the core matrix runs across
+Ubuntu, Windows, and macOS (Python 3.10–3.13) plus a Tier-2
+`Generated Apps (real web/DB/ML deps, offline CPU)` job that executes the
+generated FastAPI/Django/Flask/SQLAlchemy/ML/AI suites with real dependencies.
+Nine full-stack presets are also pinned by golden snapshots (expanding in
+Wave 3B).
 
 ## Python API
 
 ```python
-from root_bricks.api import create_project, plan_project, list_bricks
+from root_bricks.api import add_bricks, create_project, explain_project, plan_project
 from root_bricks.core.model import ProjectSpec
 
 spec = ProjectSpec(name="my-app", preset="mern",
@@ -142,10 +156,9 @@ result = create_project(spec)      # transactional write + manifest/lockfile
   `init`/`new` aliases, `--dry-run`, legacy templates in `list`.
 - Legacy full-stack generator: `root-bricks run --project_name ...` and
   `root-bricks interactive` are unchanged (see [docs/LEGACY.md](docs/LEGACY.md)).
-- Python ≥ 3.10. Windows/macOS/Linux by design (pathlib, LF newlines,
-  Windows-safe names); CI matrix in `docs/ci/` (not yet installed — see
-  ROADMAP; main must not be merged into until the safe workflow replaces
-  the auto-publish one).
+- Python ≥ 3.10 on Windows, macOS, and Linux (pathlib, LF newlines,
+  Windows-safe names via `core/paths.py`). CI publishes to PyPI only when a
+  GitHub Release is published.
 
 ## Development
 

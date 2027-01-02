@@ -56,30 +56,43 @@ Architecture: docs/ARCHITECTURE.md. Research: docs/RESEARCH.md.
       (18 presets). Persistence wiring complete for every backend.
 
 ## Wave 3 — Generated-app depth
+- [x] Orthogonal ML/DL/MLOps/AI bricks (`ml`, `pytorch`, `mlops`, `ai-rag`) +
+      6 linked presets (`ml-pipeline`, `pytorch-starter`, `mlops-platform`,
+      `mlops-api`, `ai-rag-api`, `ai-rag-fullstack`) in `v0.3.0`
+- [ ] Wave 3B: Existing web-brick runtime fixes (`express+sqlite` URI/chown,
+      Compose `${VAR:-default}`, `mongodb`/`postgres` slug consistency,
+      `fastapi` startup/Redis handling, `react-vite` 422 errors, `express`
+      CORS `403`), capability-based composition, security policy reconciliation,
+      and golden snapshots for remaining 15 presets
 - [ ] Auth bricks (JWT, session, OAuth), observability, lint/format, docs
 - [ ] Generated apps boot + pass own tests in CI for every preset
 - [ ] Docker images actually built in CI (compose up smoke test)
 
 ## Wave 4 — Lifecycle
-- [ ] `add` brick into an existing generated project (engine already
-      supports managed re-apply; needs CLI + conflict UX)
+- [x] `root-bricks add <brick...>` into an existing generated project
+      (orphan detection/`--prune`, secret preservation, conflict exit `4`,
+      `--dry-run`, `--diff`, `--json`) in `v0.3.0`
 - [ ] `update`/migrate generated projects to newer brick versions
-- [ ] Remote git templates with version pinning + cache
+- [ ] Remote git templates decision / policy reconciliation (see `SECURITY.md`)
 
 ## Wave 5 — Experience
+- [x] `root-bricks explain` (alias `graph`) and `root-bricks schema` JSON
+      Schema exporter + post-create wiring summary in `v0.3.0`
 - [ ] TUI wizard, shell completions, doctor depth
-- [ ] MkDocs docs site, examples gallery
-- [ ] Install safe CI (docs/ci/): Windows/macOS/Linux x Python 3.10-3.13,
-      publish only on release — prerequisite for any merge to main
+- [x] GitHub Pages docs site (`docs/site/`) and `llms.txt` / `AGENTS.md`
+- [x] Cross-platform CI matrix (Windows/macOS/Linux x Python 3.10–3.13 +
+      Tier-2 `generated-apps-real`, publish only on GitHub Release)
 
 ## Wave 6 — Hardening + release
-- [ ] Security pass (hook trust model, remote-template verification,
-      supply chain), release engineering, PyPI readiness
+- [x] `v0.3.0` release preparation, PyPI Trusted Publishing, cross-platform
+      path/LF/UTF-8 hardening
+- [ ] Security policy reconciliation (`SECURITY.md` vs hooks / plugins /
+      remote templates), `validate --allow-modified`
 
 ## Wave 7+ — Keep going
 - [ ] New bricks, deeper generated code, ecosystem. Version keeps rising.
 
 ## Never
 - Silent overwrites, committed secrets, marketing untested combinations
-- Merging to main while the old workflow auto-publishes to PyPI
+- Merging to main without green cross-platform CI
 - Declaring the platform "done" while a wave can still add real value
