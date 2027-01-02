@@ -1,0 +1,105 @@
+"""OpenAI Chat Completions provider implemented with stdlib ``urllib.request``."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import Any
+
+from .base import (
+    CompletionResult,
+    LLMProvider,
+    Message,
+    MissingCredentialsError,
+    ProviderError,
+    post_json,
+)
+
+
+class OpenAIProvider(LLMProvider):
+    """Minimal stdlib client for OpenAI-compatible ``/chat/completions`` APIs."""
+
+    provider_name = "openai"
+
+    def __init__(
+        self,
+        *,
+        api_key: str,
+        model: str = "gpt-4o-mini",
+        base_url: str = "https://api.openai.com/v1",
+        timeout: float = 30.0,
+        default_temperature: float = 0.0,
+        default_max_tokens: int = 512,
+    ) -> None:
+        cleaned_key = api_key.strip()
+        if not cleaned_key:
+            raise MissingCredentialsError(
+                "OPENAI_API_KEY is required for provider 'openai'."
+            )
+        self._api_key = cleaned_key
+        self.model = model
+        self.base_url = base_url.rstrip("/")
+        self.timeout = timeout
+        self.default_temperature = default_temperature
+        self.default_max_tokens = default_max_tokens
+
+    def __repr__(self) -> str:
+        return f"OpenAIProvider(model={self.model!r}, base_url={self.base_url!r})"
+
+    def complete(
+        self,
+        messages: Sequence[Message],
+        *,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+    ) -> CompletionResult:
+        url = f"{self.base_url}/chat/completions"
+        payload: dict[str, Any] = {
+            "model": self.model,
+            "messages": [{"role": m.role, "content": m.content} for m in messages],
+            "temperature": (
+                self.default_temperature if temperature is None else temperature
+            ),
+            "max_tokens": self.default_max_tokens if max_tokens is None else max_tokens,
+        }
+        headers = {"Authorization": f"Bearer {self._api_key}"}
+        data = post_json(
+            url,
+            payload,
+            headers,
+            timeout=self.timeout,
+            provider=self.provider_name,
+            secrets=(self._api_key,),
+        )
+
+        choices = data.get("choices")
+        if not isinstance(choices, list) or not choices:
+            raise ProviderError("openai response is missing 'choices'")
+        first = choices[0]
+        message = first.get("message") if isinstance(first, dict) else None
+        content = message.get("content") if isinstance(message, dict) else None
+        if isinstance(content, list):
+            parts = [
+                str(part.get("text", ""))
+                for part in content
+                if isinstance(part, dict) and part.get("type") == "text"
+            ]
+            text = "".join(parts)
+        elif isinstance(content, str):
+            text = content
+        else:
+            raise ProviderError("openai response is missing message content")
+
+        raw_usage = data.get("usage")
+        usage: dict[str, int] = {}
+        if isinstance(raw_usage, dict):
+            for key in ("prompt_tokens", "completion_tokens", "total_tokens"):
+                value = raw_usage.get(key)
+                if isinstance(value, int):
+                    usage[key] = value
+
+        return CompletionResult(
+            text=text,
+            provider=self.provider_name,
+            model=str(data.get("model") or self.model),
+            usage=usage,
+        )

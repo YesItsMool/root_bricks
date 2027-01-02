@@ -61,10 +61,13 @@ Usage:
   root-bricks create <name> --brick <brick> ...   Create from chosen bricks
   root-bricks create <template> <name>            Create from a legacy template
   root-bricks create                              Interactive create wizard
+  root-bricks add <brick...> [-C DIR]             Add bricks to an existing project
   root-bricks list [--category C] [--search Q]    Bricks, presets, legacy templates
   root-bricks info <name>                         Brick / preset / template details
   root-bricks plan <name> --preset <preset>       Show what create would write
   root-bricks diff <name> --preset <preset>       Unified diff vs existing files
+  root-bricks explain [name] [--all] [--format F] Dependency graph & wiring summary
+  root-bricks schema [target] [--out FILE]        JSON Schema / CLI contract export
   root-bricks validate [path]                     Validate bricks or a project
   root-bricks doctor [--project DIR]              Check the local toolchain
   root-bricks config [list|get|set]               User config (author, license, ...)
@@ -80,6 +83,9 @@ directory), --dry-run, --force, --yes, --interactive, --no-hooks.
 Examples:
   root-bricks create my-shop --preset mern
   root-bricks create my-api --brick fastapi --brick postgres --set backend_port=9000
+  root-bricks add mlops --project ./my-api --dry-run
+  root-bricks explain --preset ai-rag-fullstack --format mermaid
+  root-bricks schema all --out schema.json
   root-bricks create fastapi my-api --author "Mulchand" --license MIT
   root-bricks plan my-app --preset fastapi-api --json
 """
@@ -383,10 +389,10 @@ def _load_answers(path_text: str) -> tuple[str | None, list[str], dict[str, Any]
         if suffix == ".json":
             data = json.loads(path.read_text(encoding="utf-8"))
         elif suffix == ".toml":
-            try:
+            if sys.version_info >= (3, 11):
                 import tomllib
-            except ModuleNotFoundError:  # Python 3.10
-                import tomli as tomllib  # type: ignore[no-redef]
+            else:  # Python 3.10
+                import tomli as tomllib
 
             with path.open("rb") as handle:
                 data = tomllib.load(handle)
@@ -477,9 +483,12 @@ def _want_prompt(args: argparse.Namespace) -> bool:
 
 
 def _validate_project_name(name: str) -> None:
-    if not name or name in {".", ".."} or "/" in name or "\\" in name or "\0" in name:
+    from ..core.paths import validate_project_name
+
+    problem = validate_project_name(name)
+    if problem is not None:
         raise UsageCliError(
-            f"invalid project name {name!r}: use a plain directory name, "
+            f"invalid {problem}; use a plain directory name, "
             "e.g. root-bricks create my-app --preset mern"
         )
 
@@ -765,14 +774,17 @@ def _diff_text(plan: Any, selection: _Selection) -> str:
 
 
 def _result_data(result: Any, selection: _Selection) -> dict[str, Any]:
+    resolved_bricks = getattr(result, "bricks", None) or selection.bricks
+    lockfile = getattr(result, "lockfile_path", None)
     return {
         "name": selection.name,
         "preset": selection.preset,
-        "bricks": list(selection.bricks),
+        "bricks": [str(b) for b in resolved_bricks],
         "target": str(getattr(result, "target", selection.target)),
         "written": [str(path) for path in getattr(result, "written", ()) or ()],
         "skipped": [str(path) for path in getattr(result, "skipped", ()) or ()],
         "manifest_path": str(getattr(result, "manifest_path", "")) or None,
+        "lockfile_path": str(lockfile) if lockfile else None,
         "hooks_run": [str(hook) for hook in getattr(result, "hooks_run", ()) or ()],
     }
 
@@ -935,11 +947,40 @@ def _cmd_create_v3(args: argparse.Namespace, name: str) -> int:
     data = _result_data(result, selection)
     data.update({"dry_run": False, "created": True})
     lines = [f"Created {data['target']} ({len(data['written'])} files written)."]
+    if data["bricks"]:
+        lines.append(f"  bricks: {', '.join(data['bricks'])}")
     if data["skipped"]:
         lines.append(f"  skipped {len(data['skipped'])} unchanged file(s).")
     if data["hooks_run"]:
         lines.append(f"  hooks run: {', '.join(data['hooks_run'])}")
-    lines.append(f"\nNext steps:\n  cd {selection.target}")
+    target_path = Path(data["target"])
+    target_str = f'"{target_path}"' if " " in str(target_path) else str(target_path)
+    manifest_file = target_path / ".root-bricks" / "manifest.json"
+    if manifest_file.is_file():
+        try:
+            manifest_data = json.loads(manifest_file.read_text(encoding="utf-8"))
+            variables = manifest_data.get("variables") or {}
+            wiring_bits: list[str] = []
+            for key in sorted(variables):
+                val = variables[key]
+                if val == "***":
+                    continue
+                if key.endswith("_port") or key.endswith("_url") or key == "cors_origins":
+                    wiring_bits.append(f"{key}={val}")
+            if wiring_bits:
+                lines.append("  wiring: " + ", ".join(wiring_bits))
+        except (OSError, json.JSONDecodeError):
+            pass
+    lines.append("")
+    lines.append("Next steps:")
+    lines.append(f"  cd {target_str}")
+    if (target_path / ".env.example").is_file():
+        if os.name == "nt":
+            lines.append("  Copy-Item .env.example .env")
+        else:
+            lines.append("  cp .env.example .env")
+    lines.append("  root-bricks explain --project .")
+    lines.append("  root-bricks validate .")
     emit(data, "\n".join(lines), _json_mode(args))
     return 0
 
@@ -1383,6 +1424,222 @@ def _cmd_version(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_add(args: argparse.Namespace) -> int:
+    from ..core.add import add_bricks as _run_add
+
+    bricks = list(getattr(args, "bricks", ()) or ())
+    if not bricks:
+        raise UsageCliError(
+            "specify at least one brick to add, e.g. root-bricks add redis"
+        )
+    target = Path(getattr(args, "project", None) or ".").resolve()
+    config = load_config()
+    registry, reg_error = _load_registry(config, strict=True)
+    if registry is None:
+        raise CliError(reg_error or "brick registry is unavailable in this build")
+
+    answers_vars: dict[str, Any] = {}
+    if getattr(args, "answers", None):
+        _, _, answers_vars = _load_answers(args.answers)
+    cli_vars = _parse_set_flags(getattr(args, "set_values", ()) or ())
+
+    dry_run = bool(getattr(args, "dry_run", False))
+    show_diff = bool(getattr(args, "diff", False))
+    result = _run_add(
+        target,
+        bricks,
+        variables=cli_vars,
+        answers=answers_vars,
+        dry_run=dry_run or show_diff,
+        force=bool(getattr(args, "force", False)),
+        run_hooks=not getattr(args, "no_hooks", False),
+        prune=bool(getattr(args, "prune", False)),
+        registry=registry,
+    )
+    data = result.to_dict(include_diff=show_diff)
+    if show_diff:
+        diff_text = data.get("diff") or ""
+        human = diff_text.rstrip() or "No changes."
+        if result.notes:
+            human += "\n" + "\n".join(f"note: {note}" for note in result.notes)
+        emit(data, human, _json_mode(args))
+        return 0
+    if result.dry_run:
+        counts = data.get("counts", {})
+        lines = [f"Dry run -- would update {result.target}:"]
+        if result.added_bricks:
+            lines.append(f"  adding: {', '.join(result.added_bricks)}")
+        else:
+            lines.append("  adding: (already present)")
+        lines.append(f"  resolved bricks: {', '.join(result.resolved_bricks)}")
+        lines.append(
+            f"  files: {counts.get('create', 0)} create, "
+            f"{counts.get('overwrite', 0)} overwrite, "
+            f"{counts.get('unchanged', 0)} unchanged, "
+            f"{counts.get('skip', 0)} skip"
+        )
+        if result.orphaned:
+            lines.append(f"  orphaned: {', '.join(result.orphaned)}")
+        for note in result.notes:
+            lines.append(f"  note: {note}")
+        lines.append("Nothing was written.")
+        emit(data, "\n".join(lines), _json_mode(args))
+        return 0
+
+    lines = [f"Updated {result.target} ({len(result.written)} file(s) written)."]
+    if result.added_bricks:
+        lines.append(f"  added: {', '.join(result.added_bricks)}")
+    else:
+        lines.append("  no new bricks added (already present).")
+    lines.append(f"  resolved bricks: {', '.join(result.resolved_bricks)}")
+    if result.skipped:
+        lines.append(f"  skipped {len(result.skipped)} unchanged file(s).")
+    if result.pruned:
+        lines.append(f"  pruned {len(result.pruned)} orphaned file(s).")
+    for note in result.notes:
+        lines.append(f"  note: {note}")
+    emit(data, "\n".join(lines), _json_mode(args))
+    return 0
+
+
+def _cmd_explain(args: argparse.Namespace) -> int:
+    from ..core.add import reconstruct_answers
+    from ..core.explain import build_registry_graph, explain_selection
+    from ..core.manifest import read_manifest
+    from ..core.model import ProjectSpec
+
+    config = load_config()
+    registry, reg_error = _load_registry(config, strict=True)
+    if registry is None:
+        raise CliError(reg_error or "brick registry is unavailable in this build")
+
+    want_all = bool(getattr(args, "all", False))
+    project_arg: str | None = getattr(args, "project", None)
+    pos_name: str | None = getattr(args, "name", None)
+    preset = getattr(args, "preset", None)
+    bricks = list(getattr(args, "brick", ()) or ())
+    answers_arg = getattr(args, "answers", None)
+    set_values = getattr(args, "set_values", ()) or ()
+    has_selection = bool(preset or bricks or answers_arg or set_values)
+
+    if want_all and project_arg:
+        raise UsageCliError("cannot combine --all with --project")
+    if (want_all or project_arg) and (has_selection or pos_name):
+        raise UsageCliError(
+            "cannot combine --all/--project with name, --preset, --brick, --answers, or --set"
+        )
+
+    if want_all:
+        report = build_registry_graph(registry)
+    elif project_arg:
+        target = Path(project_arg).resolve()
+        manifest = read_manifest(target)
+        if manifest is None:
+            raise UsageCliError(
+                f"{target}: missing .root-bricks/manifest.json; "
+                "use --preset or --brick to explain an ungenerated stack"
+            )
+        raw_bricks = manifest.get("bricks")
+        brick_names = tuple(
+            str(entry["name"])
+            for entry in (raw_bricks if isinstance(raw_bricks, list) else [])
+            if isinstance(entry, dict) and "name" in entry
+        )
+        raw_preset = manifest.get("preset")
+        preset_names = {p.name for p in registry.presets()}
+        proj_preset = (
+            str(raw_preset)
+            if isinstance(raw_preset, str) and raw_preset in preset_names
+            else None
+        )
+        secret_names = frozenset(
+            var.name
+            for bname in brick_names
+            if bname in registry
+            for var in registry.get(bname).variables
+            if var.secret
+        )
+        answers = reconstruct_answers(manifest, secret_names=secret_names)
+        spec = ProjectSpec(
+            name=str(manifest.get("project_name") or target.name),
+            bricks=brick_names,
+            preset=proj_preset,
+            answers=answers,
+            target_dir=target,
+        )
+        report = explain_selection(spec, registry)
+    else:
+        answers_vars: dict[str, Any] = {}
+        if answers_arg:
+            ans_preset, ans_bricks, answers_vars = _load_answers(answers_arg)
+            preset = preset or ans_preset
+            bricks = [*ans_bricks, *bricks]
+        cli_vars = _parse_set_flags(set_values)
+        if not preset and not bricks:
+            if pos_name:
+                raise UsageCliError(
+                    f"got project name {pos_name!r} without --preset or --brick; "
+                    "use `root-bricks explain --all` for the full registry graph"
+                )
+            report = build_registry_graph(registry)
+        else:
+            name = pos_name or "demo-app"
+            _validate_project_name(name)
+            spec = ProjectSpec(
+                name=name,
+                bricks=tuple(bricks),
+                preset=preset,
+                variables=cli_vars,
+                answers=answers_vars,
+                target_dir=Path.cwd() / name,
+            )
+            report = explain_selection(spec, registry)
+
+    fmt = getattr(args, "format", "ascii") or "ascii"
+    if _json_mode(args) or fmt == "json":
+        emit(report.to_dict(), report.to_ascii().rstrip(), True)
+        return 0
+    if fmt == "mermaid":
+        sys.stdout.write(report.to_mermaid())
+        return 0
+    sys.stdout.write(report.to_ascii())
+    return 0
+
+
+def _cmd_schema(args: argparse.Namespace) -> int:
+    from .schema import build_schema
+
+    target = getattr(args, "target", "all") or "all"
+    config = load_config()
+    registry = (
+        _load_registry(config, strict=False)[0] if target == "catalog" else None
+    )
+    parser = build_parser(json_mode=_json_mode(args))
+    try:
+        payload = build_schema(target, parser=parser, registry=registry)
+    except ValueError as exc:
+        raise UsageCliError(str(exc)) from exc
+    out_file: str | None = getattr(args, "out", None)
+    text = json.dumps(payload, indent=2, sort_keys=False) + "\n"
+    if out_file:
+        dest = Path(out_file)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        tmp = dest.with_name(dest.name + ".tmp")
+        try:
+            tmp.write_text(text, encoding="utf-8", newline="\n")
+            os.replace(tmp, dest)
+        finally:
+            if tmp.exists():
+                tmp.unlink()
+        if _json_mode(args):
+            emit({"target": target, "out": str(dest), "written": True}, "", True)
+        else:
+            sys.stdout.write(f"Wrote schema ({target}) to {dest}\n")
+        return 0
+    sys.stdout.write(text)
+    return 0
+
+
 # --------------------------------------------------------------------------
 # Parser and entry point
 # --------------------------------------------------------------------------
@@ -1463,6 +1720,55 @@ def build_parser(json_mode: bool = False) -> argparse.ArgumentParser:
     info = add("info", help="Show brick / preset / template details")
     info.add_argument("name", nargs="?", help="Brick, preset or template name")
 
+    add_cmd = add("add", help="Add one or more bricks into an existing v3 project")
+    add_cmd.add_argument("bricks", nargs="+", metavar="BRICK",
+                         help="Brick name(s) to add")
+    add_cmd.add_argument("-C", "--project", default=".", metavar="DIR",
+                         help="Target project directory (default: .)")
+    add_cmd.add_argument("--answers", default=None, metavar="FILE",
+                         help="Answers file (.yaml/.json/.toml) with extra variables")
+    add_cmd.add_argument("--set", dest="set_values", action="append", default=[],
+                         metavar="KEY=VALUE", help="Set a variable (repeatable)")
+    add_cmd.add_argument("--dry-run", action="store_true",
+                         help="Preview changes without writing")
+    add_cmd.add_argument("--diff", action="store_true",
+                         help="Show unified diff without writing")
+    add_cmd.add_argument("--prune", action="store_true",
+                         help="Delete unmodified managed files dropped from the plan")
+    add_cmd.add_argument("--force", action="store_true",
+                         help="Overwrite user-edited files (and modified orphans with --prune)")
+    add_cmd.add_argument("--no-hooks", action="store_true",
+                         help="Do not run post_apply hooks")
+
+    explain = add("explain", aliases=["graph"],
+                  help="Show brick dependency graph and wiring summary")
+    explain.add_argument("name", nargs="?", default=None,
+                         help="Optional project name (defaults to demo-app)")
+    explain.add_argument("-C", "--project", default=None, metavar="DIR",
+                         help="Explain an existing generated project")
+    explain.add_argument("--preset", default=None, metavar="PRESET",
+                         help="Preset to explain")
+    explain.add_argument("--brick", action="append", default=[], metavar="BRICK",
+                         help="Brick to include (repeatable)")
+    explain.add_argument("--answers", default=None, metavar="FILE",
+                         help="Answers file (.yaml/.json/.toml)")
+    explain.add_argument("--set", dest="set_values", action="append", default=[],
+                         metavar="KEY=VALUE", help="Set a variable (repeatable)")
+    explain.add_argument("--all", action="store_true",
+                         help="Show the full brick registry graph")
+    explain.add_argument("--format", dest="format",
+                         choices=["ascii", "mermaid", "json"], default="ascii",
+                         help="Output format (ascii, mermaid, json)")
+
+    schema = add("schema", help="Export JSON Schema / CLI contract for GUIs and AI agents")
+    schema.add_argument(
+        "target", nargs="?", default="all",
+        choices=["all", "cli", "manifest", "lockfile", "brick", "answers", "config", "catalog"],
+        help="Contract target to export (default: all)",
+    )
+    schema.add_argument("--out", default=None, metavar="FILE",
+                        help="Write UTF-8 LF JSON schema to FILE")
+
     for command, help_text in (
         ("plan", "Show what create would write, without writing"),
         ("diff", "Unified diff of the plan against existing files"),
@@ -1498,11 +1804,15 @@ _HANDLERS: dict[str, Callable[[argparse.Namespace], int]] = {
     "create": _cmd_create,
     "init": _cmd_create,
     "new": _cmd_create,
+    "add": _cmd_add,
     "list": _cmd_list,
     "ls": _cmd_list,
     "info": _cmd_info,
     "plan": _cmd_plan,
     "diff": _cmd_diff,
+    "explain": _cmd_explain,
+    "graph": _cmd_explain,
+    "schema": _cmd_schema,
     "validate": _cmd_validate,
     "doctor": _cmd_doctor,
     "config": _cmd_config,

@@ -1,0 +1,54 @@
+"""Optional PyTorch import guard with platform-specific install hints."""
+
+from __future__ import annotations
+
+import importlib.util
+import sys
+from typing import Any
+
+TORCH_AVAILABLE: bool = importlib.util.find_spec("torch") is not None
+
+
+def install_hint(platform_name: str | None = None) -> str:
+    """Return the exact platform-specific command to install PyTorch."""
+    plat = (platform_name if platform_name is not None else sys.platform).lower()
+    if plat == "darwin":
+        return "macOS (Apple Silicon / MPS): pip install torch"
+    if plat.startswith("win"):
+        return (
+            "Windows PowerShell — CPU: "
+            "pip install torch --index-url https://download.pytorch.org/whl/cpu "
+            "| CUDA (example 12.4): "
+            "pip install torch --index-url https://download.pytorch.org/whl/cu124"
+        )
+    return (
+        "Linux — CPU: "
+        "pip install torch --index-url https://download.pytorch.org/whl/cpu "
+        "| CUDA (example 12.4): "
+        "pip install torch --index-url https://download.pytorch.org/whl/cu124"
+    )
+
+
+class TorchMissingError(ImportError):
+    """Raised when an operation requires PyTorch but ``torch`` is not installed."""
+
+    def __init__(
+        self,
+        message: str | None = None,
+        *,
+        platform_name: str | None = None,
+    ) -> None:
+        hint = install_hint(platform_name)
+        detail = message or "PyTorch ('torch') is required for this operation."
+        super().__init__(
+            f"{detail} Install the matching wheel for your platform:\n  {hint}"
+        )
+
+
+def require_torch() -> Any:
+    """Import and return ``torch``, or raise :class:`TorchMissingError`."""
+    try:
+        import torch
+    except ImportError as exc:
+        raise TorchMissingError() from exc
+    return torch

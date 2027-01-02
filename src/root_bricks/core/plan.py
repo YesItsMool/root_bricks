@@ -171,14 +171,11 @@ def build_plan(
 
 
 def _validate_spec(spec: ProjectSpec) -> None:
-    name = spec.name
-    if not name or not name.strip():
-        raise ValidationError("project name must not be empty")
-    if name.strip() in (".", "..") or "/" in name or "\\" in name:
-        raise ValidationError(
-            f"project name {name!r} must be a single directory name, "
-            "not a path; use target_dir/output for the location"
-        )
+    from .paths import validate_project_name
+
+    problem = validate_project_name(spec.name)
+    if problem is not None:
+        raise ValidationError(problem)
 
 
 def _classify(action: FileAction, target: Path) -> FileAction:

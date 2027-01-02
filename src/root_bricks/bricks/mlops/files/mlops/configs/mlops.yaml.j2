@@ -1,0 +1,16 @@
+# {{ project_name }} — MLOps toolkit defaults
+#
+# AI-tool guidance:
+# - Runtime code should read MLOPS_* environment variables via
+#   mlops_kit.config.MLOpsConfig.from_env() as the single source of truth.
+# - Do NOT commit real secrets, API keys, tracking tokens, or binary model
+#   artifacts alongside this config file.
+# - Default backend "jsonl" runs offline with Python stdlib only; switch to
+#   "mlflow" only after installing the optional `mlflow` extra.
+
+tracking_backend: "{{ mlops_tracking_backend }}"
+tracking_uri: "{{ mlops_tracking_uri | json_escape }}"
+mlflow_port: {{ mlops_mlflow_port }}
+registry_dir: "{{ mlops_registry_dir | json_escape }}"
+drift_threshold: {{ mlops_drift_threshold }}
+drift_bins: 10

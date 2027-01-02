@@ -1,0 +1,214 @@
+"""Starter PyTorch training loop with cross-platform device and AMP guards.
+
+AI-tool guidance:
+- Keep training execution behind ``if __name__ == "__main__":`` so Windows
+  process spawning works safely if ``num_workers > 0`` is enabled.
+- Enable ``pin_memory`` and ``torch.amp.autocast`` on CUDA only; CPU and MPS
+  do not benefit from CUDA-only AMP assumptions.
+- Never hardcode ``.cuda()``; resolve compute targets with ``resolve_device()``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import json
+import math
+import sys{% if 'mlops' in bricks %}
+from collections.abc import Mapping{% endif %}
+from dataclasses import asdict, dataclass
+from typing import Any
+
+from .checkpoint import save_checkpoint
+from .compat import TorchMissingError, require_torch
+from .config import TrainingConfig, load_config
+from .device import resolve_device
+from .model import ModelSpec, build_mlp
+from .seed import set_seed{% if 'mlops' in bricks %}
+
+
+def _log_mlops_metrics(metrics: Mapping[str, float], params: Mapping[str, Any]) -> None:
+    """Record run parameters and metrics via ``mlops_kit`` when installed."""
+    try:
+        import mlops_kit  # type: ignore[import-not-found]
+    except ImportError:
+        return
+    log_run = getattr(mlops_kit, "log_run", None)
+    if callable(log_run):
+        log_run(name="pytorch-train", params=dict(params), metrics=dict(metrics)){% endif %}
+
+
+@dataclass(frozen=True)
+class TrainingResult:
+    """Summary emitted at the end of a training run."""
+
+    device: str
+    epoch_losses: tuple[float, ...]
+    final_loss: float
+    checkpoint_path: str
+    manifest_path: str
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return a JSON-serializable summary dictionary."""
+        return asdict(self)
+
+
+def _safe_runtime_workers(requested: int, device_str: str) -> int:
+    if sys.platform.startswith("win") or device_str == "mps":
+        return 0
+    return max(0, requested)
+
+
+def _autocast_context(torch: Any, device_str: str, enabled: bool) -> Any:
+    if not enabled or device_str != "cuda":
+        return contextlib.nullcontext()
+    amp_mod = getattr(torch, "amp", None)
+    autocast = getattr(amp_mod, "autocast", None)
+    if callable(autocast):
+        return autocast(device_type="cuda")
+    return contextlib.nullcontext()
+
+
+class Trainer:
+    """Deterministic starter trainer over a synthetic classification dataset."""
+
+    def __init__(self, config: TrainingConfig) -> None:
+        self.config = config
+
+    @property
+    def model_spec(self) -> ModelSpec:
+        """Model specification derived from the training configuration."""
+        return ModelSpec(
+            input_dim=self.config.input_dim,
+            hidden_dim=self.config.hidden_dim,
+            output_dim=self.config.output_dim,
+        )
+
+    def _build_synthetic_tensors(self, torch: Any) -> tuple[Any, Any]:
+        generator = torch.Generator(device="cpu").manual_seed(self.config.seed)
+        features = torch.randn(
+            (self.config.num_samples, self.config.input_dim),
+            generator=generator,
+            dtype=torch.float32,
+        )
+        targets = torch.randint(
+            low=0,
+            high=self.config.output_dim,
+            size=(self.config.num_samples,),
+            generator=generator,
+            dtype=torch.long,
+        )
+        return features, targets
+
+    def train(self) -> TrainingResult:
+        """Execute training and save the checkpoint alongside a SHA-256 manifest."""
+        torch = require_torch()
+        set_seed(
+            self.config.seed,
+            deterministic=self.config.deterministic,
+            torch_module=torch,
+        )
+        device_str = resolve_device(self.config.device, torch_module=torch)
+        features, targets = self._build_synthetic_tensors(torch)
+
+        dataset = torch.utils.data.TensorDataset(features, targets)
+        num_workers = _safe_runtime_workers(self.config.num_workers, device_str)
+        loader = torch.utils.data.DataLoader(
+            dataset,
+            batch_size=self.config.batch_size,
+            shuffle=True,
+            num_workers=num_workers,
+            pin_memory=(device_str == "cuda"),
+        )
+
+        model = build_mlp(self.model_spec).to(device_str)
+        optimizer = torch.optim.Adam(model.parameters(), lr=self.config.lr)
+        criterion = torch.nn.CrossEntropyLoss()
+
+        epoch_losses: list[float] = []
+        model.train()
+        for _epoch in range(self.config.epochs):
+            running_loss = 0.0
+            batch_count = 0
+            for batch_x, batch_y in loader:
+                batch_x = batch_x.to(device_str)
+                batch_y = batch_y.to(device_str)
+                optimizer.zero_grad(set_to_none=True)
+                with _autocast_context(torch, device_str, self.config.use_amp):
+                    logits = model(batch_x)
+                    loss = criterion(logits, batch_y)
+                loss.backward()
+                optimizer.step()
+                loss_value = float(loss.detach().cpu().item())
+                if not math.isfinite(loss_value):
+                    raise FloatingPointError(f"Non-finite training loss detected: {loss_value}")
+                running_loss += loss_value
+                batch_count += 1
+            epoch_losses.append(running_loss / max(1, batch_count))
+
+        final_loss = epoch_losses[-1]
+        metrics = {"final_loss": final_loss, "epochs": float(self.config.epochs)}
+        artifact_path, manifest_path = save_checkpoint(
+            model,
+            self.config.checkpoint_dir,
+            config=self.config,
+            model_spec=self.model_spec,
+            metrics=metrics,
+            device=device_str,
+        )
+{% if 'mlops' in bricks %}
+        _log_mlops_metrics(metrics=metrics, params=self.config.to_dict())
+{% endif %}
+        return TrainingResult(
+            device=device_str,
+            epoch_losses=tuple(epoch_losses),
+            final_loss=final_loss,
+            checkpoint_path=str(artifact_path),
+            manifest_path=str(manifest_path),
+        )
+
+
+def build_arg_parser() -> argparse.ArgumentParser:
+    """Create the CLI argument parser for ``python -m dl_trainer.trainer``."""
+    parser = argparse.ArgumentParser(description="Train the starter PyTorch MLP model.")
+    parser.add_argument("--config", default=None, help="Path to YAML or JSON config file.")
+    parser.add_argument("--device", default=None, help="Override device (auto, cpu, cuda, mps).")
+    parser.add_argument("--epochs", type=int, default=None, help="Override number of epochs.")
+    parser.add_argument("--seed", type=int, default=None, help="Override random seed.")
+    parser.add_argument(
+        "--checkpoint-dir",
+        default=None,
+        help="Override checkpoint output directory.",
+    )
+    return parser
+
+
+def _apply_overrides(base: TrainingConfig, args: argparse.Namespace) -> TrainingConfig:
+    merged: dict[str, Any] = base.to_dict()
+    if args.device is not None:
+        merged["device"] = args.device
+    if args.epochs is not None:
+        merged["epochs"] = args.epochs
+    if args.seed is not None:
+        merged["seed"] = args.seed
+    if args.checkpoint_dir is not None:
+        merged["checkpoint_dir"] = args.checkpoint_dir
+    return TrainingConfig.from_dict(merged)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """CLI entry point returning a POSIX-style exit status code."""
+    parser = build_arg_parser()
+    args = parser.parse_args(argv)
+    config = _apply_overrides(load_config(args.config), args)
+    try:
+        result = Trainer(config).train()
+    except TorchMissingError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    print(json.dumps(result.to_dict(), indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

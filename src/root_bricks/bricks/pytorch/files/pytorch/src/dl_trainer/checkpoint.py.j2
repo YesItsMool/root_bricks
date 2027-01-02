@@ -1,0 +1,341 @@
+"""Checkpoint serialization and SHA-256 sidecar manifest verification.
+
+AI-tool guidance:
+- Always pass ``weights_only=True`` to ``torch.load`` when supported so
+  untrusted checkpoint files cannot execute arbitrary pickle payloads.
+- Never put colons (``:``) in artifact or manifest filenames; Windows forbids
+  ``:`` in paths. Use :func:`make_artifact_stem` (``%Y%m%dT%H%M%SZ``).
+- Always write manifest JSON with ``encoding="utf-8"`` and ``newline="\\n"``.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import inspect
+import json
+import re
+from collections.abc import Mapping
+from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from .compat import require_torch
+from .config import TrainingConfig
+from .model import ModelSpec, build_mlp
+
+MANIFEST_SCHEMA_VERSION = 1
+_TIMESTAMP_FORMAT = "%Y%m%dT%H%M%SZ"
+_INVALID_FILENAME_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f\s]+')
+_WINDOWS_RESERVED = frozenset(
+    {
+        "CON",
+        "PRN",
+        "AUX",
+        "NUL",
+        *(f"COM{i}" for i in range(1, 10)),
+        *(f"LPT{i}" for i in range(1, 10)),
+    }
+)
+_MANIFEST_REQUIRED_KEYS = frozenset(
+    {
+        "schema_version",
+        "artifact_filename",
+        "artifact_sha256",
+        "artifact_size_bytes",
+        "created_at_utc",
+        "config",
+        "model_spec",
+        "metrics",
+        "device",
+        "torch_version",
+    }
+)
+
+
+def _utc_stamp(timestamp: datetime | None = None) -> str:
+    dt = timestamp if timestamp is not None else datetime.now(timezone.utc)
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    else:
+        dt = dt.astimezone(timezone.utc)
+    return dt.strftime(_TIMESTAMP_FORMAT)
+
+
+def make_artifact_stem(
+    prefix: str = "checkpoint",
+    *,
+    timestamp: datetime | None = None,
+) -> str:
+    """Build a Windows-safe, colon-free artifact stem (``<prefix>-YYYYMMDDTHHMMSSZ``)."""
+    cleaned = _INVALID_FILENAME_RE.sub("-", prefix).strip(" .-")
+    if not cleaned:
+        cleaned = "checkpoint"
+    base_token = cleaned.split(".", 1)[0].upper()
+    if base_token in _WINDOWS_RESERVED:
+        cleaned = f"artifact-{cleaned}"
+    return f"{cleaned}-{_utc_stamp(timestamp)}"
+
+
+def compute_sha256(path: str | Path) -> str:
+    """Compute the hexadecimal SHA-256 digest of a file."""
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as handle:
+        for chunk in iter(lambda: handle.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def manifest_path_for(artifact_path: str | Path) -> Path:
+    """Return the default sidecar manifest path for an artifact file."""
+    path = Path(artifact_path)
+    return path.parent / f"{path.name}.manifest.json"
+
+
+def _validate_artifact_filename(filename: str) -> None:
+    if not filename or filename in (".", ".."):
+        raise ValueError(f"Invalid artifact filename: {filename!r}")
+    if any(ch in filename for ch in (":", "/", "\\", "\x00")):
+        raise ValueError(f"Artifact filename must be a plain cross-platform name: {filename!r}")
+    if filename.endswith((".", " ")):
+        raise ValueError(f"Artifact filename must not end with dot or space: {filename!r}")
+
+
+@dataclass(frozen=True)
+class ArtifactManifest:
+    """Integrity and provenance metadata stored beside a checkpoint artifact."""
+
+    schema_version: int
+    artifact_filename: str
+    artifact_sha256: str
+    artifact_size_bytes: int
+    created_at_utc: str
+    config: dict[str, Any]
+    model_spec: dict[str, Any]
+    metrics: dict[str, float]
+    device: str
+    torch_version: str | None
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return a JSON-serializable dictionary representation."""
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> ArtifactManifest:
+        """Validate and construct an :class:`ArtifactManifest` from a mapping."""
+        if not isinstance(data, Mapping):
+            raise ValueError("Manifest JSON root must be an object")
+        missing = sorted(_MANIFEST_REQUIRED_KEYS - set(data.keys()))
+        if missing:
+            raise ValueError(f"Manifest missing required keys: {', '.join(missing)}")
+        filename = data["artifact_filename"]
+        if not isinstance(filename, str):
+            raise ValueError("artifact_filename must be a string")
+        _validate_artifact_filename(filename)
+
+        sha = data["artifact_sha256"]
+        if not isinstance(sha, str) or len(sha) != 64:
+            raise ValueError("artifact_sha256 must be a 64-character hex string")
+        try:
+            int(sha, 16)
+        except ValueError as exc:
+            raise ValueError("artifact_sha256 must be valid hexadecimal") from exc
+
+        size = data["artifact_size_bytes"]
+        if isinstance(size, bool) or not isinstance(size, int) or size < 0:
+            raise ValueError("artifact_size_bytes must be a non-negative integer")
+
+        version = data["schema_version"]
+        if isinstance(version, bool) or not isinstance(version, int) or version < 1:
+            raise ValueError("schema_version must be a positive integer")
+
+        created = data["created_at_utc"]
+        if not isinstance(created, str) or not created or ":" in created:
+            raise ValueError("created_at_utc must be a non-empty colon-free UTC timestamp")
+
+        config = data["config"]
+        model_spec = data["model_spec"]
+        metrics = data["metrics"]
+        if not isinstance(config, Mapping) or not isinstance(model_spec, Mapping):
+            raise ValueError("config and model_spec must be mappings")
+        if not isinstance(metrics, Mapping):
+            raise ValueError("metrics must be a mapping")
+        normalized_metrics = {str(k): float(v) for k, v in metrics.items()}
+
+        device = data["device"]
+        if not isinstance(device, str) or not device:
+            raise ValueError("device must be a non-empty string")
+
+        torch_version = data["torch_version"]
+        if torch_version is not None and not isinstance(torch_version, str):
+            raise ValueError("torch_version must be a string or null")
+
+        return cls(
+            schema_version=version,
+            artifact_filename=filename,
+            artifact_sha256=sha.lower(),
+            artifact_size_bytes=size,
+            created_at_utc=created,
+            config=dict(config),
+            model_spec=dict(model_spec),
+            metrics=normalized_metrics,
+            device=device,
+            torch_version=torch_version,
+        )
+
+
+def save_manifest(
+    artifact_path: str | Path,
+    *,
+    config: Mapping[str, Any],
+    model_spec: Mapping[str, Any],
+    metrics: Mapping[str, float],
+    device: str,
+    torch_version: str | None = None,
+    manifest_path: str | Path | None = None,
+    created_at_utc: str | None = None,
+) -> Path:
+    """Write a UTF-8 LF-only SHA-256 sidecar manifest for ``artifact_path``."""
+    art_path = Path(artifact_path)
+    if not art_path.is_file():
+        raise FileNotFoundError(f"Artifact file does not exist: {art_path}")
+    _validate_artifact_filename(art_path.name)
+
+    out_path = Path(manifest_path) if manifest_path is not None else manifest_path_for(art_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    manifest = ArtifactManifest(
+        schema_version=MANIFEST_SCHEMA_VERSION,
+        artifact_filename=art_path.name,
+        artifact_sha256=compute_sha256(art_path),
+        artifact_size_bytes=art_path.stat().st_size,
+        created_at_utc=created_at_utc if created_at_utc is not None else _utc_stamp(),
+        config=dict(config),
+        model_spec=dict(model_spec),
+        metrics={str(k): float(v) for k, v in metrics.items()},
+        device=device,
+        torch_version=torch_version,
+    )
+    payload = json.dumps(manifest.to_dict(), indent=2, sort_keys=True) + "\n"
+    with out_path.open("w", encoding="utf-8", newline="\n") as handle:
+        handle.write(payload)
+    return out_path
+
+
+def load_manifest(manifest_path: str | Path) -> ArtifactManifest:
+    """Read and validate a sidecar manifest JSON file."""
+    path = Path(manifest_path)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return ArtifactManifest.from_dict(data)
+
+
+def verify_manifest(
+    artifact_path: str | Path,
+    manifest_path: str | Path | None = None,
+) -> tuple[bool, str]:
+    """Verify an artifact matches its SHA-256 sidecar manifest."""
+    art_path = Path(artifact_path)
+    if not art_path.is_file():
+        return False, f"artifact missing: {art_path}"
+    sidecar = Path(manifest_path) if manifest_path is not None else manifest_path_for(art_path)
+    if not sidecar.is_file():
+        return False, f"manifest missing: {sidecar}"
+    try:
+        manifest = load_manifest(sidecar)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        return False, f"invalid manifest: {exc}"
+
+    if manifest.artifact_filename != art_path.name:
+        return (
+            False,
+            f"artifact filename mismatch: manifest expects {manifest.artifact_filename!r}, "
+            f"got {art_path.name!r}",
+        )
+    actual_size = art_path.stat().st_size
+    if actual_size != manifest.artifact_size_bytes:
+        return (
+            False,
+            f"artifact size mismatch: expected {manifest.artifact_size_bytes} bytes, "
+            f"got {actual_size} bytes",
+        )
+    actual_sha = compute_sha256(art_path)
+    if not hmac.compare_digest(actual_sha.lower(), manifest.artifact_sha256.lower()):
+        return False, "artifact sha256 mismatch"
+    return True, "ok"
+
+
+def save_checkpoint(
+    model: Any,
+    checkpoint_dir: str | Path,
+    *,
+    config: TrainingConfig,
+    model_spec: ModelSpec,
+    metrics: Mapping[str, float],
+    device: str,
+    prefix: str = "model",
+) -> tuple[Path, Path]:
+    """Save a ``.pt`` state-dict checkpoint alongside its JSON SHA-256 manifest."""
+    torch = require_torch()
+    out_dir = Path(checkpoint_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    stem = make_artifact_stem(prefix)
+    artifact_path = out_dir / f"{stem}.pt"
+    payload = {
+        "model_state_dict": model.state_dict(),
+        "model_spec": model_spec.to_dict(),
+    }
+    torch.save(payload, artifact_path)
+    manifest_path = save_manifest(
+        artifact_path,
+        config=config.to_dict(),
+        model_spec=model_spec.to_dict(),
+        metrics=metrics,
+        device=device,
+        torch_version=getattr(torch, "__version__", None),
+    )
+    return artifact_path, manifest_path
+
+
+def _torch_load_safe(torch: Any, artifact_path: Path, *, device: str) -> Any:
+    kwargs: dict[str, Any] = {"map_location": device}
+    try:
+        params = inspect.signature(torch.load).parameters
+    except (TypeError, ValueError):
+        params = {}
+    if "weights_only" in params:
+        kwargs["weights_only"] = True
+    return torch.load(artifact_path, **kwargs)
+
+
+def load_checkpoint(
+    artifact_path: str | Path,
+    *,
+    device: str = "cpu",
+    verify: bool = True,
+    manifest_path: str | Path | None = None,
+) -> tuple[Any, dict[str, Any], ArtifactManifest | None]:
+    """Verify and safely load a checkpoint (using ``weights_only=True`` when supported)."""
+    torch = require_torch()
+    art_path = Path(artifact_path)
+    sidecar = Path(manifest_path) if manifest_path is not None else manifest_path_for(art_path)
+
+    manifest: ArtifactManifest | None = None
+    if verify:
+        ok, reason = verify_manifest(art_path, sidecar)
+        if not ok:
+            raise ValueError(f"Checkpoint verification failed: {reason}")
+        manifest = load_manifest(sidecar)
+    elif sidecar.is_file():
+        manifest = load_manifest(sidecar)
+
+    payload = _torch_load_safe(torch, art_path, device=device)
+    if not isinstance(payload, Mapping) or "model_state_dict" not in payload:
+        raise ValueError("Checkpoint payload missing 'model_state_dict'")
+    if "model_spec" not in payload:
+        raise ValueError("Checkpoint payload missing 'model_spec'")
+
+    spec = ModelSpec.from_dict(payload["model_spec"])
+    model = build_mlp(spec)
+    model.load_state_dict(payload["model_state_dict"])
+    model.to(device)
+    return model, dict(payload), manifest

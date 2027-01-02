@@ -143,5 +143,4 @@ select = ["E", "F", "I", "UP", "B", "SIM"]  # legacy debt via per-file-ignores b
 "tests/test_urls_template.py" = ["E501", "F401", "I001", "UP", "B", "SIM"]
 "tests/test_vue_*.py" = ["E501", "F401", "I001", "UP", "B", "SIM"]
 "tests/test_commands.py" = ["E501", "F401", "I001", "UP", "B", "SIM"]
-"setup.py" = ["I001", "SIM115"]
 "docs/conf.py" = ["I001"]

@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "{{ project_slug }}-dl-trainer"
+version = "0.1.0"
+description = "{{ description | json_escape }}"
+requires-python = ">=3.10"
+{% if author %}authors = [{ name = "{{ author | json_escape }}" }]
+{% endif %}dependencies = []
+
+[project.optional-dependencies]
+# On Linux/Windows CPU or CUDA hosts, prefer the matching PyTorch wheel index
+# documented in README.md rather than pinning a CUDA URL here.
+torch = [
+    "torch>=2.2",
+]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.4",
+]
+
+[project.scripts]
+dl-train = "dl_trainer.trainer:main"
+dl-predict = "dl_trainer.inference:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["dl_trainer*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+src = ["src"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["dl_trainer"]

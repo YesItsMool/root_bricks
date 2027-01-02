@@ -1,0 +1,167 @@
+"""Abstract provider contract and shared stdlib HTTP helpers.
+
+AI-tool guidance:
+- Always send API keys via HTTP headers (e.g. ``Authorization`` or
+  ``x-goog-api-key``), never as URL query parameters.
+- Always pass an explicit ``timeout`` to ``urllib.request.urlopen``.
+- Pass secret values into :func:`post_json` via ``secrets=...`` so upstream
+  error echoes are redacted before raising :class:`ProviderError`.
+- Keep provider ``__repr__`` implementations free of credentials.
+"""
+
+from __future__ import annotations
+
+import json
+import urllib.error
+import urllib.request
+from abc import ABC, abstractmethod
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any
+from urllib.parse import urlsplit
+
+VALID_ROLES = frozenset({"system", "user", "assistant"})
+
+
+class ProviderError(RuntimeError):
+    """Raised when an LLM provider request fails or returns an invalid response."""
+
+
+class MissingCredentialsError(ProviderError):
+    """Raised when a remote LLM provider is instantiated without an API key."""
+
+
+@dataclass(frozen=True)
+class Message:
+    """Single chat message passed to an :class:`LLMProvider`."""
+
+    role: str
+    content: str
+
+    def __post_init__(self) -> None:
+        if self.role not in VALID_ROLES:
+            allowed = ", ".join(sorted(VALID_ROLES))
+            raise ValueError(f"Invalid message role {self.role!r}; expected {allowed}")
+
+
+@dataclass(frozen=True)
+class CompletionResult:
+    """Normalized completion response returned by every provider."""
+
+    text: str
+    provider: str
+    model: str
+    usage: dict[str, int] = field(default_factory=dict)
+
+
+class LLMProvider(ABC):
+    """Common interface implemented by all offline and HTTP LLM providers."""
+
+    provider_name: str
+    model: str
+
+    @abstractmethod
+    def complete(
+        self,
+        messages: Sequence[Message],
+        *,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+    ) -> CompletionResult:
+        """Execute a chat completion and return normalized text and metadata."""
+
+
+def redact_secrets(text: str, secrets: Sequence[str]) -> str:
+    """Replace any non-empty secret substring in ``text`` with ``***``."""
+    sanitized = text
+    for secret in secrets:
+        if secret:
+            sanitized = sanitized.replace(secret, "***")
+    return sanitized
+
+
+def extract_error_message(raw_body: str, secrets: Sequence[str] = ()) -> str:
+    """Parse a short, secret-redacted diagnostic from an HTTP error body."""
+    cleaned = raw_body.strip()
+    if cleaned:
+        try:
+            payload = json.loads(cleaned)
+        except json.JSONDecodeError:
+            message = cleaned
+        else:
+            if isinstance(payload, Mapping):
+                error_obj = payload.get("error")
+                if isinstance(error_obj, Mapping) and error_obj.get("message"):
+                    message = str(error_obj["message"])
+                elif isinstance(error_obj, str):
+                    message = error_obj
+                elif payload.get("message"):
+                    message = str(payload["message"])
+                else:
+                    message = cleaned
+            else:
+                message = cleaned
+    else:
+        message = "empty error response"
+    message = redact_secrets(" ".join(message.split()), secrets)
+    return message[:400]
+
+
+_MAX_RESPONSE_BYTES = 10 * 1024 * 1024
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(
+        self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str
+    ) -> Any:
+        return None
+
+
+def post_json(
+    url: str,
+    payload: Mapping[str, Any],
+    headers: Mapping[str, str],
+    *,
+    timeout: float,
+    provider: str,
+    secrets: Sequence[str] = (),
+) -> dict[str, Any]:
+    """Send a JSON POST request using stdlib ``urllib.request``."""
+    parsed = urlsplit(url)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise ProviderError(f"{provider}: refusing invalid endpoint URL scheme {parsed.scheme!r}")
+
+    body = json.dumps(payload).encode("utf-8")
+    request_headers = {"Content-Type": "application/json", **headers}
+    request = urllib.request.Request(url, data=body, headers=request_headers, method="POST")
+
+    try:
+        opener = urllib.request.build_opener(_NoRedirectHandler)
+        with opener.open(request, timeout=timeout) as response:
+            raw_bytes = response.read(_MAX_RESPONSE_BYTES + 1)
+            if len(raw_bytes) > _MAX_RESPONSE_BYTES:
+                raise ProviderError(f"{provider} response exceeded {_MAX_RESPONSE_BYTES} bytes")
+            raw = raw_bytes.decode("utf-8")
+    except urllib.error.HTTPError as exc:
+        error_body = ""
+        try:
+            error_body = exc.read().decode("utf-8", errors="replace")
+        except OSError:
+            error_body = ""
+        detail = extract_error_message(error_body, secrets=secrets)
+        raise ProviderError(f"{provider} HTTP {exc.code}: {detail}") from None
+    except urllib.error.URLError as exc:
+        reason = redact_secrets(str(exc.reason), secrets)
+        raise ProviderError(f"{provider} request failed: {reason}") from None
+    except (TimeoutError, OSError) as exc:
+        detail = redact_secrets(str(exc), secrets)
+        raise ProviderError(f"{provider} connection error: {detail}") from None
+
+    try:
+        decoded = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ProviderError(f"{provider} returned invalid JSON: {exc.msg}") from None
+
+    if not isinstance(decoded, dict):
+        raise ProviderError(f"{provider} returned non-object JSON payload")
+    return decoded

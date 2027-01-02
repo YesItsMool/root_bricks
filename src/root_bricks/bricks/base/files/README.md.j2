@@ -21,6 +21,10 @@ Maintained by {{ author }}.
 {% endif %}{% if 'mysql' in bricks %}| Database | MySQL |
 {% endif %}{% if 'sqlite' in bricks %}| Database | SQLite (file) |
 {% endif %}{% if 'redis' in bricks %}| Cache | Redis |
+{% endif %}{% if 'ml' in bricks %}| ML | Tabular ML pipeline (`ml/`, task: `{{ ml_task }}`) |
+{% endif %}{% if 'pytorch' in bricks %}| Deep Learning | PyTorch starter (`pytorch/`, device: `{{ pytorch_device }}`) |
+{% endif %}{% if 'mlops' in bricks %}| MLOps | Tracking + Registry + Drift (`mlops/`, backend: `{{ mlops_tracking_backend }}`) |
+{% endif %}{% if 'ai-rag' in bricks %}| AI / RAG | Provider-agnostic RAG engine (`ai-rag/`, provider: `{{ ai_provider }}`) |
 {% endif %}{% if 'docker' in bricks %}| Infrastructure | Docker Compose |
 {% endif %}{% if 'github-actions-ci' in bricks %}| CI | GitHub Actions |
 {% endif %}
@@ -37,6 +41,10 @@ docker compose up --build
 {% endif %}{% if 'fastapi' in bricks or 'express' in bricks or 'django' in bricks or 'flask' in bricks or 'nestjs' in bricks %}
 - Backend API: {{ api_base_url | default('http://localhost:8000') }}/api/items
 - Health check: {{ api_base_url | default('http://localhost:8000') }}/api/health
+{% endif %}{% if 'ml' in bricks %}- ML training profile: `docker compose --profile ml run --rm ml`
+{% endif %}{% if 'pytorch' in bricks %}- PyTorch profile: `docker compose --profile dl run --rm pytorch`
+{% endif %}{% if 'mlops' in bricks %}- MLflow UI (optional profile): `docker compose --profile mlops up mlflow` (http://localhost:{{ mlops_mlflow_port }})
+{% endif %}{% if 'ai-rag' in bricks %}- AI / RAG profile: `docker compose --profile ai run --rm ai-rag` (optional Ollama: `--profile local-llm`)
 {% endif %}
 Stop everything with `docker compose down` (add `-v` to also drop database volumes).
 {% endif %}
@@ -155,6 +163,46 @@ npm run dev
 
 Open http://localhost:{{ frontend_port }}. In development, Vite proxies
 `/api` requests to {{ api_base_url | default('http://localhost:3000') }}, so no CORS setup is needed locally.
+{% endif %}{% if 'ml' in bricks %}
+ML pipeline (`ml/`):
+
+```bash
+cd ml
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"
+python -m ml_pipeline.train --config configs/train.yaml
+```
+{% endif %}{% if 'pytorch' in bricks %}
+PyTorch starter (`pytorch/`):
+
+```bash
+cd pytorch
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"          # See pytorch/requirements.txt for CPU/CUDA/MPS torch install
+python -c "import dl_trainer; print(dl_trainer.device_info())"
+```
+{% endif %}{% if 'mlops' in bricks %}
+MLOps toolkit (`mlops/`):
+
+```bash
+cd mlops
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"
+python -m mlops_kit.cli list-models
+```
+{% endif %}{% if 'ai-rag' in bricks %}
+AI / RAG engine (`ai-rag/`):
+
+```bash
+cd ai-rag
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"
+AI_PROVIDER=mock python -m rag_engine.pipeline --docs data/sample_docs --json
+```
 {% endif %}
 ## Configuration
 
@@ -176,8 +224,26 @@ Copy `.env.example` to `.env` and adjust. Key variables:
 {% endif %}{% if 'sqlite' in bricks %}| `DATABASE_URL` | SQLite file URL (`sqlite:///./data/app.db`) |
 {% endif %}{% if 'redis' in bricks %}| `REDIS_URL` | Redis connection URL (empty = in-memory cache) |
 | `REDIS_CACHE_TTL` | Cache TTL in seconds (default {{ redis_cache_ttl }}) |
+{% endif %}{% if 'ml' in bricks %}| `ML_TASK` | Default ML task (`classification` or `regression`) |
+| `ML_SEED` | Default random seed for deterministic splits |
+| `ML_MODEL_PATH` | Path to saved `model.json` bundle (used by API route when enabled) |
+{% endif %}{% if 'pytorch' in bricks %}| `PYTORCH_DEVICE` | Device preference (`auto`, `cpu`, `cuda`, `mps`) |
+| `PYTORCH_SEED` | Default deterministic PyTorch seed |
+| `PYTORCH_EPOCHS` | Default training epochs |
+{% endif %}{% if 'mlops' in bricks %}| `MLOPS_TRACKING_BACKEND` | Tracking backend (`jsonl` offline default, or `mlflow`) |
+| `MLOPS_TRACKING_URI` | Local or remote tracking URI |
+| `MLOPS_REGISTRY_DIR` | Atomic local JSON model registry directory |
+| `MLOPS_DRIFT_THRESHOLD` | PSI drift threshold (default {{ mlops_drift_threshold }}) |
+| `MLOPS_MLFLOW_PORT` | Optional MLflow server port (default {{ mlops_mlflow_port }}) |
+{% endif %}{% if 'ai-rag' in bricks %}| `AI_PROVIDER` | LLM provider (`mock`, `openai`, `gemini`, `anthropic`, `ollama`) |
+| `AI_MODEL` | Optional model override (empty = provider default) |
+| `OLLAMA_BASE_URL` | Base URL for local/remote Ollama server |
+| `AI_CHUNK_SIZE` | Chunk character limit (default {{ ai_chunk_size }}) |
+| `AI_CHUNK_OVERLAP` | Overlap between consecutive chunks (default {{ ai_chunk_overlap }}) |
+| `AI_TOP_K` | Retrieved chunks per query (default {{ ai_top_k }}) |
+| `OPENAI_API_KEY` / `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` | Optional provider API keys (never commit real values) |
 {% endif %}
-## API
+{% if 'fastapi' in bricks or 'express' in bricks or 'django' in bricks or 'flask' in bricks or 'nestjs' in bricks %}## API
 
 The backend exposes a small items resource used by the frontend:
 
@@ -189,8 +255,13 @@ The backend exposes a small items resource used by the frontend:
 | `GET` | `/api/items/{id}` | Fetch one item |
 | `PATCH` | `/api/items/{id}` | Update fields of an item |
 | `DELETE` | `/api/items/{id}` | Delete an item |
-
-## Project layout
+{% if 'fastapi' in bricks and 'ml' in bricks %}| `POST` | `/api/ml/predict` | Run tabular ML inference from saved `model.json` |
+{% endif %}{% if 'fastapi' in bricks and 'pytorch' in bricks %}| `GET` | `/api/dl/device` | Inspect PyTorch availability and resolved device |
+{% endif %}{% if 'fastapi' in bricks and 'mlops' in bricks %}| `GET` | `/api/mlops/models` | List models from the local MLOps registry |
+{% endif %}{% if 'fastapi' in bricks and 'ai-rag' in bricks %}| `GET` | `/api/rag/health` | Inspect RAG configuration status (secrets redacted) |
+| `POST` | `/api/rag/query` | Query indexed sample documents with citations |
+{% endif %}
+{% endif %}## Project layout
 
 ```text
 .
@@ -203,6 +274,10 @@ The backend exposes a small items resource used by the frontend:
 {% endif %}{% if 'mysql' in bricks %}├── db/mysql/           # schema + seed SQL
 {% endif %}{% if 'sqlite' in bricks %}├── db/sqlite/          # schema + seed SQL
 {% endif %}{% if 'redis' in bricks %}├── db/redis/           # cache docs + operations
+{% endif %}{% if 'ml' in bricks %}├── ml/                 # tabular ML pipeline (train/eval/predict)
+{% endif %}{% if 'pytorch' in bricks %}├── pytorch/            # PyTorch starter (device/seed/checkpoint)
+{% endif %}{% if 'mlops' in bricks %}├── mlops/              # tracking, registry, drift, serving contract
+{% endif %}{% if 'ai-rag' in bricks %}├── ai-rag/             # provider-agnostic RAG engine + evals
 {% endif %}├── docs/ARCHITECTURE.md
 {% if 'docker' in bricks %}├── docker-compose.yml
 {% endif %}└── .env.example

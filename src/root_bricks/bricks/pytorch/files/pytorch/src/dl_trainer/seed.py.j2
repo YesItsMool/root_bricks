@@ -1,0 +1,81 @@
+"""Deterministic seeding helpers that safely guard optional numpy and torch."""
+
+from __future__ import annotations
+
+import os
+import random
+from typing import Any
+
+_MAX_SEED = 2_147_483_647
+
+
+def _try_import(name: str) -> Any | None:
+    try:
+        return __import__(name)
+    except ImportError:
+        return None
+
+
+def set_seed(
+    seed: int,
+    deterministic: bool = True,
+    *,
+    numpy_module: Any | None = None,
+    torch_module: Any | None = None,
+) -> dict[str, bool]:
+    """Seed Python, optional NumPy, and optional PyTorch RNGs deterministically."""
+    if isinstance(seed, bool) or not isinstance(seed, int):
+        raise ValueError(f"seed must be an integer, got {seed!r}")
+    if seed < 0 or seed > _MAX_SEED:
+        raise ValueError(f"seed must be between 0 and {_MAX_SEED}, got {seed}")
+
+    random.seed(seed)
+    os.environ["PYTHONHASHSEED"] = str(seed)
+    applied: dict[str, bool] = {
+        "python": True,
+        "numpy": False,
+        "torch": False,
+        "deterministic": bool(deterministic),
+    }
+
+    np_mod = numpy_module if numpy_module is not None else _try_import("numpy")
+    if np_mod is not None:
+        np_random = getattr(np_mod, "random", None)
+        np_seed = getattr(np_random, "seed", None)
+        if callable(np_seed):
+            np_seed(seed)
+            applied["numpy"] = True
+
+    torch_mod = torch_module if torch_module is not None else _try_import("torch")
+    if torch_mod is not None:
+        manual_seed = getattr(torch_mod, "manual_seed", None)
+        if callable(manual_seed):
+            manual_seed(seed)
+            applied["torch"] = True
+
+        cuda = getattr(torch_mod, "cuda", None)
+        cuda_is_available = getattr(cuda, "is_available", None)
+        cuda_seed_all = getattr(cuda, "manual_seed_all", None)
+        if callable(cuda_is_available) and cuda_is_available() and callable(cuda_seed_all):
+            cuda_seed_all(seed)
+
+        mps = getattr(getattr(torch_mod, "backends", None), "mps", None)
+        mps_available = getattr(mps, "is_available", None)
+        mps_mod = getattr(torch_mod, "mps", None)
+        mps_seed = getattr(mps_mod, "manual_seed", None)
+        if callable(mps_available) and mps_available() and callable(mps_seed):
+            mps_seed(seed)
+
+        if deterministic:
+            det_fn = getattr(torch_mod, "use_deterministic_algorithms", None)
+            if callable(det_fn):
+                try:
+                    det_fn(True, warn_only=True)
+                except TypeError:
+                    det_fn(True)
+            cudnn = getattr(getattr(torch_mod, "backends", None), "cudnn", None)
+            if cudnn is not None:
+                cudnn.deterministic = True
+                cudnn.benchmark = False
+
+    return applied

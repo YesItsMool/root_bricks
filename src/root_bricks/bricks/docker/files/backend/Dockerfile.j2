@@ -14,7 +14,16 @@ COPY backend/requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY backend/app ./app
-
+{% if 'ml' in bricks or 'pytorch' in bricks or 'mlops' in bricks or 'ai-rag' in bricks %}# Link sibling ML/DL/MLOps/AI packages so routes can import them cleanly.
+{% if 'ml' in bricks %}COPY ml/src ./sibling/ml/src
+{% endif %}{% if 'pytorch' in bricks %}COPY pytorch/src ./sibling/pytorch/src
+{% endif %}{% if 'mlops' in bricks %}COPY mlops/src ./sibling/mlops/src
+{% endif %}{% if 'ai-rag' in bricks %}COPY ai-rag/src ./sibling/ai-rag/src
+COPY ai-rag/configs ./sibling/ai-rag/configs
+COPY ai-rag/prompts ./sibling/ai-rag/prompts
+COPY ai-rag/data/sample_docs ./sibling/ai-rag/data/sample_docs
+{% endif %}ENV PYTHONPATH="{% if 'ml' in bricks %}/app/sibling/ml/src:{% endif %}{% if 'pytorch' in bricks %}/app/sibling/pytorch/src:{% endif %}{% if 'mlops' in bricks %}/app/sibling/mlops/src:{% endif %}{% if 'ai-rag' in bricks %}/app/sibling/ai-rag/src:{% endif %}/app"
+{% endif %}
 {% if 'sqlite' in bricks %}RUN mkdir -p /app/data
 {% endif %}RUN useradd --create-home appuser && chown -R appuser /app
 USER appuser

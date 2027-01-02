@@ -14,7 +14,11 @@ test: ## Run all test suites
 {% endif %}{% if 'react-vite' in bricks %}	cd frontend && npm run build
 {% endif %}{% if 'nextjs' in bricks %}	cd frontend && npm test && npm run build
 {% endif %}{% if 'vue' in bricks %}	cd frontend && npm test && npm run build
-{% endif %}{% if 'fastapi' not in bricks and 'express' not in bricks and 'django' not in bricks and 'flask' not in bricks and 'nestjs' not in bricks and 'react-vite' not in bricks and 'nextjs' not in bricks and 'vue' not in bricks %}	@echo "No test suites in this project composition."
+{% endif %}{% if 'ml' in bricks %}	cd ml && python -m pytest -q
+{% endif %}{% if 'pytorch' in bricks %}	cd pytorch && python -m pytest -q
+{% endif %}{% if 'mlops' in bricks %}	cd mlops && python -m pytest -q
+{% endif %}{% if 'ai-rag' in bricks %}	cd ai-rag && AI_PROVIDER=mock python -m pytest -q
+{% endif %}{% if 'fastapi' not in bricks and 'express' not in bricks and 'django' not in bricks and 'flask' not in bricks and 'nestjs' not in bricks and 'react-vite' not in bricks and 'nextjs' not in bricks and 'vue' not in bricks and 'ml' not in bricks and 'pytorch' not in bricks and 'mlops' not in bricks and 'ai-rag' not in bricks %}	@echo "No test suites in this project composition."
 {% endif %}
 lint: ## Lint and syntax-check everything
 {% if 'fastapi' in bricks %}	cd backend && ruff check app tests
@@ -25,7 +29,11 @@ lint: ## Lint and syntax-check everything
 {% endif %}{% if 'react-vite' in bricks %}	cd frontend && node --check vite.config.js && node --check src/api/client.js
 {% endif %}{% if 'nextjs' in bricks %}	cd frontend && node --check next.config.mjs && node --check lib/api.js
 {% endif %}{% if 'vue' in bricks %}	cd frontend && node --check vite.config.js && node --check src/api/client.js && node --check src/composables/useItems.js
-{% endif %}{% if 'fastapi' not in bricks and 'express' not in bricks and 'django' not in bricks and 'flask' not in bricks and 'nestjs' not in bricks and 'react-vite' not in bricks and 'nextjs' not in bricks and 'vue' not in bricks %}	@echo "Nothing to lint in this project composition."
+{% endif %}{% if 'ml' in bricks %}	cd ml && ruff check src tests
+{% endif %}{% if 'pytorch' in bricks %}	cd pytorch && ruff check src tests
+{% endif %}{% if 'mlops' in bricks %}	cd mlops && ruff check src tests
+{% endif %}{% if 'ai-rag' in bricks %}	cd ai-rag && ruff check src tests
+{% endif %}{% if 'fastapi' not in bricks and 'express' not in bricks and 'django' not in bricks and 'flask' not in bricks and 'nestjs' not in bricks and 'react-vite' not in bricks and 'nextjs' not in bricks and 'vue' not in bricks and 'ml' not in bricks and 'pytorch' not in bricks and 'mlops' not in bricks and 'ai-rag' not in bricks %}	@echo "Nothing to lint in this project composition."
 {% endif %}
 build: ## Build production artifacts
 {% if 'nestjs' in bricks %}	cd backend && npm run build

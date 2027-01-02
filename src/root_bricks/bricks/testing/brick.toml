@@ -11,4 +11,4 @@ tags = ["testing", "make", "scripts"]
 
 [[conditional]]
 path = ".pre-commit-config.yaml"
-when = "'fastapi' in bricks or 'django' in bricks or 'flask' in bricks"
+when = "'fastapi' in bricks or 'django' in bricks or 'flask' in bricks or 'ml' in bricks or 'pytorch' in bricks or 'mlops' in bricks or 'ai-rag' in bricks"

@@ -1,0 +1,178 @@
+# {{ project_name }} — Deep Learning (PyTorch)
+
+{{ description }}
+
+Starter package (`dl_trainer`) with cross-platform CPU/CUDA/MPS device
+auto-detection, deterministic seeding, SHA-256 checkpoint manifests, a clean
+training/inference split, and an optional-`torch` import guard so offline
+tooling and unit tests run without installing PyTorch.
+
+- Target Python: `>=3.10` (configured default: `{{ python_version }}`)
+- Default device preference: `{{ pytorch_device }}`
+- Default seed: `{{ pytorch_seed }}`
+- Default epochs: `{{ pytorch_epochs }}`
+
+## Setup
+
+Create and activate a virtual environment first:
+
+### Linux / macOS
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+pip install -e ".[dev]"
+```
+
+### Windows (PowerShell)
+
+```powershell
+py -{{ python_version }} -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -e ".[dev]"
+```
+
+## Installing PyTorch (Platform-Specific)
+
+Do **not** pin a CUDA wheel index URL in `requirements.txt`. Installing a CUDA
+wheel index globally can download duplicate multi-GB CUDA wheels on Linux/Windows
+and fails on macOS Apple Silicon. Install the wheel that matches your hardware:
+
+### macOS (Apple Silicon / MPS)
+
+Standard PyPI wheels include Metal Performance Shaders (MPS) support:
+
+```bash
+pip install torch
+```
+
+### Linux (CPU-only)
+
+```bash
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+```
+
+### Linux (NVIDIA CUDA)
+
+Verify your driver's supported CUDA runtime at https://pytorch.org/get-started/locally/
+(example shown for CUDA 12.4):
+
+```bash
+pip install torch --index-url https://download.pytorch.org/whl/cu124
+```
+
+### Windows PowerShell (CPU-only)
+
+```powershell
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+```
+
+### Windows PowerShell (NVIDIA CUDA)
+
+Verify your driver's supported CUDA runtime at https://pytorch.org/get-started/locally/
+(example shown for CUDA 12.4):
+
+```powershell
+pip install torch --index-url https://download.pytorch.org/whl/cu124
+```
+
+## Inspect Environment & Device Detection
+
+This works both before and after installing `torch`:
+
+```bash
+python -c "import json; from dl_trainer import device_info; print(json.dumps(device_info(), indent=2))"
+```
+
+On multi-GPU Linux/Windows machines, restrict visible GPUs per process:
+
+```bash
+CUDA_VISIBLE_DEVICES=0 python -m dl_trainer.trainer --config configs/train.yaml
+```
+
+```powershell
+$env:CUDA_VISIBLE_DEVICES = "0"
+python -m dl_trainer.trainer --config configs/train.yaml
+```
+
+## Run Training
+
+```bash
+python -m dl_trainer.trainer --config configs/train.yaml
+```
+
+Override defaults from the CLI:
+
+```bash
+python -m dl_trainer.trainer --config configs/train.yaml --device cpu --epochs 3 --seed 7
+```
+
+Training prints JSON containing the resolved device, per-epoch losses, `.pt`
+checkpoint path, and `.manifest.json` SHA-256 sidecar path.
+
+## Run Inference
+
+Inference is isolated in `dl_trainer.inference` (`model.eval()` +
+`torch.no_grad()` + checkpoint manifest verification):
+
+```bash
+python -m dl_trainer.inference \
+  --checkpoint artifacts/checkpoints/<checkpoint>.pt \
+  --inputs "[[0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]]"
+```
+
+## Run Tests & Lint
+
+Offline tests (device fallback, `default_num_workers`, seeding, config loading,
+manifest integrity and tamper detection) always run without `torch`.
+Torch roundtrip tests auto-skip cleanly when `torch` is absent.
+
+```bash
+pytest -q
+ruff check src tests
+```
+
+## Layout
+
+| Path | Responsibility |
+| --- | --- |
+| `configs/train.yaml` | Default training hyperparameters and device settings |
+| `src/dl_trainer/compat.py` | Optional `torch` guard and `TorchMissingError` hints |
+| `src/dl_trainer/config.py` | Validated `TrainingConfig` and JSON/simple-YAML loader |
+| `src/dl_trainer/device.py` | `cuda` -> `mps` -> `cpu` resolution and `default_num_workers` |
+| `src/dl_trainer/seed.py` | Deterministic seeding (guards optional `numpy` and `torch`) |
+| `src/dl_trainer/model.py` | `ModelSpec` and starter MLP builder |
+| `src/dl_trainer/checkpoint.py` | Safe `.pt` save/load (`weights_only=True`) and SHA-256 manifests |
+| `src/dl_trainer/trainer.py` | Training loop, synthetic dataset, and CLI entry point |
+| `src/dl_trainer/inference.py` | Standalone `Predictor` (`eval()` + `torch.no_grad()`) and CLI |
+| `tests/` | Offline unit tests + torch-guarded CPU training roundtrip |
+
+## Cross-Platform & AI-Tool Guardrails
+
+When extending this project with coding assistants or scripts:
+
+1. **Never hardcode `.cuda()` or `"cuda:0"`** — always resolve devices through
+   `dl_trainer.device.resolve_device()`.
+2. **Keep `num_workers=0` on Windows and macOS MPS** — on Windows,
+   `DataLoader(num_workers>0)` spawns child processes and fails unless guarded
+   by `if __name__ == "__main__":`; on MPS, multiprocessing adds instability and
+   overhead without reliable gains.
+3. **Do not scale serving with `workers > 1` blindly on a single GPU** — each
+   worker process loads its own copy of model weights and duplicates VRAM usage.
+4. **Always load checkpoints with `weights_only=True` when supported** — never
+   fall back silently to unsafe pickle deserialization on untrusted files.
+5. **Avoid colons (`:`) in artifact filenames** — Windows forbids `:` in paths;
+   use `make_artifact_stem()` (`%Y%m%dT%H%M%SZ`).
+6. **Pin platform-specific wheels outside `requirements.txt`** — keep CUDA
+   `--index-url` flags in docs/CI so Apple Silicon and CPU installs never break.
+7. **Always read/write configs and manifests with UTF-8 and LF (`\n`)** —
+   prevents locale-dependent decode errors on Windows.
+{% if 'mlops' in bricks %}
+## MLOps Integration
+
+When the companion `mlops` brick is installed in this environment,
+`Trainer.train()` calls `mlops_kit.log_run(...)` automatically. If `mlops_kit`
+is not importable, training still completes cleanly without failing.
+{% endif %}

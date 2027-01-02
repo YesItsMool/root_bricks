@@ -48,3 +48,35 @@ when = "'redis' in bricks"
 [[conditional]]
 path = "backend/tests/test_cache.py"
 when = "'redis' in bricks"
+
+[[conditional]]
+path = "backend/app/api/routes/ml.py"
+when = "'ml' in bricks"
+
+[[conditional]]
+path = "backend/tests/test_ml_route.py"
+when = "'ml' in bricks"
+
+[[conditional]]
+path = "backend/app/api/routes/dl.py"
+when = "'pytorch' in bricks"
+
+[[conditional]]
+path = "backend/tests/test_dl_route.py"
+when = "'pytorch' in bricks"
+
+[[conditional]]
+path = "backend/app/api/routes/mlops.py"
+when = "'mlops' in bricks"
+
+[[conditional]]
+path = "backend/tests/test_mlops_route.py"
+when = "'mlops' in bricks"
+
+[[conditional]]
+path = "backend/app/api/routes/rag.py"
+when = "'ai-rag' in bricks"
+
+[[conditional]]
+path = "backend/tests/test_rag_route.py"
+when = "'ai-rag' in bricks"

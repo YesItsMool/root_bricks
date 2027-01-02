@@ -21,14 +21,15 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-try:  # Python 3.11+
+if sys.version_info >= (3, 11):  # Python 3.11+
     import tomllib
-except ModuleNotFoundError:  # Python 3.10
-    import tomli as tomllib  # type: ignore[no-redef]
+else:  # Python 3.10
+    import tomli as tomllib
 
 KNOWN_KEYS: tuple[str, ...] = ("author", "license", "default_preset", "brick_paths")
 _STRING_KEYS = frozenset({"author", "license", "default_preset"})
@@ -131,8 +132,12 @@ def save_config(data: Mapping[str, Any], path: Path | None = None) -> Path:
     text = "\n".join(lines) + "\n"
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = target.with_name(target.name + ".tmp")
-    tmp.write_text(text, encoding="utf-8", newline="\n")
-    os.replace(tmp, target)
+    try:
+        tmp.write_text(text, encoding="utf-8", newline="\n")
+        os.replace(tmp, target)
+    finally:
+        if tmp.exists():
+            tmp.unlink()
     return target
 
 

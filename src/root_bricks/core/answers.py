@@ -153,7 +153,7 @@ def write_answers(
     suffix = path.suffix.lower()
     path.parent.mkdir(parents=True, exist_ok=True)
     if suffix in (".yaml", ".yml"):
-        text = yaml.safe_dump(payload, sort_keys=True)
+        text = yaml.safe_dump(payload, sort_keys=True, allow_unicode=True)
     elif suffix == ".json":
         text = json.dumps(payload, indent=2, sort_keys=True) + "\n"
     elif suffix == ".toml":
@@ -162,7 +162,7 @@ def write_answers(
         raise ValidationError(
             f"unsupported answers file type {suffix!r}; use .yaml, .json, or .toml"
         )
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text, encoding="utf-8", newline="\n")
     return path
 
 

@@ -48,6 +48,7 @@ class ApplyResult:
     manifest_path: Path
     hooks_run: tuple[str, ...] = ()
     lockfile_path: Path | None = None
+    bricks: tuple[str, ...] = ()
 
 
 def apply_plan(
@@ -109,6 +110,7 @@ def apply_plan(
         skipped=tuple(skipped),
         manifest_path=manifest,
         lockfile_path=lockfile,
+        bricks=plan.bricks,
     )
     if hooks_enabled:
         try:

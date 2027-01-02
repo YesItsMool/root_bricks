@@ -73,6 +73,10 @@ def test_registry_has_core_bricks_and_presets() -> None:
         "mysql",
         "sqlite",
         "redis",
+        "ml",
+        "pytorch",
+        "mlops",
+        "ai-rag",
     }
     assert {p.name for p in list_presets()} == {
         "mern",
@@ -93,6 +97,12 @@ def test_registry_has_core_bricks_and_presets() -> None:
         "flask-sqlite",
         "express-postgres",
         "express-sqlite",
+        "ml-pipeline",
+        "pytorch-starter",
+        "mlops-platform",
+        "mlops-api",
+        "ai-rag-api",
+        "ai-rag-fullstack",
     }
 
 

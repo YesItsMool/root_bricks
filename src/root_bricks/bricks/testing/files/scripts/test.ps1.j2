@@ -48,7 +48,32 @@ Invoke-Step "Frontend tests + production build (Vue)" {
     Push-Location frontend
     try { npm test; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; npm run build } finally { Pop-Location }
 }
-{% endif %}{% if 'fastapi' not in bricks and 'express' not in bricks and 'django' not in bricks and 'flask' not in bricks and 'nestjs' not in bricks and 'react-vite' not in bricks and 'nextjs' not in bricks and 'vue' not in bricks %}
+{% endif %}{% if 'ml' in bricks %}
+Invoke-Step "ML pipeline tests (pytest)" {
+    Push-Location ml
+    try { python -m pytest -q } finally { Pop-Location }
+}
+{% endif %}{% if 'pytorch' in bricks %}
+Invoke-Step "PyTorch starter tests (pytest)" {
+    Push-Location pytorch
+    try { python -m pytest -q } finally { Pop-Location }
+}
+{% endif %}{% if 'mlops' in bricks %}
+Invoke-Step "MLOps toolkit tests (pytest)" {
+    Push-Location mlops
+    try { python -m pytest -q } finally { Pop-Location }
+}
+{% endif %}{% if 'ai-rag' in bricks %}
+Invoke-Step "AI / RAG engine tests (pytest)" {
+    Push-Location ai-rag
+    $prevProvider = $env:AI_PROVIDER
+    $env:AI_PROVIDER = "mock"
+    try { python -m pytest -q } finally {
+        if ($null -eq $prevProvider) { Remove-Item Env:AI_PROVIDER -ErrorAction SilentlyContinue } else { $env:AI_PROVIDER = $prevProvider }
+        Pop-Location
+    }
+}
+{% endif %}{% if 'fastapi' not in bricks and 'express' not in bricks and 'django' not in bricks and 'flask' not in bricks and 'nestjs' not in bricks and 'react-vite' not in bricks and 'nextjs' not in bricks and 'vue' not in bricks and 'ml' not in bricks and 'pytorch' not in bricks and 'mlops' not in bricks and 'ai-rag' not in bricks %}
 Write-Host "No test suites in this project composition."
 {% endif %}
 Write-Host "All checks passed."

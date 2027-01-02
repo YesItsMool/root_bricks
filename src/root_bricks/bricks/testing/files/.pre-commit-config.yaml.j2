@@ -8,12 +8,32 @@ repos:
       - id: end-of-file-fixer
       - id: check-yaml
       - id: check-added-large-files
-{% if 'fastapi' in bricks or 'django' in bricks or 'flask' in bricks %}  - repo: https://github.com/astral-sh/ruff-pre-commit
+{% if 'fastapi' in bricks or 'django' in bricks or 'flask' in bricks or 'ml' in bricks or 'pytorch' in bricks or 'mlops' in bricks or 'ai-rag' in bricks %}  - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.6.9
     hooks:
-      - id: ruff
+{% if 'fastapi' in bricks or 'django' in bricks or 'flask' in bricks %}      - id: ruff
         args: [--fix]
         files: ^backend/
       - id: ruff-format
         files: ^backend/
-{% endif %}
+{% endif %}{% if 'ml' in bricks %}      - id: ruff
+        args: [--fix]
+        files: ^ml/
+      - id: ruff-format
+        files: ^ml/
+{% endif %}{% if 'pytorch' in bricks %}      - id: ruff
+        args: [--fix]
+        files: ^pytorch/
+      - id: ruff-format
+        files: ^pytorch/
+{% endif %}{% if 'mlops' in bricks %}      - id: ruff
+        args: [--fix]
+        files: ^mlops/
+      - id: ruff-format
+        files: ^mlops/
+{% endif %}{% if 'ai-rag' in bricks %}      - id: ruff
+        args: [--fix]
+        files: ^ai-rag/
+      - id: ruff-format
+        files: ^ai-rag/
+{% endif %}{% endif %}

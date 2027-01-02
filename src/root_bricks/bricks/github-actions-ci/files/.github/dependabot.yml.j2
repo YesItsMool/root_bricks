@@ -17,6 +17,22 @@ updates:
     directory: "/frontend"
     schedule:
       interval: "weekly"
+{% endif %}{% if 'ml' in bricks %}  - package-ecosystem: "pip"
+    directory: "/ml"
+    schedule:
+      interval: "weekly"
+{% endif %}{% if 'pytorch' in bricks %}  - package-ecosystem: "pip"
+    directory: "/pytorch"
+    schedule:
+      interval: "weekly"
+{% endif %}{% if 'mlops' in bricks %}  - package-ecosystem: "pip"
+    directory: "/mlops"
+    schedule:
+      interval: "weekly"
+{% endif %}{% if 'ai-rag' in bricks %}  - package-ecosystem: "pip"
+    directory: "/ai-rag"
+    schedule:
+      interval: "weekly"
 {% endif %}{% if 'docker' in bricks %}  - package-ecosystem: "docker"
     directory: "/"
     schedule:

@@ -1,0 +1,198 @@
+"""Training entrypoint for ``ml_pipeline``.
+
+AI-tool guidance:
+- Fit ``StandardScaler`` strictly on ``split.x_train`` to prevent test leakage.
+- Persist artifacts as UTF-8, LF-newline JSON (never pickle) with portable
+  filenames (no colons or platform-reserved characters).
+- Keep CLI execution guarded by ``if __name__ == "__main__":`` so importing
+  this module from tests or scripts never triggers training side effects.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from collections.abc import Sequence
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+from .config import VALID_BACKENDS, VALID_TASKS, TrainConfig, load_config
+from .data import generate_dataset, split_dataset
+from .evaluate import check_quality_gate, evaluate_predictions
+from .features import StandardScaler
+from .model import TabularModel
+
+SCHEMA_VERSION = "1.0"
+
+
+def _write_json(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(payload, indent=2, sort_keys=True) + "\n"
+    with path.open("w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
+
+
+{% if 'mlops' in bricks %}
+def _log_to_mlops(
+    config: TrainConfig,
+    metrics: dict[str, Any],
+    model_path: Path,
+    metrics_path: Path,
+) -> None:
+    """Optionally log training metadata to ``mlops_kit`` when installed."""
+    try:
+        import mlops_kit  # type: ignore[import-not-found]
+    except ImportError:
+        return
+    log_run = getattr(mlops_kit, "log_run", None)
+    if callable(log_run):
+        log_run(
+            name=f"{config.task}-seed-{config.seed}",
+            params=config.to_dict(),
+            metrics=metrics,
+            artifacts=[str(model_path), str(metrics_path)],
+        )
+
+
+{% endif %}
+def train_pipeline(
+    config: TrainConfig,
+    *,
+    artifact_dir_override: Path | None = None,
+) -> dict[str, Any]:
+    """Run synthetic data generation, training, evaluation, and JSON export."""
+    config.validate()
+    dataset = generate_dataset(
+        config.task,
+        n_samples=config.n_samples,
+        n_features=config.n_features,
+        seed=config.seed,
+    )
+    split = split_dataset(dataset, test_size=config.test_size, seed=config.seed)
+
+    scaler = StandardScaler()
+    x_train_scaled = scaler.fit_transform(split.x_train)
+    x_test_scaled = scaler.transform(split.x_test)
+
+    model = TabularModel(
+        task=config.task,
+        backend=config.backend,
+        learning_rate=config.learning_rate,
+        max_iter=config.max_iter,
+        l2_reg=config.l2_reg,
+        alpha=config.alpha,
+        seed=config.seed,
+    )
+    model.fit(x_train_scaled, split.y_train)
+
+    y_pred = model.predict(x_test_scaled)
+    metrics = evaluate_predictions(config.task, split.y_test, y_pred)
+    gate_passed, gate_message = check_quality_gate(config.task, metrics, config.min_score)
+
+    artifact_dir = (
+        Path(artifact_dir_override)
+        if artifact_dir_override is not None
+        else Path(config.artifact_dir)
+    )
+    model_path = artifact_dir / "model.json"
+    metrics_path = artifact_dir / "metrics.json"
+
+    model_bundle: dict[str, Any] = {
+        "schema_version": SCHEMA_VERSION,
+        "task": config.task,
+        "backend": model.active_backend_ or config.backend,
+        "feature_names": split.feature_names,
+        "scaler": scaler.to_dict(),
+        "model": model.to_dict(),
+        "config": config.to_dict(),
+    }
+    metrics_payload: dict[str, Any] = {
+        "schema_version": SCHEMA_VERSION,
+        "task": config.task,
+        "backend": model.active_backend_ or config.backend,
+        "seed": config.seed,
+        "n_train": len(split.x_train),
+        "n_test": len(split.x_test),
+        "metrics": metrics,
+        "quality_gate": {
+            "enabled": config.min_score is not None,
+            "min_score": config.min_score,
+            "passed": gate_passed,
+            "message": gate_message,
+        },
+        **metrics,
+    }
+
+    _write_json(model_path, model_bundle)
+    _write_json(metrics_path, metrics_payload)
+{% if 'mlops' in bricks %}
+    _log_to_mlops(config, metrics, model_path, metrics_path)
+{% endif %}
+    return {
+        "model_path": str(model_path),
+        "metrics_path": str(metrics_path),
+        "backend": model.active_backend_ or config.backend,
+        "metrics": metrics,
+        "quality_gate_passed": gate_passed,
+        "quality_gate_message": gate_message,
+    }
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Train and evaluate the ml_pipeline model.")
+    parser.add_argument(
+        "--config",
+        default="configs/train.yaml",
+        help="Path to YAML or JSON training config (default: configs/train.yaml).",
+    )
+    parser.add_argument("--artifact-dir", default=None, help="Override output artifact directory.")
+    parser.add_argument("--task", choices=VALID_TASKS, default=None, help="Override ML task.")
+    parser.add_argument(
+        "--backend",
+        choices=VALID_BACKENDS,
+        default=None,
+        help="Override model backend.",
+    )
+    parser.add_argument("--seed", type=int, default=None, help="Override random seed.")
+    parser.add_argument(
+        "--min-score",
+        type=float,
+        default=None,
+        help="Override minimum quality gate score (F1 for classification, R2 for regression).",
+    )
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """CLI entrypoint returning process exit code."""
+    parser = _build_parser()
+    args = parser.parse_args(argv)
+
+    try:
+        config = load_config(args.config)
+        overrides: dict[str, Any] = {}
+        if args.task is not None:
+            overrides["task"] = args.task
+        if args.backend is not None:
+            overrides["backend"] = args.backend
+        if args.seed is not None:
+            overrides["seed"] = args.seed
+        if args.min_score is not None:
+            overrides["min_score"] = args.min_score
+        if overrides:
+            config = replace(config, **overrides)
+
+        artifact_override = Path(args.artifact_dir) if args.artifact_dir else None
+        result = train_pipeline(config, artifact_dir_override=artifact_override)
+    except (FileNotFoundError, ImportError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0 if result["quality_gate_passed"] else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

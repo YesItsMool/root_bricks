@@ -41,6 +41,12 @@ def test_list_bricks_and_presets(standard_registry: Registry) -> None:
         "flask-sqlite",
         "express-postgres",
         "express-sqlite",
+        "ml-pipeline",
+        "pytorch-starter",
+        "mlops-platform",
+        "mlops-api",
+        "ai-rag-api",
+        "ai-rag-fullstack",
     }
 
 

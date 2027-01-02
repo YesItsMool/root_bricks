@@ -1,0 +1,71 @@
+"""File-backed prompt loader with single-brace safe placeholder substitution."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+_PLACEHOLDER_RE = re.compile(r"\{([a-zA-Z_][a-zA-Z0-9_]*)\}")
+_DEFAULT_SYSTEM = (
+    "You are a grounded assistant. Answer strictly using the provided context "
+    "and include inline bracket citations."
+)
+
+
+def default_prompts_dir() -> Path:
+    """Return the package's bundled ``prompts/`` directory."""
+    return Path(__file__).resolve().parents[2] / "prompts"
+
+
+def load_prompt(name: str, *, prompts_dir: Path | str | None = None) -> str:
+    """Load a markdown prompt template safely by logical name (no traversal)."""
+    cleaned = name.strip()
+    if not cleaned:
+        raise ValueError("Prompt name must be non-empty")
+    if "/" in cleaned or "\\" in cleaned or ".." in cleaned:
+        raise ValueError(f"Unsafe prompt name: {name!r}")
+
+    filename = cleaned if cleaned.endswith(".md") else f"{cleaned}.md"
+    base_dir = (
+        default_prompts_dir() if prompts_dir is None else Path(prompts_dir)
+    ).resolve()
+    target = (base_dir / filename).resolve()
+    try:
+        target.relative_to(base_dir)
+    except ValueError:
+        raise ValueError(f"Prompt path escapes prompts directory: {name!r}") from None
+
+    if not target.is_file():
+        raise FileNotFoundError(f"Prompt template not found: {target}")
+    return target.read_text(encoding="utf-8").replace("\r\n", "\n").replace("\r", "\n")
+
+
+def render_prompt(template: str, **variables: str) -> str:
+    """Substitute ``{identifier}`` placeholders without re-processing values.
+
+    Leaves JSON examples such as ``{"key": "value"}`` untouched and raises
+    ``KeyError`` if a declared ``{identifier}`` placeholder is missing.
+    """
+    missing: list[str] = []
+
+    def _replace(match: re.Match[str]) -> str:
+        key = match.group(1)
+        if key not in variables:
+            missing.append(key)
+            return match.group(0)
+        return str(variables[key])
+
+    rendered = _PLACEHOLDER_RE.sub(_replace, template)
+    if missing:
+        names = ", ".join(sorted(set(missing)))
+        raise KeyError(f"Missing prompt placeholder value(s): {names}")
+    return rendered
+
+
+def split_system_and_user(rendered: str) -> tuple[str, str]:
+    """Split optional ``## System`` / ``## User`` sections from a rendered prompt."""
+    text = rendered.strip()
+    if text.startswith("## System\n") and "\n## User\n" in text:
+        system_block, user_block = text[len("## System\n") :].split("\n## User\n", 1)
+        return system_block.strip(), user_block.strip()
+    return _DEFAULT_SYSTEM, text

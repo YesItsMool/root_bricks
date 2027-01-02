@@ -1,0 +1,129 @@
+# {{ project_name }} — AI / RAG Engine
+
+{{ description }}
+
+A zero-mandatory-dependency, provider-agnostic Retrieval-Augmented Generation (RAG)
+package (`rag_engine`). It defaults to `AI_PROVIDER=mock`, so tests, smoke checks,
+and offline evaluations run immediately with no network access or API keys.
+
+## Security Notice
+
+- **Never commit `.env` files, real API keys, tokens, or private documents.**
+- **Never paste API keys into prompts, chat logs, issues, or command history.**
+- Pass secrets only through environment variables (or your secret manager).
+- Gemini requests send `GEMINI_API_KEY` via the `x-goog-api-key` HTTP header, never
+  in the URL query string, to avoid leaking credentials in proxy/access logs.
+- `RAGConfig.safe_dict()` and `repr(config)` redact all API keys.
+
+## Quickstart
+
+### macOS / Linux (bash / zsh)
+
+```bash
+cd ai-rag
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+
+# Offline query (uses AI_PROVIDER=mock by default)
+AI_PROVIDER=mock python -m rag_engine.pipeline \
+  --docs data/sample_docs \
+  --question "Which providers are supported?"
+
+# Offline evaluation harness
+AI_PROVIDER=mock python -m rag_engine.eval \
+  --dataset eval/golden_qa.jsonl \
+  --docs data/sample_docs
+
+# Tests and lint
+pytest -q
+ruff check src tests
+```
+
+### Windows (PowerShell)
+
+```powershell
+cd ai-rag
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -e ".[dev]"
+
+# Offline query (uses AI_PROVIDER=mock by default)
+$env:AI_PROVIDER = "mock"
+python -m rag_engine.pipeline `
+  --docs data/sample_docs `
+  --question "Which providers are supported?"
+
+# Offline evaluation harness
+python -m rag_engine.eval `
+  --dataset eval/golden_qa.jsonl `
+  --docs data/sample_docs
+
+# Tests and lint
+pytest -q
+ruff check src tests
+```
+
+## Provider Setup
+
+| `AI_PROVIDER` | Required env var | Default model | Optional base URL env var |
+| --- | --- | --- | --- |
+| `mock` | None (offline default) | `mock-grounded-v1` | — |
+| `openai` | `OPENAI_API_KEY` | `gpt-4o-mini` | `OPENAI_BASE_URL` |
+| `gemini` | `GEMINI_API_KEY` | `gemini-2.0-flash` | `GEMINI_BASE_URL` |
+| `anthropic` | `ANTHROPIC_API_KEY` | `claude-3-5-sonnet-latest` | `ANTHROPIC_BASE_URL` |
+| `ollama` | None (local daemon) | `llama3.2` | `OLLAMA_BASE_URL` (`{{ ollama_base_url }}`) |
+
+All HTTP providers use Python's stdlib `urllib.request` with explicit timeouts and
+secret-redacted error reporting. Optional official SDKs are listed as comments in
+`requirements.txt` and under the `[sdk]` extra in `pyproject.toml`.
+
+## Configuration Reference
+
+Default values generated into `configs/rag.yaml` and `RAGConfig`:
+
+- `AI_PROVIDER`: `{{ ai_provider }}`
+- `AI_MODEL`: `{{ ai_model if ai_model else "(provider default)" }}`
+- `OLLAMA_BASE_URL`: `{{ ollama_base_url }}`
+- `AI_CHUNK_SIZE`: `{{ ai_chunk_size }}` (min `50`, max `8000`)
+- `AI_CHUNK_OVERLAP`: `{{ ai_chunk_overlap }}` (must be `< AI_CHUNK_SIZE`)
+- `AI_TOP_K`: `{{ ai_top_k }}` (min `1`, max `50`)
+- `AI_REQUEST_TIMEOUT`: `30.0` seconds
+- `AI_MAX_TOKENS`: `512`
+- `AI_TEMPERATURE`: `0.0`
+- `AI_PROMPT_NAME`: `qa_v1`
+
+Environment variables override generated defaults at runtime.
+
+## Layout
+
+| Path | Responsibility |
+| --- | --- |
+| `configs/rag.yaml` | Declarative reference defaults for the pipeline |
+| `data/sample_docs/overview.md` | Offline sample corpus for smoke tests and eval |
+| `prompts/qa_v1.md` | Grounded citation Q&A prompt template |
+| `prompts/summary_v1.md` | Concise context-grounded summary prompt template |
+| `eval/golden_qa.jsonl` | Deterministic offline evaluation cases |
+| `src/rag_engine/config.py` | Env-backed `RAGConfig` with validation and redaction |
+| `src/rag_engine/providers/` | Provider ABC, mock provider, and 4 stdlib HTTP adapters |
+| `src/rag_engine/chunking.py` | UTF-8 document loader and boundary-aware chunker |
+| `src/rag_engine/retrieval.py` | `Retriever` protocol and stdlib TF-IDF cosine retriever |
+| `src/rag_engine/prompts.py` | File-backed prompt loader with safe substitution |
+| `src/rag_engine/pipeline.py` | `RAGPipeline` orchestrator and CLI |
+| `src/rag_engine/eval.py` | Offline `hit@k`, keyword coverage, citation, latency harness |
+| `tests/` | Offline pytest suite (strips real API keys in `conftest.py`) |
+
+## AI-Tool Guardrails
+
+When using coding agents or LLMs to extend this module:
+
+1. **Keep `AI_PROVIDER=mock` in tests and CI.** Mock `urllib.request.urlopen` when
+   testing HTTP providers; never call live paid APIs from automated test suites.
+2. **Preserve secret isolation.** Never put credentials in URL query strings,
+   exception messages, `repr()` output, or `safe_dict()`.
+3. **Treat retrieved documents as untrusted data.** Keep retrieved chunks inside the
+   user prompt section (`{context}`), never inside system instructions.
+4. **Stay cross-platform and stdlib-first.** Use `pathlib`, `encoding="utf-8"`, LF
+   newlines, and Python `>=3.10` syntax (`from __future__ import annotations`).
+5. **Re-run verification after edits:** `pytest -q`, `python -m rag_engine.eval`,
+   and `ruff check src tests`.

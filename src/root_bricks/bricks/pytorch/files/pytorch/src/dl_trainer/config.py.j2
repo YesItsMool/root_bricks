@@ -1,0 +1,229 @@
+"""Training configuration schema, validation, and JSON/YAML loader.
+
+AI-tool guidance:
+- Keep hyperparameters and paths explicit in config files; do not hardcode
+  machine-specific absolute paths or ".cuda()" device strings.
+- Prefer num_workers=0 on Windows and macOS MPS unless you verify process
+  spawning behind an `if __name__ == "__main__":` guard.
+- Always open config files with encoding="utf-8" for cross-platform safety.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from collections.abc import Mapping
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any
+
+from .device import VALID_DEVICES
+
+_MAX_SEED = 2_147_483_647
+_MAX_EPOCHS = 1000
+_CONFIG_FIELDS = frozenset(
+    {
+        "device",
+        "seed",
+        "epochs",
+        "batch_size",
+        "lr",
+        "input_dim",
+        "hidden_dim",
+        "output_dim",
+        "num_samples",
+        "num_workers",
+        "checkpoint_dir",
+        "deterministic",
+        "use_amp",
+    }
+)
+
+
+def _require_int(name: str, value: Any, *, minimum: int, maximum: int | None = None) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{name} must be an integer, got {value!r}")
+    if value < minimum:
+        raise ValueError(f"{name} must be >= {minimum}, got {value}")
+    if maximum is not None and value > maximum:
+        raise ValueError(f"{name} must be <= {maximum}, got {value}")
+    return value
+
+
+def _require_bool(name: str, value: Any) -> bool:
+    if not isinstance(value, bool):
+        raise ValueError(f"{name} must be a boolean, got {value!r}")
+    return value
+
+
+@dataclass(frozen=True)
+class TrainingConfig:
+    """Validated configuration for starter model training."""
+
+    device: str = "{{ pytorch_device }}"
+    seed: int = {{ pytorch_seed }}
+    epochs: int = {{ pytorch_epochs }}
+    batch_size: int = 16
+    lr: float = 1e-3
+    input_dim: int = 8
+    hidden_dim: int = 32
+    output_dim: int = 2
+    num_samples: int = 64
+    num_workers: int = 0
+    checkpoint_dir: str = "artifacts/checkpoints"
+    deterministic: bool = True
+    use_amp: bool = True
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.device, str):
+            raise ValueError(f"device must be a string, got {self.device!r}")
+        normalized_device = self.device.strip().lower()
+        if normalized_device not in VALID_DEVICES:
+            allowed = ", ".join(VALID_DEVICES)
+            raise ValueError(f"device must be one of {allowed}, got {self.device!r}")
+        object.__setattr__(self, "device", normalized_device)
+
+        _require_int("seed", self.seed, minimum=0, maximum=_MAX_SEED)
+        _require_int("epochs", self.epochs, minimum=1, maximum=_MAX_EPOCHS)
+        _require_int("batch_size", self.batch_size, minimum=1)
+        if isinstance(self.lr, bool) or not isinstance(self.lr, (int, float)):
+            raise ValueError(f"lr must be a positive finite float, got {self.lr!r}")
+        lr_float = float(self.lr)
+        if not math.isfinite(lr_float) or lr_float <= 0.0:
+            raise ValueError(f"lr must be a positive finite float, got {self.lr!r}")
+        object.__setattr__(self, "lr", lr_float)
+
+        _require_int("input_dim", self.input_dim, minimum=1)
+        _require_int("hidden_dim", self.hidden_dim, minimum=1)
+        _require_int("output_dim", self.output_dim, minimum=1)
+        _require_int("num_samples", self.num_samples, minimum=1)
+        _require_int("num_workers", self.num_workers, minimum=0)
+
+        if not isinstance(self.checkpoint_dir, str) or not self.checkpoint_dir.strip():
+            raise ValueError("checkpoint_dir must be a non-empty string")
+        if "\x00" in self.checkpoint_dir:
+            raise ValueError("checkpoint_dir must not contain null bytes")
+        _require_bool("deterministic", self.deterministic)
+        _require_bool("use_amp", self.use_amp)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return a JSON-serializable dictionary representation."""
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> TrainingConfig:
+        """Build and validate a :class:`TrainingConfig` from a mapping."""
+        if not isinstance(data, Mapping):
+            raise ValueError("Configuration root must be a mapping")
+        unknown = sorted(set(data.keys()) - _CONFIG_FIELDS)
+        if unknown:
+            raise ValueError(f"Unknown configuration keys: {', '.join(unknown)}")
+        return cls(**dict(data))
+
+
+def _strip_inline_comment(line: str) -> str:
+    """Strip ``#`` comments that appear outside single/double quotes."""
+    in_quote: str | None = None
+    escaped = False
+    for idx, ch in enumerate(line):
+        if escaped:
+            escaped = False
+            continue
+        if ch == "\\" and in_quote == '"':
+            escaped = True
+            continue
+        if ch in ("'", '"'):
+            if in_quote is None:
+                in_quote = ch
+            elif in_quote == ch:
+                in_quote = None
+            continue
+        if ch == "#" and in_quote is None:
+            return line[:idx]
+    return line
+
+
+def _parse_scalar(raw: str) -> Any:
+    value = raw.strip()
+    if not value:
+        return ""
+    if (value.startswith('"') and value.endswith('"')) or (
+        value.startswith("'") and value.endswith("'")
+    ):
+        if len(value) < 2:
+            raise ValueError(f"Malformed quoted scalar: {raw!r}")
+        if value[0] == '"':
+            return json.loads(value)
+        return value[1:-1].replace("''", "'")
+    lower = value.lower()
+    if lower in ("true", "false"):
+        return lower == "true"
+    if lower in ("null", "none", "~"):
+        return None
+    try:
+        return int(value, 10)
+    except ValueError:
+        pass
+    try:
+        parsed_float = float(value)
+    except ValueError:
+        return value
+    if math.isnan(parsed_float) or math.isinf(parsed_float):
+        raise ValueError(f"Non-finite numeric value is not allowed: {raw!r}")
+    return parsed_float
+
+
+def _parse_simple_yaml(text: str) -> dict[str, Any]:
+    """Parse flat ``key: value`` YAML without external dependencies."""
+    result: dict[str, Any] = {}
+    for line_no, raw_line in enumerate(text.splitlines(), start=1):
+        cleaned = _strip_inline_comment(raw_line).strip()
+        if not cleaned or cleaned in ("---", "..."):
+            continue
+        if ":" not in cleaned:
+            raise ValueError(f"Invalid YAML line {line_no}: expected 'key: value'")
+        key, raw_value = cleaned.split(":", 1)
+        key = key.strip()
+        if not key or " " in key:
+            raise ValueError(f"Invalid YAML key on line {line_no}: {key!r}")
+        result[key] = _parse_scalar(raw_value)
+    return result
+
+
+def load_config(path: str | Path | None = None) -> TrainingConfig:
+    """Load and validate a JSON or simple YAML training configuration file."""
+    if path is None:
+        return TrainingConfig()
+    cfg_path = Path(path)
+    text = cfg_path.read_text(encoding="utf-8")
+    suffix = cfg_path.suffix.lower()
+    if suffix == ".json":
+        parsed = json.loads(text)
+    elif suffix in (".yaml", ".yml"):
+        try:
+            import yaml  # type: ignore[import-untyped]
+        except ImportError:
+            parsed = _parse_simple_yaml(text)
+        else:
+            parsed = yaml.safe_load(text)
+            if parsed is None:
+                parsed = {}
+    else:
+        raise ValueError(
+            f"Unsupported config extension {cfg_path.suffix!r}; use .yaml, .yml, or .json"
+        )
+    if not isinstance(parsed, Mapping):
+        raise ValueError(f"Config file {cfg_path} must contain a mapping object")
+    import os
+
+    merged = dict(parsed)
+    env_device = os.environ.get("PYTORCH_DEVICE", "").strip()
+    if env_device:
+        merged["device"] = env_device
+    env_seed = os.environ.get("PYTORCH_SEED", "").strip()
+    if env_seed:
+        merged["seed"] = int(env_seed, 10)
+    env_epochs = os.environ.get("PYTORCH_EPOCHS", "").strip()
+    if env_epochs:
+        merged["epochs"] = int(env_epochs, 10)
+    return TrainingConfig.from_dict(merged)

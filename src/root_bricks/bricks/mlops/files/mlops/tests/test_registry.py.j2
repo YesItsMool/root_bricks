@@ -1,0 +1,173 @@
+"""Tests for atomic local JSON model registry and list-models CLI."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from mlops_kit.registry import IntegrityError, ModelRegistry, validate_model_name
+
+SRC_DIR = Path(__file__).resolve().parents[1] / "src"
+
+
+def _subprocess_env() -> dict[str, str]:
+    env = dict(os.environ)
+    existing = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = str(SRC_DIR) if not existing else f"{SRC_DIR}{os.pathsep}{existing}"
+    return env
+
+
+def test_registry_register_promote_and_cross_process_reload(tmp_path: Path) -> None:
+    artifact_v1 = tmp_path / "model_v1.bin"
+    artifact_v2 = tmp_path / "model_v2.bin"
+    artifact_v1.write_bytes(b"weights-v1")
+    artifact_v2.write_bytes(b"weights-v2-better")
+
+    registry_dir = tmp_path / "registry"
+    registry = ModelRegistry(registry_dir)
+
+    v1 = registry.register(
+        "fraud-detector",
+        artifact_v1,
+        run_id="run-20260101T000000Z-aaaa1111",
+        metrics={"auc": 0.88},
+        description="Initial baseline",
+    )
+    v2 = registry.register(
+        "fraud-detector",
+        artifact_v2,
+        run_id="run-20260101T010000Z-bbbb2222",
+        metrics={"auc": 0.93},
+        description="Tuned model",
+    )
+    assert (v1.version, v2.version) == (1, 2)
+    assert v1.stage == "none"
+    assert ":" not in v1.created_at
+    assert registry.list_models() == ["fraud-detector"]
+
+    # LF-only UTF-8 manifest check.
+    raw_bytes = registry.index_path.read_bytes()
+    assert b"\r\n" not in raw_bytes
+    assert raw_bytes.endswith(b"\n")
+
+    registry.promote("fraud-detector", 1, "production")
+    assert registry.get_latest("fraud-detector", stage="production") is not None
+    assert registry.get_latest("fraud-detector", stage="production").version == 1  # type: ignore[union-attr]
+
+    registry.promote("fraud-detector", 2, "staging")
+    registry.promote("fraud-detector", 2, "production")
+    assert registry.get_version("fraud-detector", 1).stage == "archived"
+    assert registry.get_version("fraud-detector", 2).stage == "production"
+    assert registry.get_latest("fraud-detector").version == 2  # type: ignore[union-attr]
+
+    # Cross-process reload check.
+    script = (
+        "import json; from mlops_kit.registry import ModelRegistry; "
+        f"r = ModelRegistry({str(registry_dir)!r}); "
+        "p = r.get_latest('fraud-detector', stage='production', verify_integrity=True); "
+        "print(json.dumps(p.to_dict()))"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", script],
+        check=True,
+        capture_output=True,
+        text=True,
+        env=_subprocess_env(),
+    )
+    prod = json.loads(proc.stdout)
+    assert prod["version"] == 2
+    assert prod["stage"] == "production"
+
+    # CLI check.
+    cli_proc = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "mlops_kit.cli",
+            "list-models",
+            "--registry-dir",
+            str(registry_dir),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+        env=_subprocess_env(),
+    )
+    cli_data = json.loads(cli_proc.stdout)
+    assert cli_data["count"] == 1
+    assert cli_data["models"][0]["production"]["version"] == 2
+
+
+def test_registry_tamper_detection_and_copy_artifact(tmp_path: Path) -> None:
+    artifact = tmp_path / "model.bin"
+    artifact.write_bytes(b"original-bytes")
+    registry = ModelRegistry(tmp_path / "registry")
+
+    record = registry.register("scorer", artifact, copy_artifact=False)
+    assert registry.verify_artifact("scorer", record.version) is True
+
+    # Tamper with artifact bytes.
+    artifact.write_bytes(b"tampered-bytes")
+    with pytest.raises(IntegrityError, match="SHA-256 mismatch"):
+        registry.verify_artifact("scorer", record.version)
+    with pytest.raises(IntegrityError, match="SHA-256 mismatch"):
+        registry.get_latest("scorer", verify_integrity=True)
+
+    # Self-contained copy survives deleting original.
+    copied_src = tmp_path / "portable.bin"
+    copied_src.write_bytes(b"portable-weights")
+    copied_rec = registry.register("portable", copied_src, copy_artifact=True)
+    copied_src.unlink()
+    assert registry.verify_artifact("portable", copied_rec.version) is True
+
+    # Missing original for referenced artifact raises FileNotFoundError.
+    artifact.unlink()
+    with pytest.raises(FileNotFoundError):
+        registry.verify_artifact("scorer", record.version)
+
+
+@pytest.mark.parametrize(
+    "bad_name",
+    [
+        "",
+        "CON",
+        "nul.txt",
+        "COM1",
+        "LPT9",
+        "bad/name",
+        "bad\\name",
+        "bad:name",
+        "bad*name",
+        "bad<name>",
+        "trailing.",
+        "trailing ",
+        " leading",
+        "a..b",
+    ],
+)
+def test_registry_rejects_windows_unsafe_names(bad_name: str) -> None:
+    with pytest.raises(ValueError):
+        validate_model_name(bad_name)
+
+
+def test_registry_rejects_invalid_stage_and_case_collision(tmp_path: Path) -> None:
+    artifact = tmp_path / "m.bin"
+    artifact.write_bytes(b"ok")
+    registry = ModelRegistry(tmp_path / "registry")
+    registry.register("RiskModel", artifact)
+
+    with pytest.raises(ValueError, match="collides case-insensitively"):
+        registry.register("riskmodel", artifact)
+    with pytest.raises(ValueError, match="Invalid promotion stage"):
+        registry.promote("RiskModel", 1, "none")
+    with pytest.raises(ValueError, match="Invalid promotion stage"):
+        registry.promote("RiskModel", 1, "prod")
+    with pytest.raises(ValueError, match="Invalid stage filter"):
+        registry.get_latest("RiskModel", stage="beta")
+    with pytest.raises(KeyError):
+        registry.promote("RiskModel", 99, "staging")

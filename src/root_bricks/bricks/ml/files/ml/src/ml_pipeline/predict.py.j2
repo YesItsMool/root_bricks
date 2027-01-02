@@ -1,0 +1,148 @@
+"""Strict-validated inference CLI and helper API for ``ml_pipeline``."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
+
+from .features import StandardScaler, validate_matrix
+from .model import TabularModel
+
+ModelBundle = tuple[StandardScaler, TabularModel, list[str], dict[str, Any]]
+
+
+def load_model_bundle(model_path: str | Path) -> ModelBundle:
+    """Load a JSON model bundle saved by ``ml_pipeline.train``."""
+    path = Path(model_path)
+    if not path.is_file():
+        raise FileNotFoundError(f"model file not found: {path}")
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError("model bundle must be a JSON object")
+
+    for required_key in ("feature_names", "scaler", "model"):
+        if required_key not in raw:
+            raise ValueError(f"model bundle missing required key {required_key!r}")
+
+    feature_names = raw["feature_names"]
+    if (
+        not isinstance(feature_names, list)
+        or not feature_names
+        or not all(isinstance(name, str) and name for name in feature_names)
+    ):
+        raise ValueError("model bundle feature_names must be a non-empty list of strings")
+
+    scaler = StandardScaler.from_dict(raw["scaler"])
+    model = TabularModel.from_dict(raw["model"])
+    if scaler.n_features_ != len(feature_names) or model.n_features_ != len(feature_names):
+        raise ValueError("model bundle feature count mismatch between scaler, model, and names")
+    return scaler, model, feature_names, raw
+
+
+def _coerce_records(records: Any, feature_names: list[str]) -> list[list[float]]:
+    expected = len(feature_names)
+    if isinstance(records, dict):
+        rows_raw: list[Any] = [records]
+    elif isinstance(records, list) and records:
+        if all(isinstance(item, (int, float)) and not isinstance(item, bool) for item in records):
+            rows_raw = [records]
+        else:
+            rows_raw = records
+    else:
+        raise ValueError("features must be a non-empty JSON object, vector, or list of rows")
+
+    matrix: list[list[float]] = []
+    expected_keys = set(feature_names)
+    for idx, item in enumerate(rows_raw):
+        if isinstance(item, dict):
+            item_keys = set(item)
+            missing = sorted(expected_keys - item_keys)
+            extra = sorted(item_keys - expected_keys)
+            if missing or extra:
+                details = []
+                if missing:
+                    details.append(f"missing keys: {', '.join(missing)}")
+                if extra:
+                    details.append(f"unexpected keys: {', '.join(extra)}")
+                raise ValueError(f"record {idx} schema error ({'; '.join(details)})")
+            matrix.append([item[name] for name in feature_names])
+        elif isinstance(item, list):
+            if len(item) != expected:
+                raise ValueError(
+                    f"record {idx} has {len(item)} features, expected {expected}"
+                )
+            matrix.append(item)
+        else:
+            raise ValueError(
+                f"record {idx} must be a list of numbers or dict mapping feature names to numbers"
+            )
+    return validate_matrix(matrix, expected_features=expected)
+
+
+def predict_records(
+    bundle: ModelBundle,
+    records: Any,
+    *,
+    include_proba: bool = False,
+) -> dict[str, Any]:
+    """Validate input records and return JSON-serializable predictions."""
+    scaler, model, feature_names, _metadata = bundle
+    matrix = _coerce_records(records, feature_names)
+    scaled = scaler.transform(matrix)
+    predictions = model.predict(scaled)
+    response: dict[str, Any] = {
+        "task": model.task,
+        "backend": model.active_backend_ or model.backend,
+        "count": len(predictions),
+        "predictions": predictions,
+    }
+    if include_proba:
+        if model.task != "classification":
+            raise ValueError("--include-proba is only valid for classification models")
+        response["probabilities"] = model.predict_proba(scaled)
+    return response
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Run inference with a saved ml_pipeline model.")
+    parser.add_argument("--model", required=True, help="Path to model.json artifact.")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--features", help="JSON string: list of rows, single row, or object(s).")
+    source.add_argument("--features-file", help="Path to UTF-8 JSON file containing features.")
+    parser.add_argument(
+        "--include-proba",
+        action="store_true",
+        help="Include class probabilities for classification models.",
+    )
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """CLI entrypoint printing predictions as JSON to stdout."""
+    parser = _build_parser()
+    args = parser.parse_args(argv)
+
+    try:
+        bundle = load_model_bundle(args.model)
+        if args.features_file:
+            features_path = Path(args.features_file)
+            if not features_path.is_file():
+                raise FileNotFoundError(f"features file not found: {features_path}")
+            payload = json.loads(features_path.read_text(encoding="utf-8"))
+        else:
+            payload = json.loads(args.features)
+        result = predict_records(bundle, payload, include_proba=args.include_proba)
+    except (FileNotFoundError, json.JSONDecodeError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

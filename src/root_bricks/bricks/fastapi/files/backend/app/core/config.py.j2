@@ -44,6 +44,38 @@ class Settings(BaseSettings):
     redis_cache_ttl: int = Field(
         default={{ redis_cache_ttl }}, alias="REDIS_CACHE_TTL"
     )
+{% endif %}{% if 'ml' in bricks %}    ml_model_path: str = Field(
+        default="ml/artifacts/model.json", alias="ML_MODEL_PATH"
+    )
+{% endif %}{% if 'mlops' in bricks %}    mlops_tracking_backend: str = Field(
+        default="{{ mlops_tracking_backend }}", alias="MLOPS_TRACKING_BACKEND"
+    )
+    mlops_tracking_uri: str = Field(
+        default="{{ mlops_tracking_uri | json_escape }}", alias="MLOPS_TRACKING_URI"
+    )
+    mlops_registry_dir: str = Field(
+        default="{{ mlops_registry_dir | json_escape }}", alias="MLOPS_REGISTRY_DIR"
+    )
+    mlops_drift_threshold: float = Field(
+        default={{ mlops_drift_threshold }}, alias="MLOPS_DRIFT_THRESHOLD"
+    )
+    mlops_mlflow_port: int = Field(
+        default={{ mlops_mlflow_port }}, alias="MLOPS_MLFLOW_PORT"
+    )
+{% endif %}{% if 'ai-rag' in bricks %}    ai_provider: str = Field(default="{{ ai_provider }}", alias="AI_PROVIDER")
+    ai_model: str = Field(default="{{ ai_model | json_escape }}", alias="AI_MODEL")
+    ollama_base_url: str = Field(
+        default="{{ ollama_base_url | json_escape }}", alias="OLLAMA_BASE_URL"
+    )
+    ai_chunk_size: int = Field(default={{ ai_chunk_size }}, alias="AI_CHUNK_SIZE")
+    ai_chunk_overlap: int = Field(
+        default={{ ai_chunk_overlap }}, alias="AI_CHUNK_OVERLAP"
+    )
+    ai_top_k: int = Field(default={{ ai_top_k }}, alias="AI_TOP_K")
+    # Optional credentials; never log or expose in API responses or repr().
+    openai_api_key: str = Field(default="", alias="OPENAI_API_KEY", repr=False)
+    gemini_api_key: str = Field(default="", alias="GEMINI_API_KEY", repr=False)
+    anthropic_api_key: str = Field(default="", alias="ANTHROPIC_API_KEY", repr=False)
 {% endif %}
     @property
     def cors_origin_list(self) -> list[str]:

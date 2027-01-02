@@ -1,0 +1,76 @@
+"""Provider registry and factory routing from :class:`RAGConfig`."""
+
+from __future__ import annotations
+
+from ..config import RAGConfig
+from .anthropic_provider import AnthropicProvider
+from .base import (
+    CompletionResult,
+    LLMProvider,
+    Message,
+    MissingCredentialsError,
+    ProviderError,
+)
+from .gemini_provider import GeminiProvider
+from .mock import MockProvider
+from .ollama_provider import OllamaProvider
+from .openai_provider import OpenAIProvider
+
+__all__ = [
+    "AnthropicProvider",
+    "CompletionResult",
+    "GeminiProvider",
+    "LLMProvider",
+    "Message",
+    "MissingCredentialsError",
+    "MockProvider",
+    "OllamaProvider",
+    "OpenAIProvider",
+    "ProviderError",
+    "get_provider",
+]
+
+
+def get_provider(config: RAGConfig) -> LLMProvider:
+    """Instantiate the configured :class:`LLMProvider`."""
+    provider = config.provider.strip().lower()
+    model = config.resolved_model
+    if provider == "mock":
+        return MockProvider(model=model)
+    if provider == "openai":
+        return OpenAIProvider(
+            api_key=config.openai_api_key,
+            model=model,
+            base_url=config.openai_base_url,
+            timeout=config.request_timeout,
+            default_temperature=config.temperature,
+            default_max_tokens=config.max_tokens,
+        )
+    if provider == "gemini":
+        return GeminiProvider(
+            api_key=config.gemini_api_key,
+            model=model,
+            base_url=config.gemini_base_url,
+            timeout=config.request_timeout,
+            default_temperature=config.temperature,
+            default_max_tokens=config.max_tokens,
+        )
+    if provider == "anthropic":
+        return AnthropicProvider(
+            api_key=config.anthropic_api_key,
+            model=model,
+            base_url=config.anthropic_base_url,
+            anthropic_version=config.anthropic_version,
+            timeout=config.request_timeout,
+            default_temperature=config.temperature,
+            default_max_tokens=config.max_tokens,
+        )
+    if provider == "ollama":
+        return OllamaProvider(
+            model=model,
+            base_url=config.ollama_base_url,
+            timeout=config.request_timeout,
+            default_temperature=config.temperature,
+            default_max_tokens=config.max_tokens,
+        )
+    raise ValueError(f"Unsupported AI provider: {config.provider!r}")

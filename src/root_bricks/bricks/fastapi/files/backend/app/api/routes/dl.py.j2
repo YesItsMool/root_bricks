@@ -1,0 +1,37 @@
+"""Deep learning device diagnostics endpoint backed by sibling ``dl_trainer``."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+from typing import Any
+
+from fastapi import APIRouter, HTTPException
+
+router = APIRouter(prefix="/dl", tags=["dl"])
+
+_REPO_ROOT = Path(__file__).resolve().parents[4]
+
+
+def _ensure_dl_on_path() -> None:
+    for candidate in (_REPO_ROOT / "pytorch" / "src", Path("/app/sibling/pytorch/src")):
+        if candidate.is_dir() and str(candidate) not in sys.path:
+            sys.path.insert(0, str(candidate))
+
+
+@router.get("/device")
+def get_device() -> dict[str, Any]:
+    """Return host accelerator availability and recommended device settings."""
+    _ensure_dl_on_path()
+    try:
+        from dl_trainer.device import device_info
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "dl_trainer is not available. Install it with "
+                "`pip install -e pytorch` or ensure pytorch/src is on PYTHONPATH."
+            ),
+        ) from exc
+
+    return device_info()

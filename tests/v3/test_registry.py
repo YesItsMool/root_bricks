@@ -249,6 +249,12 @@ class TestRegistry:
             "flask-sqlite",
             "express-postgres",
             "express-sqlite",
+            "ml-pipeline",
+            "pytorch-starter",
+            "mlops-platform",
+            "mlops-api",
+            "ai-rag-api",
+            "ai-rag-fullstack",
         }
         assert presets["mern"].bricks == (
             "base",

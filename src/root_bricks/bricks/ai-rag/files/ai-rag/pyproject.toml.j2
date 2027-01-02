@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "{{ project_slug }}-rag-engine"
+version = "0.1.0"
+description = "{{ description | json_escape }}"
+readme = "README.md"
+requires-python = ">=3.10"
+{% if author %}authors = [{ name = "{{ author | json_escape }}" }]
+{% endif %}dependencies = []
+
+[project.optional-dependencies]
+sdk = [
+    "openai>=1.30",
+    "google-genai>=0.3",
+    "anthropic>=0.30",
+]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.4",
+]
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["rag_engine"]

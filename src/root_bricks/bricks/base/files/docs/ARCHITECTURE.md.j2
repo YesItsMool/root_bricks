@@ -203,6 +203,35 @@ Item lists are cached cache-aside (`app/core/cache.py`) and invalidated
 on every mutation; if Redis is unreachable the app falls back to a
 process-local cache and keeps serving.{% elif 'django' in bricks %} Django uses it as the
 cache backend when `REDIS_URL` is set, local memory otherwise.{% endif %}
+{% endif %}{% if 'ml' in bricks %}
+### Classical ML (`ml/`, `ml_pipeline`)
+
+Deterministic tabular pipeline with synthetic data generation, train/test
+splitting, `StandardScaler` fit strictly on the training fold, stdlib baseline
+(with optional scikit-learn backend), quality gating, and strict-validated
+JSON inference (`model.json` / `metrics.json`, never pickle).
+{% endif %}{% if 'pytorch' in bricks %}
+### Deep Learning (`pytorch/`, `dl_trainer`)
+
+PyTorch starter package with `CUDA -> MPS -> CPU` device auto-detection,
+platform-safe DataLoader defaults (`num_workers=0` on Windows/MPS),
+deterministic seeding, SHA-256 checkpoint manifests, and an optional `torch`
+guard so unit tests and device diagnostics run cleanly without GPU wheels.
+{% endif %}{% if 'mlops' in bricks %}
+### MLOps (`mlops/`, `mlops_kit`)
+
+Offline-first experiment tracking (`jsonl` default, optional `mlflow` backend),
+atomic local JSON model registry with SHA-256 integrity verification, PSI and
+mean-shift drift detection, framework-agnostic serving contracts, and CLI
+(`python -m mlops_kit.cli`).
+{% endif %}{% if 'ai-rag' in bricks %}
+### AI / RAG (`ai-rag/`, `rag_engine`)
+
+Provider-agnostic retrieval-augmented generation pipeline supporting `mock`
+(offline default), `openai`, `gemini`, `anthropic`, and `ollama`. Retrieved
+context stays isolated inside the user message, API keys are redacted via
+`RAGConfig.safe_dict()`, and an eval harness verifies grounded answers against
+`eval/golden_qa.jsonl`.
 {% endif %}{% if 'docker' in bricks %}
 ### Infrastructure (Docker Compose)
 
@@ -217,7 +246,7 @@ use `postgres`/`mongodb`{% if 'mysql' in bricks %}/`mysql`{% endif %}{% if 'redi
 frontend build) on pushes and pull requests; Dependabot keeps dependencies
 current per ecosystem.
 {% endif %}
-## Request flow
+{% if 'fastapi' in bricks or 'express' in bricks or 'django' in bricks or 'flask' in bricks or 'nestjs' in bricks %}## Request flow
 
 ```text
 {% if 'react-vite' in bricks or 'vue' in bricks %}browser ──> frontend (Vite/nginx) ──/api──> {% elif 'nextjs' in bricks %}browser ──> frontend (Next.js rewrite) ──/api──> {% endif %}backend routes
@@ -228,16 +257,24 @@ Errors are mapped centrally: validation problems return `422`/`400` with a
 readable message, missing items `404`, duplicate names `409`. The frontend
 surfaces the server's message instead of a generic failure.
 
-## Configuration
+{% endif %}## Configuration
 
 All configuration is environment-driven (see `.env.example`); nothing
-environment-specific is hard-coded in source. CORS origins are an explicit
-allow-list, defaulting to the local frontend origin.
+environment-specific is hard-coded in source.{% if 'fastapi' in bricks or 'express' in bricks or 'django' in bricks or 'flask' in bricks or 'nestjs' in bricks %} CORS origins are an explicit
+allow-list, defaulting to the local frontend origin.{% endif %}
 
 ## Growing this project
 
-{% if ('fastapi' in bricks and ('postgres' in bricks or 'mysql' in bricks)) or ('flask' in bricks and ('postgres' in bricks or 'mysql' in bricks or 'sqlite' in bricks)) %}- Add Alembic migrations when the schema outgrows `create_all`; the
+{% if 'fastapi' in bricks or 'express' in bricks or 'django' in bricks or 'flask' in bricks or 'nestjs' in bricks %}{% if ('fastapi' in bricks and ('postgres' in bricks or 'mysql' in bricks)) or ('flask' in bricks and ('postgres' in bricks or 'mysql' in bricks or 'sqlite' in bricks)) %}- Add Alembic migrations when the schema outgrows `create_all`; the
   repository interface already isolates storage from routes/services.{% else %}- Replace the in-memory repository with a database-backed one behind the
   same interface; routes and services stay untouched.{% endif %}
 - Add resources as new route + service + schema modules following `items`.
-- Put authentication in middleware/dependencies, not inside handlers.
+- Put authentication in middleware/dependencies, not inside handlers.{% else %}{% if 'ml' in bricks %}- Replace `ml_pipeline.data.generate_dataset` with a validated loader for your
+  real tabular data source and pin `backend: sklearn` once `.[sklearn]` is installed.
+{% endif %}{% if 'pytorch' in bricks %}- Swap the synthetic dataset in `dl_trainer.trainer` for your real dataset and
+  pin a platform-specific PyTorch wheel index in your deployment image.
+{% endif %}{% if 'mlops' in bricks %}- Switch `MLOPS_TRACKING_BACKEND=mlflow` and start the `mlops` Compose profile
+  when moving from local JSONL logs to a shared MLflow tracking server.
+{% endif %}{% if 'ai-rag' in bricks %}- Plug a vector store behind `rag_engine.retrieval.Retriever` when corpus size
+  outgrows the in-memory index, and expand `eval/golden_qa.jsonl` with domain cases.
+{% endif %}{% endif %}

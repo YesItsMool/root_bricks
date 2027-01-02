@@ -1,0 +1,23 @@
+# {{ project_name }} AI/RAG Overview
+
+{{ description }}
+
+## Architecture
+
+The `rag_engine` package implements a modular Retrieval-Augmented Generation (RAG) pipeline using only the Python standard library. It loads UTF-8 documents from disk, splits text into overlapping chunks, indexes chunks in an in-memory TF-IDF cosine retriever, renders file-backed prompt templates, and calls a pluggable LLM provider.
+
+## Supported Providers
+
+Five providers are supported through `get_provider`: `mock`, `openai`, `gemini`, `anthropic`, and `ollama`. The offline default is `AI_PROVIDER=mock`, which returns deterministic grounded snippets and source citations with zero network calls and no API keys.
+
+## Configuration and Chunking
+
+Runtime configuration is managed by `RAGConfig` using environment variables: `AI_PROVIDER`, `AI_MODEL`, `OLLAMA_BASE_URL`, `AI_CHUNK_SIZE`, `AI_CHUNK_OVERLAP`, and `AI_TOP_K`. Chunk validation strictly enforces that `chunk_overlap` is smaller than `chunk_size` to guarantee forward progress during splitting.
+
+## Security Guardrails
+
+API keys (`OPENAI_API_KEY`, `GEMINI_API_KEY`, and `ANTHROPIC_API_KEY`) must only be supplied via environment variables and must never be committed in `.env` files. Gemini requests send the API key using the `x-goog-api-key` header instead of a URL query parameter so secrets cannot leak into access logs. `RAGConfig.safe_dict()` and `repr(config)` redact all configured credentials.
+
+## Evaluation Harness
+
+The offline evaluation harness runs against `eval/golden_qa.jsonl` via `python -m rag_engine.eval` and reports retrieval `hit@k`, answer keyword coverage, citation presence rate, and per-case latency in milliseconds as a structured JSON report.

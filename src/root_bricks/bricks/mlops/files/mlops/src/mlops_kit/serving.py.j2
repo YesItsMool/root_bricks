@@ -1,0 +1,248 @@
+"""Framework-agnostic JSON serving contract for model inference APIs.
+
+AI-tool guidance:
+- Wrap FastAPI, Flask, Django, or serverless inference handlers around
+  ``validate_predict_request()``, ``PredictResponse``, and ``health_payload()``
+  so API schemas stay consistent across frameworks.
+- Never expose local filesystem paths, credentials, or stack traces in
+  ``health_payload()`` or serialized error responses.
+- Keep ``CONTRACT_VERSION`` bumped intentionally whenever making breaking
+  changes to request or response fields.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any
+
+__all__ = [
+    "CONTRACT_VERSION",
+    "VALID_HEALTH_STATUSES",
+    "ModelInfo",
+    "PredictRequest",
+    "PredictResponse",
+    "health_payload",
+    "validate_predict_request",
+]
+
+CONTRACT_VERSION = "1.0"
+VALID_HEALTH_STATUSES: tuple[str, ...] = ("ok", "degraded", "unavailable")
+_ALLOWED_REQUEST_KEYS = frozenset(
+    {"instances", "request_id", "model_version", "parameters"}
+)
+
+
+def _assert_json_safe(value: Any, path: str) -> None:
+    if value is None or isinstance(value, (bool, int, str)):
+        return
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise ValueError(f"{path} contains non-finite float value {value!r}")
+        return
+    if isinstance(value, list):
+        for idx, item in enumerate(value):
+            _assert_json_safe(item, f"{path}[{idx}]")
+        return
+    if isinstance(value, Mapping):
+        for key, item in value.items():
+            if not isinstance(key, str):
+                raise ValueError(f"{path} keys must be strings, got {type(key).__name__}")
+            _assert_json_safe(item, f"{path}.{key}")
+        return
+    raise ValueError(
+        f"{path} contains non-JSON-serializable value of type {type(value).__name__}"
+    )
+
+
+@dataclass(frozen=True)
+class ModelInfo:
+    """Public metadata describing the model backing a serving endpoint."""
+
+    name: str
+    version: int | str
+    stage: str = "production"
+    artifact_sha256: str | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.name, str) or not self.name.strip():
+            raise ValueError("ModelInfo.name must be a non-empty string")
+        if isinstance(self.version, bool) or not isinstance(self.version, (int, str)):
+            raise ValueError("ModelInfo.version must be an int or string")
+        if isinstance(self.version, str) and not self.version.strip():
+            raise ValueError("ModelInfo.version must not be empty")
+        if not isinstance(self.stage, str) or not self.stage.strip():
+            raise ValueError("ModelInfo.stage must be a non-empty string")
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize model metadata to a JSON-safe dictionary."""
+        return {
+            "name": self.name,
+            "version": self.version,
+            "stage": self.stage,
+            "artifact_sha256": self.artifact_sha256,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> ModelInfo:
+        """Deserialize :class:`ModelInfo` from a JSON object."""
+        return cls(
+            name=str(data["name"]),
+            version=data["version"],
+            stage=str(data.get("stage", "production")),
+            artifact_sha256=data.get("artifact_sha256"),
+        )
+
+
+@dataclass
+class PredictRequest:
+    """Validated JSON inference request."""
+
+    instances: list[dict[str, Any]]
+    request_id: str | None = None
+    model_version: int | str | None = None
+    parameters: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize request payload to a JSON-safe dictionary."""
+        return {
+            "instances": [dict(row) for row in self.instances],
+            "request_id": self.request_id,
+            "model_version": self.model_version,
+            "parameters": dict(self.parameters),
+        }
+
+
+@dataclass
+class PredictResponse:
+    """Standardized JSON inference response."""
+
+    predictions: list[Any]
+    model: ModelInfo | None = None
+    request_id: str | None = None
+    latency_ms: float | None = None
+    contract_version: str = CONTRACT_VERSION
+
+    def __post_init__(self) -> None:
+        if self.latency_ms is not None and (
+            isinstance(self.latency_ms, bool)
+            or not isinstance(self.latency_ms, (int, float))
+            or not math.isfinite(float(self.latency_ms))
+            or float(self.latency_ms) < 0.0
+        ):
+            raise ValueError(
+                f"latency_ms must be a finite number >= 0, got {self.latency_ms!r}"
+            )
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize response payload to a JSON-safe dictionary."""
+        return {
+            "contract_version": self.contract_version,
+            "request_id": self.request_id,
+            "predictions": list(self.predictions),
+            "model": None if self.model is None else self.model.to_dict(),
+            "latency_ms": self.latency_ms,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> PredictResponse:
+        """Deserialize :class:`PredictResponse` from a JSON object."""
+        model_raw = data.get("model")
+        model = None if model_raw is None else ModelInfo.from_dict(model_raw)
+        raw_predictions = data.get("predictions")
+        if not isinstance(raw_predictions, list):
+            raise ValueError("PredictResponse.predictions must be a list")
+        return cls(
+            predictions=list(raw_predictions),
+            model=model,
+            request_id=data.get("request_id"),
+            latency_ms=data.get("latency_ms"),
+            contract_version=str(data.get("contract_version", CONTRACT_VERSION)),
+        )
+
+
+def validate_predict_request(
+    payload: Mapping[str, Any],
+    *,
+    required_features: Sequence[str] | None = None,
+    max_instances: int = 1000,
+) -> PredictRequest:
+    """Validate an untrusted inference JSON payload into a :class:`PredictRequest`."""
+    if not isinstance(payload, Mapping):
+        raise ValueError("Prediction payload must be a JSON object")
+    if isinstance(max_instances, bool) or not isinstance(max_instances, int) or max_instances < 1:
+        raise ValueError(f"max_instances must be an integer >= 1, got {max_instances!r}")
+
+    unknown_keys = sorted(set(payload) - _ALLOWED_REQUEST_KEYS)
+    if unknown_keys:
+        raise ValueError(f"Unknown request field(s): {', '.join(unknown_keys)}")
+
+    raw_instances = payload.get("instances")
+    if not isinstance(raw_instances, list):
+        raise ValueError("Field 'instances' must be a non-empty list of JSON objects")
+    if not raw_instances:
+        raise ValueError("Field 'instances' must contain at least one instance")
+    if len(raw_instances) > max_instances:
+        raise ValueError(
+            f"Field 'instances' exceeds max_instances ({len(raw_instances)} > {max_instances})"
+        )
+
+    instances: list[dict[str, Any]] = []
+    req_features = list(required_features) if required_features else []
+    for idx, row in enumerate(raw_instances):
+        if not isinstance(row, Mapping):
+            raise ValueError(f"instances[{idx}] must be a JSON object")
+        _assert_json_safe(row, f"instances[{idx}]")
+        row_dict = dict(row)
+        if req_features:
+            missing = [feat for feat in req_features if feat not in row_dict]
+            if missing:
+                raise ValueError(
+                    f"instances[{idx}] is missing required feature(s): {', '.join(missing)}"
+                )
+        instances.append(row_dict)
+
+    request_id = payload.get("request_id")
+    if request_id is not None and (not isinstance(request_id, str) or not request_id.strip()):
+        raise ValueError("Field 'request_id' must be a non-empty string when provided")
+
+    model_version = payload.get("model_version")
+    if model_version is not None:
+        if isinstance(model_version, bool) or not isinstance(model_version, (int, str)):
+            raise ValueError("Field 'model_version' must be an int or string when provided")
+        if isinstance(model_version, str) and not model_version.strip():
+            raise ValueError("Field 'model_version' must not be empty")
+
+    raw_params = payload.get("parameters", {})
+    if raw_params is None:
+        raw_params = {}
+    if not isinstance(raw_params, Mapping):
+        raise ValueError("Field 'parameters' must be a JSON object")
+    _assert_json_safe(raw_params, "parameters")
+
+    return PredictRequest(
+        instances=instances,
+        request_id=request_id,
+        model_version=model_version,
+        parameters=dict(raw_params),
+    )
+
+
+def health_payload(
+    model_info: ModelInfo | None = None,
+    *,
+    status: str = "ok",
+) -> dict[str, Any]:
+    """Build a framework-agnostic JSON health response payload."""
+    normalized = status.strip().lower()
+    if normalized not in VALID_HEALTH_STATUSES:
+        raise ValueError(
+            f"status must be one of {VALID_HEALTH_STATUSES}, got {status!r}"
+        )
+    return {
+        "status": normalized,
+        "contract_version": CONTRACT_VERSION,
+        "model_loaded": model_info is not None,
+        "model": None if model_info is None else model_info.to_dict(),
+    }

@@ -1,0 +1,277 @@
+"""Offline RAG evaluation harness reporting hit@k, coverage, citations, and latency."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import time
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Any
+
+from .config import SUPPORTED_PROVIDERS, RAGConfig
+from .pipeline import RAGPipeline
+
+
+@dataclass(frozen=True)
+class EvalCase:
+    """One labeled evaluation case loaded from a JSONL dataset."""
+
+    case_id: str
+    question: str
+    expected_sources: tuple[str, ...]
+    expected_keywords: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class EvalCaseResult:
+    """Measured outcome for a single :class:`EvalCase`."""
+
+    case_id: str
+    question: str
+    hit_at_k: bool
+    keyword_coverage: float
+    matched_keywords: tuple[str, ...]
+    missing_keywords: tuple[str, ...]
+    has_citations: bool
+    citations: tuple[str, ...]
+    latency_ms: float
+    answer_preview: str
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return a JSON-serializable snapshot."""
+        return {
+            "id": self.case_id,
+            "question": self.question,
+            "hit_at_k": self.hit_at_k,
+            "keyword_coverage": round(self.keyword_coverage, 4),
+            "matched_keywords": list(self.matched_keywords),
+            "missing_keywords": list(self.missing_keywords),
+            "has_citations": self.has_citations,
+            "citations": list(self.citations),
+            "latency_ms": round(self.latency_ms, 3),
+            "answer_preview": self.answer_preview,
+        }
+
+
+@dataclass(frozen=True)
+class EvalReport:
+    """Aggregate report returned by :func:`run_eval`."""
+
+    provider: str
+    model: str
+    top_k: int
+    total_cases: int
+    hit_rate: float
+    avg_keyword_coverage: float
+    citation_rate: float
+    avg_latency_ms: float
+    cases: tuple[EvalCaseResult, ...]
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return a JSON-serializable report."""
+        return {
+            "provider": self.provider,
+            "model": self.model,
+            "top_k": self.top_k,
+            "total_cases": self.total_cases,
+            "hit_rate": round(self.hit_rate, 4),
+            "avg_keyword_coverage": round(self.avg_keyword_coverage, 4),
+            "citation_rate": round(self.citation_rate, 4),
+            "avg_latency_ms": round(self.avg_latency_ms, 3),
+            "cases": [case.to_dict() for case in self.cases],
+        }
+
+
+def load_eval_cases(dataset_path: Path | str) -> list[EvalCase]:
+    """Read evaluation cases from a UTF-8 JSONL file."""
+    path = Path(dataset_path)
+    if not path.is_file():
+        raise FileNotFoundError(f"Evaluation dataset not found: {path}")
+
+    cases: list[EvalCase] = []
+    lines = path.read_text(encoding="utf-8").splitlines()
+    for line_no, raw_line in enumerate(lines, start=1):
+        stripped = raw_line.strip()
+        if not stripped:
+            continue
+        try:
+            row = json.loads(stripped)
+        except json.JSONDecodeError as exc:
+            raise ValueError(
+                f"{path}:{line_no}: invalid JSONL row: {exc.msg}"
+            ) from exc
+        if not isinstance(row, dict):
+            raise ValueError(f"{path}:{line_no}: expected JSON object")
+
+        question = str(row.get("question", "")).strip()
+        if not question:
+            raise ValueError(f"{path}:{line_no}: missing 'question'")
+
+        case_id = str(row.get("id") or f"case-{line_no}")
+        sources = tuple(str(item) for item in row.get("expected_sources", ()))
+        keywords = tuple(str(item) for item in row.get("expected_keywords", ()))
+        cases.append(
+            EvalCase(
+                case_id=case_id,
+                question=question,
+                expected_sources=sources,
+                expected_keywords=keywords,
+            )
+        )
+    if not cases:
+        raise ValueError(f"Evaluation dataset is empty: {path}")
+    return cases
+
+
+def run_eval(
+    dataset_path: Path | str,
+    docs_dir: Path | str,
+    *,
+    pipeline: RAGPipeline | None = None,
+    config: RAGConfig | None = None,
+    top_k: int | None = None,
+) -> EvalReport:
+    """Execute all golden QA cases and compute aggregate quality metrics."""
+    cases = load_eval_cases(dataset_path)
+    active_pipeline = pipeline or RAGPipeline(config=config or RAGConfig.from_env())
+    active_pipeline.ingest_dir(docs_dir)
+    effective_top_k = active_pipeline.config.top_k if top_k is None else top_k
+
+    results: list[EvalCaseResult] = []
+    for case in cases:
+        started = time.perf_counter()
+        answer = active_pipeline.query(case.question, top_k=effective_top_k)
+        latency_ms = (time.perf_counter() - started) * 1000.0
+
+        retrieved_sources = {citation.source for citation in answer.citations}
+        if case.expected_sources:
+            hit_at_k = bool(retrieved_sources & set(case.expected_sources))
+        else:
+            hit_at_k = bool(answer.citations)
+
+        lower_answer = answer.answer.lower()
+        matched = tuple(
+            kw for kw in case.expected_keywords if kw.lower() in lower_answer
+        )
+        missing = tuple(
+            kw for kw in case.expected_keywords if kw.lower() not in lower_answer
+        )
+        coverage = (
+            len(matched) / len(case.expected_keywords)
+            if case.expected_keywords
+            else 1.0
+        )
+
+        has_citations = bool(answer.citations) and any(
+            citation.label in answer.answer or citation.source in answer.answer
+            for citation in answer.citations
+        )
+        preview = " ".join(answer.answer.split())[:220]
+        results.append(
+            EvalCaseResult(
+                case_id=case.case_id,
+                question=case.question,
+                hit_at_k=hit_at_k,
+                keyword_coverage=coverage,
+                matched_keywords=matched,
+                missing_keywords=missing,
+                has_citations=has_citations,
+                citations=tuple(c.label for c in answer.citations),
+                latency_ms=latency_ms,
+                answer_preview=preview,
+            )
+        )
+
+    total = len(results)
+    return EvalReport(
+        provider=active_pipeline.provider.provider_name,
+        model=active_pipeline.provider.model,
+        top_k=effective_top_k,
+        total_cases=total,
+        hit_rate=sum(1 for r in results if r.hit_at_k) / total,
+        avg_keyword_coverage=sum(r.keyword_coverage for r in results) / total,
+        citation_rate=sum(1 for r in results if r.has_citations) / total,
+        avg_latency_ms=sum(r.latency_ms for r in results) / total,
+        cases=tuple(results),
+    )
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Create the CLI argument parser for ``python -m rag_engine.eval``."""
+    parser = argparse.ArgumentParser(
+        prog="python -m rag_engine.eval",
+        description="Run the offline golden QA evaluation harness.",
+    )
+    parser.add_argument(
+        "--dataset",
+        default="eval/golden_qa.jsonl",
+        help="Path to the golden QA JSONL dataset (default: eval/golden_qa.jsonl).",
+    )
+    parser.add_argument(
+        "--docs",
+        default="data/sample_docs",
+        help="Directory of documents to ingest (default: data/sample_docs).",
+    )
+    parser.add_argument(
+        "--provider",
+        choices=SUPPORTED_PROVIDERS,
+        default=None,
+        help="Override AI_PROVIDER for this evaluation run.",
+    )
+    parser.add_argument(
+        "--top-k",
+        type=int,
+        default=None,
+        help="Override AI_TOP_K for this evaluation run.",
+    )
+    parser.add_argument(
+        "--output",
+        default=None,
+        help="Optional path to write the JSON report.",
+    )
+    parser.add_argument(
+        "--min-hit-rate",
+        type=float,
+        default=0.0,
+        help="Fail with exit code 1 if hit_rate falls below this threshold.",
+    )
+    parser.add_argument(
+        "--min-citation-rate",
+        type=float,
+        default=0.0,
+        help="Fail with exit code 1 if citation_rate falls below this threshold.",
+    )
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """CLI entry point for running the evaluation harness."""
+    args = build_parser().parse_args(argv)
+    config = RAGConfig.from_env()
+    if args.provider is not None:
+        config = replace(config, provider=args.provider)
+
+    report = run_eval(
+        args.dataset,
+        args.docs,
+        config=config,
+        top_k=args.top_k,
+    )
+    payload = json.dumps(report.to_dict(), indent=2)
+    if args.output:
+        out_path = Path(args.output)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(payload + "\n", encoding="utf-8", newline="\n")
+    print(payload)
+
+    passed = (
+        report.hit_rate >= args.min_hit_rate
+        and report.citation_rate >= args.min_citation_rate
+    )
+    return 0 if passed else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,139 @@
+"""Cross-platform compute device detection (CUDA -> MPS -> CPU).
+
+AI-tool guidance:
+- Never hardcode `.cuda()` or `"cuda:0"`. Always route models and tensors
+  through :func:`resolve_device`.
+- Keep DataLoader `num_workers=0` on Windows and Apple Silicon (MPS). On
+  Windows, multiprocessing spawns Python processes and fails unless guarded by
+  `if __name__ == "__main__":`; on MPS, worker pools are brittle.
+- When serving a model behind an HTTP API, avoid setting `workers > 1` on a
+  single GPU because each worker process duplicates weights in VRAM.
+"""
+
+from __future__ import annotations
+
+import os
+import platform
+import sys
+from typing import Any
+
+from .compat import TorchMissingError
+
+VALID_DEVICES: tuple[str, ...] = ("auto", "cpu", "cuda", "mps")
+
+
+def _try_import_torch() -> Any | None:
+    try:
+        import torch
+    except ImportError:
+        return None
+    return torch
+
+
+def _cuda_available(torch_mod: Any) -> bool:
+    cuda = getattr(torch_mod, "cuda", None)
+    checker = getattr(cuda, "is_available", None)
+    return bool(callable(checker) and checker())
+
+
+def _mps_available(torch_mod: Any) -> bool:
+    backends = getattr(torch_mod, "backends", None)
+    if backends is None or not hasattr(backends, "mps"):
+        return False
+    mps = getattr(backends, "mps", None)
+    checker = getattr(mps, "is_available", None)
+    return bool(callable(checker) and checker())
+
+
+def resolve_device(
+    preference: str = "{{ pytorch_device }}",
+    *,
+    torch_module: Any | None = None,
+) -> str:
+    """Resolve a requested device string into ``'cuda'``, ``'mps'``, or ``'cpu'``.
+
+    Priority in ``'auto'`` mode is CUDA -> MPS -> CPU. When ``torch`` is not
+    installed, ``'auto'`` and ``'cpu'`` safely return ``'cpu'`` while explicit
+    ``'cuda'`` or ``'mps'`` raises :class:`TorchMissingError`.
+    """
+    if not isinstance(preference, str):
+        raise ValueError(f"device preference must be a string, got {preference!r}")
+    pref = preference.strip().lower()
+    if pref not in VALID_DEVICES:
+        allowed = ", ".join(VALID_DEVICES)
+        raise ValueError(f"Unsupported device {preference!r}; choose from {allowed}")
+
+    if pref == "cpu":
+        return "cpu"
+
+    mod = torch_module if torch_module is not None else _try_import_torch()
+    if mod is None:
+        if pref == "auto":
+            return "cpu"
+        raise TorchMissingError(f"Cannot select device {pref!r} without PyTorch.")
+
+    if pref == "auto":
+        if _cuda_available(mod):
+            return "cuda"
+        if _mps_available(mod):
+            return "mps"
+        return "cpu"
+
+    if pref == "cuda":
+        if not _cuda_available(mod):
+            raise RuntimeError(
+                "Device 'cuda' was requested, but CUDA is not available on this host."
+            )
+        return "cuda"
+
+    if not _mps_available(mod):
+        raise RuntimeError(
+            "Device 'mps' was requested, but Apple MPS is not available on this host."
+        )
+    return "mps"
+
+
+def default_num_workers(
+    device_str: str,
+    *,
+    platform_name: str | None = None,
+    cpu_count: int | None = None,
+) -> int:
+    """Return a safe DataLoader ``num_workers`` default for this platform/device.
+
+    Always returns ``0`` on Windows and on MPS devices to avoid spawn hazards
+    and Apple Silicon multiprocessing issues.
+    """
+    plat = (platform_name if platform_name is not None else sys.platform).lower()
+    dev = device_str.strip().lower()
+    if plat.startswith("win") or dev.startswith("mps"):
+        return 0
+    count = cpu_count if cpu_count is not None else (os.cpu_count() or 1)
+    if count <= 1:
+        return 0
+    return min(2, count // 2)
+
+
+def device_info(*, torch_module: Any | None = None) -> dict[str, Any]:
+    """Return a JSON-safe summary of host platform and accelerator status."""
+    mod = torch_module if torch_module is not None else _try_import_torch()
+    cuda_ok = _cuda_available(mod) if mod is not None else False
+    mps_ok = _mps_available(mod) if mod is not None else False
+    cuda_count = 0
+    if cuda_ok and mod is not None:
+        count_fn = getattr(getattr(mod, "cuda", None), "device_count", None)
+        if callable(count_fn):
+            cuda_count = int(count_fn())
+    resolved = resolve_device("auto", torch_module=mod) if mod is not None else "cpu"
+    return {
+        "platform": platform.platform(),
+        "python": platform.python_version(),
+        "torch_available": mod is not None,
+        "torch_version": getattr(mod, "__version__", None) if mod is not None else None,
+        "cuda_available": cuda_ok,
+        "cuda_device_count": cuda_count,
+        "cuda_visible_devices": os.environ.get("CUDA_VISIBLE_DEVICES"),
+        "mps_available": mps_ok,
+        "resolved_device": resolved,
+        "recommended_num_workers": default_num_workers(resolved),
+    }

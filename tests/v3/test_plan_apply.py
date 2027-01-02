@@ -243,22 +243,42 @@ class TestApply:
     def test_hooks_run_and_failure_keeps_files(
         self, make_brick: Callable, make_registry: Callable, tmp_path: Path
     ) -> None:
+        import shlex
+        import subprocess
+        import sys
+
+        args = [sys.executable, "-c", "open('hook.txt','w',encoding='utf-8').write('ok')"]
+        cmd = (
+            subprocess.list2cmdline(args)
+            if os.name == "nt"
+            else " ".join(shlex.quote(a) for a in args)
+        )
         make_brick(
             "hooked",
-            hooks={"post_apply": ["python3 -c \"open('hook.txt','w').write('ok')\""]},
+            hooks={"post_apply": [cmd]},
             files={"a.txt": "a\n"},
         )
         plan = build_plan(_spec(tmp_path, bricks=("hooked",)), make_registry())
         result = apply_plan(plan)
         assert len(result.hooks_run) == 1
-        assert (tmp_path / "out/hook.txt").read_text() == "ok"
+        assert (tmp_path / "out/hook.txt").read_text(encoding="utf-8") == "ok"
 
     def test_hook_failure_reports_files_remain(
         self, make_brick: Callable, make_registry: Callable, tmp_path: Path
     ) -> None:
+        import shlex
+        import subprocess
+        import sys
+
+        args = [sys.executable, "-c", "raise SystemExit(3)"]
+        cmd = (
+            subprocess.list2cmdline(args)
+            if os.name == "nt"
+            else " ".join(shlex.quote(a) for a in args)
+        )
         make_brick(
             "hooked",
-            hooks={"post_apply": ["python3 -c \"raise SystemExit(3)\""]},
+            hooks={"post_apply": [cmd]},
             files={"a.txt": "a\n"},
         )
         plan = build_plan(_spec(tmp_path, bricks=("hooked",)), make_registry())
@@ -271,9 +291,19 @@ class TestApply:
     def test_hooks_can_be_disabled(
         self, make_brick: Callable, make_registry: Callable, tmp_path: Path
     ) -> None:
+        import shlex
+        import subprocess
+        import sys
+
+        args = [sys.executable, "-c", "raise SystemExit(3)"]
+        cmd = (
+            subprocess.list2cmdline(args)
+            if os.name == "nt"
+            else " ".join(shlex.quote(a) for a in args)
+        )
         make_brick(
             "hooked",
-            hooks={"post_apply": ["python3 -c \"raise SystemExit(3)\""]},
+            hooks={"post_apply": [cmd]},
             files={"a.txt": "a\n"},
         )
         plan = build_plan(_spec(tmp_path, bricks=("hooked",)), make_registry())

@@ -1,0 +1,29 @@
+# Training configuration for {{ project_name }} (ml_pipeline).
+#
+# AI-tool guidance:
+# - Keep `seed` explicit so dataset generation and splits stay reproducible.
+# - Use `backend: auto` to run with scikit-learn when installed and fall back
+#   to the pure-stdlib baseline offline; pin `stdlib` or `sklearn` for strict
+#   reproducibility in CI.
+# - Never put credentials, tokens, or private paths in this file.
+# - Keep indentation at 2 spaces if relying on the zero-dependency YAML parser.
+
+task: {{ ml_task }}
+seed: {{ ml_seed }}
+n_samples: 240
+n_features: 6
+test_size: 0.25
+backend: auto
+artifact_dir: artifacts
+
+# Optional quality gate checked against F1 (classification) or R2 (regression).
+# Set to null to disable the gate, or a float threshold (e.g. 0.75) to enforce.
+min_score: null
+
+hyperparams:
+  # Used by logistic regression (l2_reg is inverse C for sklearn):
+  learning_rate: 0.15
+  max_iter: 400
+  l2_reg: 0.01
+  # Used by ridge regression (regression only):
+  alpha: 1.0

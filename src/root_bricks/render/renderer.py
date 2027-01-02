@@ -138,11 +138,14 @@ class Renderer:
                 )
             # A rendered component may legitimately contain separators
             # (e.g. {{ package_path }}); validate each resulting segment.
+            from ..core.paths import validate_path_segment
+
             for segment in part.replace("\\", "/").split("/"):
-                if segment in ("", ".", ".."):
+                problem = validate_path_segment(segment)
+                if problem is not None:
                     raise RenderError(
                         f"brick {brick.name!r}: file {rel.as_posix()!r} renders "
-                        f"to unsafe output path segment {segment!r}"
+                        f"to unsafe {problem}"
                     )
                 rendered_parts.append(segment)
         if rendered_parts[-1] == ".gitkeep":
@@ -165,8 +168,11 @@ class Renderer:
 
     @staticmethod
     def _is_executable(source: Path, output_path: str) -> bool:
+        lower = output_path.lower()
+        if lower.endswith((".ps1", ".bat", ".cmd")):
+            return False
         parts = output_path.split("/")
-        if "scripts" in parts[:-1] or output_path.endswith(".sh"):
+        if "scripts" in parts[:-1] or lower.endswith(".sh"):
             return True
         return bool(source.stat().st_mode & 0o111)
 

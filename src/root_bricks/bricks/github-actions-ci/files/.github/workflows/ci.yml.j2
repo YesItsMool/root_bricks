@@ -335,6 +335,96 @@ jobs:
         env:
           VITE_API_URL: "{{ api_base_url | default('http://localhost:3000') }}"
         run: npm run build
+{% endif %}{% if 'ml' in bricks %}
+  ml:
+    name: ML pipeline
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ml
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "{{ python_version }}"
+          cache: pip
+          cache-dependency-path: ml/pyproject.toml
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Lint
+        run: ruff check src tests
+      - name: Test
+        run: python -m pytest -q
+{% endif %}{% if 'pytorch' in bricks %}
+  pytorch:
+    name: PyTorch starter
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: pytorch
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "{{ python_version }}"
+          cache: pip
+          cache-dependency-path: pytorch/pyproject.toml
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Lint
+        run: ruff check src tests
+      - name: Test
+        run: python -m pytest -q
+{% endif %}{% if 'mlops' in bricks %}
+  mlops:
+    name: MLOps toolkit
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mlops
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "{{ python_version }}"
+          cache: pip
+          cache-dependency-path: mlops/pyproject.toml
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Lint
+        run: ruff check src tests
+      - name: Test
+        run: python -m pytest -q
+{% endif %}{% if 'ai-rag' in bricks %}
+  ai-rag:
+    name: AI / RAG engine
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ai-rag
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "{{ python_version }}"
+          cache: pip
+          cache-dependency-path: ai-rag/pyproject.toml
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Lint
+        run: ruff check src tests
+      - name: Test
+        env:
+          AI_PROVIDER: mock
+        run: python -m pytest -q
 {% endif %}{% if 'docker' in bricks %}
   docker:
     name: Docker Compose config

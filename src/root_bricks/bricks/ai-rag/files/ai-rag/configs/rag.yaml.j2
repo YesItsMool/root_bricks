@@ -1,0 +1,26 @@
+# {{ project_name }} — declarative RAG pipeline configuration reference.
+#
+# AI-tool guidance:
+# - Never add real API keys, tokens, or credentials to this file.
+# - Runtime settings are loaded from environment variables in
+#   src/rag_engine/config.py (RAGConfig.from_env); keep defaults aligned here.
+# - Keep provider set to "mock" for offline CI, tests, and local smoke checks.
+
+provider: "{{ ai_provider }}"
+model: "{{ ai_model | json_escape }}"
+ollama_base_url: "{{ ollama_base_url | json_escape }}"
+
+chunking:
+  chunk_size: {{ ai_chunk_size }}
+  chunk_overlap: {{ ai_chunk_overlap }}
+
+retrieval:
+  top_k: {{ ai_top_k }}
+
+prompt:
+  name: "qa_v1"
+
+generation:
+  temperature: 0.0
+  max_tokens: 512
+  request_timeout: 30.0

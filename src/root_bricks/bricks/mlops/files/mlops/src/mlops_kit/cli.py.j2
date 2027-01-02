@@ -1,0 +1,176 @@
+"""Command-line interface for ``mlops_kit`` (``python -m mlops_kit.cli``)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from collections.abc import Mapping, Sequence
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+from .config import MLOpsConfig
+from .drift import check_drift
+from .registry import ModelRegistry
+from .tracking import create_tracker
+
+__all__ = ["build_parser", "main"]
+
+
+def _print_json(payload: Mapping[str, Any]) -> None:
+    json.dump(payload, sys.stdout, indent=2, sort_keys=True, ensure_ascii=False)
+    sys.stdout.write("\n")
+
+
+def _load_feature_dataset(path: Path) -> dict[str, list[float]]:
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, Mapping):
+        raise ValueError(f"{path}: expected a JSON object mapping feature names to lists")
+    if "features" in raw and isinstance(raw["features"], Mapping):
+        raw_features: Mapping[Any, Any] = raw["features"]
+    else:
+        raw_features = raw
+    dataset: dict[str, list[float]] = {}
+    for key, values in raw_features.items():
+        if not isinstance(key, str):
+            raise ValueError(f"{path}: feature names must be strings, got {key!r}")
+        if not isinstance(values, list):
+            raise ValueError(f"{path}: feature {key!r} must map to a JSON array")
+        dataset[key] = values
+    return dataset
+
+
+def _cmd_list_runs(args: argparse.Namespace) -> int:
+    config = MLOpsConfig.from_env()
+    if args.tracking_backend is not None:
+        config = replace(config, tracking_backend=args.tracking_backend)
+    if args.tracking_uri is not None:
+        config = replace(config, tracking_uri=args.tracking_uri)
+    tracker = create_tracker(config)
+    runs = tracker.list_runs(experiment=args.experiment)
+    active_backend = getattr(tracker, "active_backend", config.tracking_backend)
+    _print_json(
+        {
+            "backend": active_backend,
+            "count": len(runs),
+            "runs": [run.to_dict() for run in runs],
+        }
+    )
+    return 0
+
+
+def _cmd_list_models(args: argparse.Namespace) -> int:
+    config = MLOpsConfig.from_env()
+    registry_dir = config.registry_dir if args.registry_dir is None else args.registry_dir
+    registry = ModelRegistry(registry_dir)
+    if args.name is not None:
+        versions = registry.list_versions(args.name)
+        _print_json(
+            {
+                "model": args.name,
+                "count": len(versions),
+                "versions": [item.to_dict() for item in versions],
+            }
+        )
+        return 0
+
+    models_summary: list[dict[str, Any]] = []
+    for model_name in registry.list_models():
+        versions = registry.list_versions(model_name)
+        latest = registry.get_latest(model_name)
+        production = registry.get_latest(model_name, stage="production")
+        models_summary.append(
+            {
+                "name": model_name,
+                "versions": len(versions),
+                "latest": None if latest is None else latest.to_dict(),
+                "production": None if production is None else production.to_dict(),
+            }
+        )
+    _print_json({"count": len(models_summary), "models": models_summary})
+    return 0
+
+
+def _cmd_drift_check(args: argparse.Namespace) -> int:
+    config = MLOpsConfig.from_env()
+    threshold = config.drift_threshold if args.threshold is None else args.threshold
+    reference = _load_feature_dataset(Path(args.reference))
+    current = _load_feature_dataset(Path(args.current))
+    report = check_drift(reference, current, threshold=threshold, bins=args.bins)
+    _print_json(report)
+    if args.fail_on_drift and report["drifted"]:
+        return 2
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Create the top-level argument parser for ``mlops_kit.cli``."""
+    parser = argparse.ArgumentParser(
+        prog="mlops-kit",
+        description="Inspect experiment runs, model registry versions, and feature drift.",
+    )
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    runs_parser = subparsers.add_parser(
+        "list-runs",
+        help="List tracked experiment runs as JSON.",
+    )
+    runs_parser.add_argument("--experiment", default=None, help="Filter by experiment name.")
+    runs_parser.add_argument(
+        "--tracking-backend",
+        choices=("jsonl", "mlflow"),
+        default=None,
+        help="Override MLOPS_TRACKING_BACKEND.",
+    )
+    runs_parser.add_argument(
+        "--tracking-uri",
+        default=None,
+        help="Override MLOPS_TRACKING_URI.",
+    )
+    runs_parser.set_defaults(func=_cmd_list_runs)
+
+    models_parser = subparsers.add_parser(
+        "list-models",
+        help="List registered models (or all versions of one model) as JSON.",
+    )
+    models_parser.add_argument("--registry-dir", default=None, help="Override MLOPS_REGISTRY_DIR.")
+    models_parser.add_argument("--name", default=None, help="Inspect versions for one model name.")
+    models_parser.set_defaults(func=_cmd_list_models)
+
+    drift_parser = subparsers.add_parser(
+        "drift-check",
+        help="Compute PSI and mean-shift drift report between two JSON feature files.",
+    )
+    drift_parser.add_argument("--reference", required=True, help="Path to reference JSON file.")
+    drift_parser.add_argument("--current", required=True, help="Path to current JSON file.")
+    drift_parser.add_argument(
+        "--threshold",
+        type=float,
+        default=None,
+        help="Override MLOPS_DRIFT_THRESHOLD.",
+    )
+    drift_parser.add_argument("--bins", type=int, default=10, help="Number of PSI quantile bins.")
+    drift_parser.add_argument(
+        "--fail-on-drift",
+        action="store_true",
+        help="Exit with code 2 when drift is detected.",
+    )
+    drift_parser.set_defaults(func=_cmd_drift_check)
+
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """CLI entry point returning a POSIX/Windows process exit code."""
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        return int(args.func(args))
+    except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
+        print(json.dumps({"error": str(exc)}), file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,70 @@
+"""Tabular ML inference endpoint backed by sibling ``ml_pipeline``."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+from typing import Any
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+
+from app.core.config import get_settings
+
+router = APIRouter(prefix="/ml", tags=["ml"])
+
+_REPO_ROOT = Path(__file__).resolve().parents[4]
+
+
+def _ensure_ml_on_path() -> None:
+    for candidate in (_REPO_ROOT / "ml" / "src", Path("/app/sibling/ml/src")):
+        if candidate.is_dir() and str(candidate) not in sys.path:
+            sys.path.insert(0, str(candidate))
+
+
+def _resolve_model_path(raw_path: str) -> Path:
+    path = Path(raw_path)
+    if path.is_absolute() or path.exists():
+        return path
+    return _REPO_ROOT / path
+
+
+class MLPredictRequest(BaseModel):
+    """Inference payload forwarded to ``ml_pipeline.predict.predict_records``."""
+
+    features: list[float] | list[list[float]] | dict[str, float] | list[dict[str, float]]
+    include_proba: bool = False
+
+
+@router.post("/predict")
+def predict(payload: MLPredictRequest) -> dict[str, Any]:
+    """Run prediction using the configured ``ML_MODEL_PATH`` bundle."""
+    _ensure_ml_on_path()
+    try:
+        from ml_pipeline.predict import load_model_bundle, predict_records
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "ml_pipeline is not available. Install it with "
+                "`pip install -e ml` or ensure ml/src is on PYTHONPATH."
+            ),
+        ) from exc
+
+    settings = get_settings()
+    model_path = _resolve_model_path(settings.ml_model_path)
+    if not model_path.is_file():
+        raise HTTPException(
+            status_code=404,
+            detail=(
+                "ML model artifact not found. Train one with "
+                "`cd ml && python -m ml_pipeline.train --config configs/train.yaml` "
+                "or set ML_MODEL_PATH."
+            ),
+        )
+
+    try:
+        bundle = load_model_bundle(model_path)
+        return predict_records(bundle, payload.features, include_proba=payload.include_proba)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc

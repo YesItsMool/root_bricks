@@ -1,0 +1,56 @@
+"""PyTorch roundtrip tests (skipped cleanly when torch is not installed)."""
+
+from __future__ import annotations
+
+import math
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("torch")
+
+from dl_trainer.config import TrainingConfig  # noqa: E402
+from dl_trainer.inference import Predictor  # noqa: E402
+from dl_trainer.trainer import Trainer  # noqa: E402
+
+
+def test_tiny_cpu_training_checkpoint_and_inference_roundtrip(tmp_path: Path) -> None:
+    cfg = TrainingConfig(
+        device="cpu",
+        seed=123,
+        epochs=2,
+        batch_size=8,
+        lr=1e-2,
+        input_dim=4,
+        hidden_dim=8,
+        output_dim=2,
+        num_samples=16,
+        num_workers=0,
+        checkpoint_dir=str(tmp_path / "checkpoints"),
+        deterministic=True,
+        use_amp=False,
+    )
+    result = Trainer(cfg).train()
+    assert result.device == "cpu"
+    assert len(result.epoch_losses) == 2
+    assert all(math.isfinite(loss) for loss in result.epoch_losses)
+    assert math.isfinite(result.final_loss)
+
+    ckpt_path = Path(result.checkpoint_path)
+    manifest_path = Path(result.manifest_path)
+    assert ckpt_path.is_file()
+    assert manifest_path.is_file()
+    assert ":" not in ckpt_path.name
+
+    predictor = Predictor.from_checkpoint(ckpt_path, device="cpu")
+    pred = predictor.predict([[0.1, 0.2, 0.3, 0.4], [-0.3, 0.5, 0.0, 0.1]])
+    assert pred.device == "cpu"
+    assert len(pred.logits) == 2
+    assert all(len(row) == 2 for row in pred.logits)
+    assert all(math.isfinite(val) for row in pred.logits for val in row)
+    assert len(pred.predicted_classes) == 2
+    assert all(cls_idx in (0, 1) for cls_idx in pred.predicted_classes)
+
+    ckpt_path.write_bytes(ckpt_path.read_bytes() + b"\x00")
+    with pytest.raises(ValueError, match="verification failed"):
+        Predictor.from_checkpoint(ckpt_path, device="cpu")

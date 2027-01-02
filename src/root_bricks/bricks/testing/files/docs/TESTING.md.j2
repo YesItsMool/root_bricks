@@ -126,6 +126,58 @@ npm run build       # production build gate
 Tests in `frontend/tests/` cover the API client's error-message parsing
 with the built-in `node:test` runner. The production build catches SFC
 compile errors, import errors and bundling problems.
+{% endif %}{% if 'ml' in bricks %}
+## ML pipeline (`ml/`)
+
+```bash
+cd ml
+pip install -e ".[dev]"
+pytest -q
+ruff check src tests
+```
+
+Tests run fully offline using the pure-stdlib baseline (synthetic dataset
+generation, split stratification, scaler fit-on-train integrity, training,
+evaluation, quality gate, and strict-validated inference).
+{% endif %}{% if 'pytorch' in bricks %}
+## PyTorch starter (`pytorch/`)
+
+```bash
+cd pytorch
+pip install -e ".[dev]"
+pytest -q
+ruff check src tests
+```
+
+Device resolution, seeding, and checkpoint manifest tests run without `torch`
+installed; tests that execute tensor training skip cleanly when PyTorch is
+absent.
+{% endif %}{% if 'mlops' in bricks %}
+## MLOps toolkit (`mlops/`)
+
+```bash
+cd mlops
+pip install -e ".[dev]"
+pytest -q
+ruff check src tests
+```
+
+Tests exercise JSONL tracking (and MLflow fallback), atomic local model
+registry registration/promotion/SHA-256 verification, PSI/mean-shift drift
+detection, and the serving contract offline.
+{% endif %}{% if 'ai-rag' in bricks %}
+## AI / RAG engine (`ai-rag/`)
+
+```bash
+cd ai-rag
+pip install -e ".[dev]"
+AI_PROVIDER=mock pytest -q
+ruff check src tests
+```
+
+All tests run offline with `AI_PROVIDER=mock` and require no API keys or
+network access (chunking, retrieval, provider secret redaction, pipeline
+citations, and eval harness).
 {% endif %}{% if 'mysql' in bricks %}
 ## Database (MySQL)
 

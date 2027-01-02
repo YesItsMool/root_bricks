@@ -176,14 +176,14 @@ def _parse_conditionals(
             )
         cond_path = entry.get("path")
         when = entry.get("when")
-        if not isinstance(cond_path, str) or not cond_path:
+        if not isinstance(cond_path, str):
             problems.append(f"conditional[{index}] path must be a non-empty string")
             continue
-        if cond_path.startswith("/") or ".." in Path(cond_path).parts:
-            problems.append(
-                f"conditional[{index}] path {cond_path!r} must be relative "
-                "and stay inside the project"
-            )
+        from ..core.paths import validate_conditional_path
+
+        path_problem = validate_conditional_path(cond_path)
+        if path_problem is not None:
+            problems.append(f"conditional[{index}] {path_problem}")
             continue
         if not isinstance(when, str) or not when.strip():
             problems.append(f"conditional[{index}] when must be a non-empty string")

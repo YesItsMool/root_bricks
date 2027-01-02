@@ -1,0 +1,258 @@
+"""End-to-end RAG pipeline orchestration and CLI entry point.
+
+AI-tool guidance:
+- Keep retrieved text strictly inside the user message (``{context}``); never
+  concatenate untrusted corpus content into system instructions.
+- Never log raw API keys or full provider headers; rely on
+  ``RAGConfig.safe_dict()`` for diagnostics.
+- Use ``AI_PROVIDER=mock`` when running smoke checks or CI pipelines.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Any
+
+from .chunking import Document, chunk_documents, load_documents
+from .config import SUPPORTED_PROVIDERS, RAGConfig
+from .prompts import load_prompt, render_prompt, split_system_and_user
+from .providers import LLMProvider, Message, get_provider
+from .retrieval import InMemoryRetriever, RetrievalResult, Retriever
+
+_EMPTY_CONTEXT_NOTE = "No matching context found in the indexed corpus."
+
+
+@dataclass(frozen=True)
+class Citation:
+    """Grounded reference pointing back to a retrieved chunk."""
+
+    chunk_id: str
+    source: str
+    index: int
+    score: float
+    snippet: str
+
+    @property
+    def label(self) -> str:
+        """Bracket citation label formatted as ``source#chunk-index``."""
+        return f"{self.source}#chunk-{self.index}"
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return a JSON-serializable representation."""
+        return {
+            "chunk_id": self.chunk_id,
+            "source": self.source,
+            "index": self.index,
+            "label": self.label,
+            "score": round(self.score, 6),
+            "snippet": self.snippet,
+        }
+
+
+@dataclass(frozen=True)
+class RAGAnswer:
+    """Structured output returned by :meth:`RAGPipeline.query`."""
+
+    question: str
+    answer: str
+    citations: tuple[Citation, ...]
+    provider: str
+    model: str
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return a JSON-serializable representation."""
+        return {
+            "question": self.question,
+            "answer": self.answer,
+            "citations": [citation.to_dict() for citation in self.citations],
+            "provider": self.provider,
+            "model": self.model,
+        }
+
+
+def format_context(results: Sequence[RetrievalResult]) -> str:
+    """Format retrieved chunks with stable ``[source#chunk-index]`` headers."""
+    if not results:
+        return _EMPTY_CONTEXT_NOTE
+    blocks = [
+        f"[{result.chunk.citation}]\n{result.chunk.text}" for result in results
+    ]
+    return "\n\n".join(blocks)
+
+
+def _snippet(text: str, limit: int = 180) -> str:
+    compact = " ".join(text.split())
+    if len(compact) <= limit:
+        return compact
+    return compact[: limit - 3].rstrip() + "..."
+
+
+class RAGPipeline:
+    """Coordinates document ingestion, chunk retrieval, prompting, and generation."""
+
+    def __init__(
+        self,
+        config: RAGConfig | None = None,
+        *,
+        provider: LLMProvider | None = None,
+        retriever: Retriever | None = None,
+        prompts_dir: Path | str | None = None,
+    ) -> None:
+        self.config = config or RAGConfig.from_env()
+        self.provider = provider or get_provider(self.config)
+        self.retriever: Retriever = retriever or InMemoryRetriever()
+        self.prompts_dir = prompts_dir
+
+    def ingest_documents(self, documents: Sequence[Document]) -> int:
+        """Chunk and index in-memory documents; return total chunk count."""
+        chunks = chunk_documents(
+            documents,
+            chunk_size=self.config.chunk_size,
+            chunk_overlap=self.config.chunk_overlap,
+        )
+        self.retriever.index(chunks)
+        return len(chunks)
+
+    def ingest_dir(self, directory: Path | str) -> int:
+        """Load UTF-8 documents from ``directory``, chunk, and index them."""
+        documents = load_documents(directory)
+        return self.ingest_documents(documents)
+
+    def query(
+        self,
+        question: str,
+        *,
+        top_k: int | None = None,
+        prompt_name: str | None = None,
+    ) -> RAGAnswer:
+        """Retrieve relevant chunks and generate a grounded answer."""
+        cleaned_question = question.strip()
+        if not cleaned_question:
+            raise ValueError("question must be non-empty")
+
+        k = self.config.top_k if top_k is None else top_k
+        results = self.retriever.search(cleaned_question, top_k=k)
+        citations = tuple(
+            Citation(
+                chunk_id=result.chunk.chunk_id,
+                source=result.chunk.source,
+                index=result.chunk.index,
+                score=result.score,
+                snippet=_snippet(result.chunk.text),
+            )
+            for result in results
+        )
+
+        template = load_prompt(
+            prompt_name or self.config.prompt_name,
+            prompts_dir=self.prompts_dir,
+        )
+        context_text = format_context(results)
+        rendered = render_prompt(
+            template,
+            context=context_text,
+            question=cleaned_question,
+        )
+        system_text, user_text = split_system_and_user(rendered)
+        messages = [
+            Message(role="system", content=system_text),
+            Message(role="user", content=user_text),
+        ]
+        completion = self.provider.complete(
+            messages,
+            temperature=self.config.temperature,
+            max_tokens=self.config.max_tokens,
+        )
+        return RAGAnswer(
+            question=cleaned_question,
+            answer=completion.text,
+            citations=citations,
+            provider=completion.provider,
+            model=completion.model,
+        )
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Create the CLI argument parser for ``python -m rag_engine.pipeline``."""
+    parser = argparse.ArgumentParser(
+        prog="python -m rag_engine.pipeline",
+        description="Ingest a directory of UTF-8 documents and run a RAG query.",
+    )
+    parser.add_argument(
+        "--docs",
+        default="data/sample_docs",
+        help="Directory containing documents to index (default: data/sample_docs).",
+    )
+    parser.add_argument(
+        "--question",
+        default="Which LLM providers are supported and what is the offline default?",
+        help="Question to ask against the indexed corpus.",
+    )
+    parser.add_argument(
+        "--provider",
+        choices=SUPPORTED_PROVIDERS,
+        default=None,
+        help="Override AI_PROVIDER for this run.",
+    )
+    parser.add_argument(
+        "--model",
+        default=None,
+        help="Override AI_MODEL for this run.",
+    )
+    parser.add_argument(
+        "--top-k",
+        type=int,
+        default=None,
+        help="Override AI_TOP_K for this run.",
+    )
+    parser.add_argument(
+        "--prompt",
+        default=None,
+        help="Prompt template name under prompts/ (default: qa_v1).",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Print structured JSON output.",
+    )
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """CLI entry point for running a single RAG query."""
+    args = build_parser().parse_args(argv)
+    config = RAGConfig.from_env()
+    updates: dict[str, Any] = {}
+    if args.provider is not None:
+        updates["provider"] = args.provider
+    if args.model is not None:
+        updates["model"] = args.model
+    if args.top_k is not None:
+        updates["top_k"] = args.top_k
+    if args.prompt is not None:
+        updates["prompt_name"] = args.prompt
+    if updates:
+        config = replace(config, **updates)
+
+    pipeline = RAGPipeline(config=config)
+    pipeline.ingest_dir(args.docs)
+    result = pipeline.query(args.question)
+
+    if args.json:
+        print(json.dumps(result.to_dict(), indent=2))
+    else:
+        print(result.answer)
+        if result.citations:
+            print("\nCitations:")
+            for citation in result.citations:
+                print(f"- [{citation.label}] (score={citation.score:.4f})")
+        print(f"\nProvider: {result.provider} ({result.model})")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

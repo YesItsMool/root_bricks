@@ -26,7 +26,19 @@ echo "==> Frontend tests + production build (Next.js)"
 {% endif %}{% if 'vue' in bricks %}
 echo "==> Frontend tests + production build (Vue)"
 (cd frontend && npm test && npm run build)
-{% endif %}{% if 'fastapi' not in bricks and 'express' not in bricks and 'django' not in bricks and 'flask' not in bricks and 'nestjs' not in bricks and 'react-vite' not in bricks and 'nextjs' not in bricks and 'vue' not in bricks %}
+{% endif %}{% if 'ml' in bricks %}
+echo "==> ML pipeline tests (pytest)"
+(cd ml && python -m pytest -q)
+{% endif %}{% if 'pytorch' in bricks %}
+echo "==> PyTorch starter tests (pytest)"
+(cd pytorch && python -m pytest -q)
+{% endif %}{% if 'mlops' in bricks %}
+echo "==> MLOps toolkit tests (pytest)"
+(cd mlops && python -m pytest -q)
+{% endif %}{% if 'ai-rag' in bricks %}
+echo "==> AI / RAG engine tests (pytest)"
+(cd ai-rag && AI_PROVIDER=mock python -m pytest -q)
+{% endif %}{% if 'fastapi' not in bricks and 'express' not in bricks and 'django' not in bricks and 'flask' not in bricks and 'nestjs' not in bricks and 'react-vite' not in bricks and 'nextjs' not in bricks and 'vue' not in bricks and 'ml' not in bricks and 'pytorch' not in bricks and 'mlops' not in bricks and 'ai-rag' not in bricks %}
 echo "No test suites in this project composition."
 {% endif %}
 echo "All checks passed."

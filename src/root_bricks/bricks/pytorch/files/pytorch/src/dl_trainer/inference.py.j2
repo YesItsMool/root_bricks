@@ -1,0 +1,140 @@
+"""Standalone inference module cleanly separated from training code."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from collections.abc import Sequence
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any
+
+from .checkpoint import load_checkpoint
+from .compat import TorchMissingError, require_torch
+from .device import resolve_device
+
+
+@dataclass(frozen=True)
+class PredictionResult:
+    """JSON-serializable output returned by :class:`Predictor`."""
+
+    device: str
+    logits: list[list[float]]
+    predicted_classes: list[int]
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return a plain dictionary suitable for JSON serialization."""
+        return asdict(self)
+
+
+def _validate_inputs(inputs: Sequence[Sequence[float]]) -> list[list[float]]:
+    if isinstance(inputs, (str, bytes)) or not inputs:
+        raise ValueError("inputs must be a non-empty 2D sequence of numbers")
+    rows: list[list[float]] = []
+    width: int | None = None
+    for row_idx, row in enumerate(inputs):
+        if isinstance(row, (str, bytes)) or not row:
+            raise ValueError(f"inputs[{row_idx}] must be a non-empty sequence of numbers")
+        parsed_row: list[float] = []
+        for col_idx, value in enumerate(row):
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise ValueError(
+                    f"inputs[{row_idx}][{col_idx}] must be numeric, got {value!r}"
+                )
+            parsed_row.append(float(value))
+        if width is None:
+            width = len(parsed_row)
+        elif len(parsed_row) != width:
+            raise ValueError("All input rows must have the same feature length")
+        rows.append(parsed_row)
+    return rows
+
+
+class Predictor:
+    """Run forward-only inference in ``eval()`` mode under ``torch.no_grad()``."""
+
+    def __init__(self, model: Any, *, device: str = "cpu") -> None:
+        self.device = device
+        self.model = model.to(device)
+        self.model.eval()
+
+    @classmethod
+    def from_checkpoint(
+        cls,
+        artifact_path: str | Path,
+        *,
+        device: str = "{{ pytorch_device }}",
+        verify: bool = True,
+        manifest_path: str | Path | None = None,
+    ) -> Predictor:
+        """Load a verified checkpoint and return a ready :class:`Predictor`."""
+        resolved = resolve_device(device)
+        model, _payload, _manifest = load_checkpoint(
+            artifact_path,
+            device=resolved,
+            verify=verify,
+            manifest_path=manifest_path,
+        )
+        return cls(model, device=resolved)
+
+    def predict(self, inputs: Sequence[Sequence[float]]) -> PredictionResult:
+        """Compute logits and argmax class indices for a batch of feature rows."""
+        torch = require_torch()
+        batch = _validate_inputs(inputs)
+        self.model.eval()
+        with torch.no_grad():
+            tensor = torch.tensor(batch, dtype=torch.float32, device=self.device)
+            logits = self.model(tensor)
+            preds = logits.argmax(dim=-1)
+        return PredictionResult(
+            device=self.device,
+            logits=[[float(v) for v in row] for row in logits.detach().cpu().tolist()],
+            predicted_classes=[int(idx) for idx in preds.detach().cpu().tolist()],
+        )
+
+
+def build_arg_parser() -> argparse.ArgumentParser:
+    """Create the CLI argument parser for ``python -m dl_trainer.inference``."""
+    parser = argparse.ArgumentParser(description="Run inference using a saved checkpoint.")
+    parser.add_argument("--checkpoint", required=True, help="Path to saved .pt checkpoint.")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--inputs", help="JSON 2D array of feature vectors.")
+    source.add_argument("--inputs-file", help="Path to UTF-8 JSON file containing 2D inputs.")
+    parser.add_argument(
+        "--device",
+        default="{{ pytorch_device }}",
+        help="Target device (auto, cpu, cuda, mps).",
+    )
+    parser.add_argument(
+        "--no-verify",
+        action="store_true",
+        help="Skip SHA-256 sidecar manifest verification.",
+    )
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    """CLI entry point printing predictions as JSON."""
+    parser = build_arg_parser()
+    args = parser.parse_args(argv)
+    if args.inputs_file is not None:
+        raw_inputs = json.loads(Path(args.inputs_file).read_text(encoding="utf-8"))
+    else:
+        raw_inputs = json.loads(args.inputs)
+    try:
+        predictor = Predictor.from_checkpoint(
+            args.checkpoint,
+            device=args.device,
+            verify=not args.no_verify,
+        )
+        result = predictor.predict(raw_inputs)
+    except TorchMissingError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    print(json.dumps(result.to_dict(), indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,57 @@
+[brick]
+name = "mlops"
+version = "1.0.0"
+category = "mlops"
+description = "MLOps toolkit: JSONL/MLflow-compatible experiment tracking, local model registry, drift detection (PSI/mean-shift), serving contract and optional Docker profile."
+requires = ["base"]
+conflicts = []
+provides = ["mlops", "experiment-tracking", "model-registry", "python"]
+exclusive = []
+tags = ["mlops", "mlflow", "registry", "tracking", "drift", "ml", "python"]
+
+[[variables]]
+name = "python_version"
+type = "str"
+default = "3.12"
+prompt = "Python version"
+description = "Python version used in Docker and CI."
+
+[[variables]]
+name = "mlops_tracking_backend"
+type = "choice"
+default = "jsonl"
+choices = ["jsonl", "mlflow"]
+prompt = "MLOps tracking backend"
+description = "Experiment tracking backend (jsonl works offline with stdlib only; mlflow falls back to jsonl when mlflow is not installed)."
+
+[[variables]]
+name = "mlops_tracking_uri"
+type = "str"
+default = "file:./mlops/artifacts/mlruns"
+prompt = "MLOps tracking URI"
+description = "Tracking storage URI for JSONL or MLflow experiment logs."
+
+[[variables]]
+name = "mlops_mlflow_port"
+type = "int"
+default = 5001
+prompt = "MLflow server port"
+description = "Port for the optional MLflow tracking server (5001 avoids colliding with port 5000)."
+minimum = 1
+maximum = 65535
+
+[[variables]]
+name = "mlops_registry_dir"
+type = "str"
+default = "mlops/artifacts/registry"
+prompt = "MLOps model registry directory"
+description = "Directory storing atomic JSON model registry manifests and optional copied artifacts."
+
+[[variables]]
+name = "mlops_drift_threshold"
+type = "float"
+default = 0.2
+prompt = "Drift PSI threshold"
+description = "Population Stability Index (PSI) threshold above which feature drift is flagged."
+minimum = 0.0
+maximum = 10.0

@@ -1,0 +1,164 @@
+"""Retrieval protocol and pure-stdlib TF-IDF cosine in-memory retriever."""
+
+from __future__ import annotations
+
+import math
+import re
+from collections import Counter
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Protocol, runtime_checkable
+
+from .chunking import Chunk
+
+_TOKEN_RE = re.compile(r"[a-z0-9_]+")
+_STOPWORDS = frozenset(
+    {
+        "a",
+        "an",
+        "and",
+        "are",
+        "as",
+        "at",
+        "be",
+        "by",
+        "do",
+        "does",
+        "for",
+        "from",
+        "how",
+        "in",
+        "is",
+        "it",
+        "of",
+        "on",
+        "or",
+        "that",
+        "the",
+        "this",
+        "to",
+        "was",
+        "were",
+        "what",
+        "which",
+        "with",
+    }
+)
+
+
+def tokenize(text: str) -> list[str]:
+    """Lowercase alphanumeric tokenizer with light stopword filtering."""
+    raw = _TOKEN_RE.findall(text.lower())
+    filtered = [token for token in raw if token not in _STOPWORDS]
+    return filtered or raw
+
+
+@dataclass(frozen=True)
+class RetrievalResult:
+    """Single retrieved chunk paired with its cosine similarity score."""
+
+    chunk: Chunk
+    score: float
+
+
+@runtime_checkable
+class Retriever(Protocol):
+    """Protocol implemented by pluggable retrievers."""
+
+    def index(self, chunks: Sequence[Chunk]) -> None:
+        """Replace the active index with ``chunks``."""
+
+    def search(self, query: str, *, top_k: int = 3) -> list[RetrievalResult]:
+        """Return up to ``top_k`` scored chunks for ``query``."""
+
+
+def _normalize(weights: dict[str, float]) -> dict[str, float]:
+    norm = math.sqrt(sum(value * value for value in weights.values()))
+    if norm == 0.0:
+        return {}
+    return {term: value / norm for term, value in weights.items()}
+
+
+class InMemoryRetriever:
+    """Zero-dependency TF-IDF cosine similarity retriever."""
+
+    def __init__(self) -> None:
+        self._chunks: list[Chunk] = []
+        self._idf: dict[str, float] = {}
+        self._vectors: list[dict[str, float]] = []
+
+    def __len__(self) -> int:
+        return len(self._chunks)
+
+    def index(self, chunks: Sequence[Chunk]) -> None:
+        """Index ``chunks`` in memory with smoothed TF-IDF weights."""
+        self._chunks = list(chunks)
+        self._idf = {}
+        self._vectors = []
+        if not self._chunks:
+            return
+
+        doc_tokens = [tokenize(chunk.text) for chunk in self._chunks]
+        doc_freq: Counter[str] = Counter()
+        for tokens in doc_tokens:
+            doc_freq.update(set(tokens))
+
+        n_docs = len(self._chunks)
+        self._idf = {
+            term: math.log((1.0 + n_docs) / (1.0 + freq)) + 1.0
+            for term, freq in doc_freq.items()
+        }
+
+        for tokens in doc_tokens:
+            if not tokens:
+                self._vectors.append({})
+                continue
+            counts = Counter(tokens)
+            total_terms = float(len(tokens))
+            raw_weights = {
+                term: (count / total_terms) * self._idf[term]
+                for term, count in counts.items()
+            }
+            self._vectors.append(_normalize(raw_weights))
+
+    def search(self, query: str, *, top_k: int = 3) -> list[RetrievalResult]:
+        """Search indexed chunks by cosine similarity with deterministic tie-breaking."""
+        if top_k < 1:
+            raise ValueError("top_k must be >= 1")
+        if not self._chunks:
+            return []
+
+        query_tokens = tokenize(query)
+        if not query_tokens:
+            return []
+
+        q_counts = Counter(query_tokens)
+        q_total = float(len(query_tokens))
+        q_weights = {
+            term: (count / q_total) * self._idf[term]
+            for term, count in q_counts.items()
+            if term in self._idf
+        }
+        q_vector = _normalize(q_weights)
+        if not q_vector:
+            return []
+
+        scored: list[RetrievalResult] = []
+        for chunk, doc_vector in zip(self._chunks, self._vectors, strict=True):
+            if not doc_vector:
+                continue
+            score = sum(
+                weight * doc_vector.get(term, 0.0)
+                for term, weight in q_vector.items()
+            )
+            if score > 0.0:
+                scored.append(RetrievalResult(chunk=chunk, score=score))
+
+        scored.sort(
+            key=lambda item: (
+                -round(item.score, 12),
+                item.chunk.source,
+                item.chunk.index,
+            )
+        )
+        return scored[:top_k]

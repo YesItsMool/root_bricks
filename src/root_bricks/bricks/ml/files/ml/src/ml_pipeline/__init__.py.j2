@@ -1,0 +1,45 @@
+"""Classical tabular ML pipeline package for {{ project_name }}."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+from .config import TrainConfig, load_config
+from .data import DatasetSplit, TabularDataset, generate_dataset, split_dataset
+from .evaluate import check_quality_gate, evaluate_predictions
+from .features import StandardScaler
+from .model import TabularModel
+
+if TYPE_CHECKING:
+    from .predict import load_model_bundle, predict_records
+    from .train import train_pipeline
+
+__all__ = [
+    "DatasetSplit",
+    "StandardScaler",
+    "TabularDataset",
+    "TabularModel",
+    "TrainConfig",
+    "check_quality_gate",
+    "evaluate_predictions",
+    "generate_dataset",
+    "load_config",
+    "load_model_bundle",
+    "predict_records",
+    "split_dataset",
+    "train_pipeline",
+]
+
+
+def __getattr__(name: str) -> Any:
+    # Lazily expose CLI modules so `python -m ml_pipeline.train` / `.predict`
+    # do not trigger runpy's pre-import RuntimeWarning.
+    if name in ("load_model_bundle", "predict_records"):
+        from . import predict
+
+        return getattr(predict, name)
+    if name == "train_pipeline":
+        from . import train
+
+        return train.train_pipeline
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

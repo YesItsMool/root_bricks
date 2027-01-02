@@ -1,0 +1,166 @@
+# {{ project_name }} — MLOps Toolkit (`mlops_kit`)
+
+{{ description }}
+
+Offline-first MLOps toolkit built with the Python standard library
+(`requires-python = ">=3.10"`, zero mandatory runtime dependencies). It provides:
+
+- **Experiment tracking** (`mlops_kit.tracking`): append-only UTF-8/LF JSONL
+  tracker by default, plus an optional MLflow-compatible adapter that falls back
+  to JSONL with an explicit warning if `mlflow` is not installed.
+- **Local model registry** (`mlops_kit.registry`): atomic JSON registry with
+  Windows-safe names, stage promotion (`staging` / `production` / `archived`),
+  and SHA-256 artifact integrity verification.
+- **Drift detection** (`mlops_kit.drift`): pure-stdlib Population Stability
+  Index (PSI) and mean-shift reporting with safe handling for empty and constant
+  arrays.
+- **Serving contract** (`mlops_kit.serving`): framework-agnostic JSON request,
+  response, model metadata, and health payload helpers.
+- **CLI** (`python -m mlops_kit.cli`): `list-runs`, `list-models`, and
+  `drift-check` with machine-readable JSON output.
+
+## Setup
+
+### macOS / Linux
+
+```bash
+cd mlops
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+pytest -q
+ruff check src tests
+```
+
+### Windows (PowerShell)
+
+```powershell
+Set-Location mlops
+py -{{ python_version }} -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e ".[dev]"
+pytest -q
+ruff check src tests
+```
+
+## Tracking Backends: JSONL (Default) vs Optional MLflow
+
+By default, `MLOPS_TRACKING_BACKEND={{ mlops_tracking_backend }}` uses
+`JSONLTracker`, which writes UTF-8 LF records to `runs.jsonl` inside the
+resolved tracking directory (`{{ mlops_tracking_uri }}`) with zero extra
+packages and no network access.
+
+Run MLflow from inside `mlops/` (relative to the `mlops/` directory):
+
+```bash
+# macOS / Linux
+pip install -e ".[mlflow]"
+mlflow server --host 127.0.0.1 --port {{ mlops_mlflow_port }} --backend-store-uri sqlite:///artifacts/mlflow.db --default-artifact-root ./artifacts/mlruns
+```
+
+```powershell
+# Windows (PowerShell)
+python -m pip install -e ".[mlflow]"
+mlflow server --host 127.0.0.1 --port {{ mlops_mlflow_port }} --backend-store-uri sqlite:///artifacts/mlflow.db --default-artifact-root ./artifacts/mlruns
+```
+
+> **Why port `{{ mlops_mlflow_port }}`?** Defaulting MLflow to `5001` avoids
+> colliding with Flask's default port `5000` and macOS AirPlay Receiver on port
+> `5000`.
+
+If `MLOPS_TRACKING_BACKEND=mlflow` is set without `mlflow` installed,
+`MLflowTracker` logs an explicit `WARNING` and falls back to `JSONLTracker` so
+local scripts and offline tests keep working.
+
+## Configuration
+
+Runtime settings are read once via `mlops_kit.config.MLOpsConfig.from_env()`:
+
+| Environment Variable | Default | Purpose |
+| --- | --- | --- |
+| `MLOPS_TRACKING_BACKEND` | `{{ mlops_tracking_backend }}` | `jsonl` (default, offline) or `mlflow` (optional extra) |
+| `MLOPS_TRACKING_URI` | `{{ mlops_tracking_uri }}` | `file:` URI, local directory path, or remote MLflow HTTP URI |
+| `MLOPS_REGISTRY_DIR` | `{{ mlops_registry_dir }}` | Local directory for atomic `registry.json` and optional copied blobs |
+| `MLOPS_DRIFT_THRESHOLD` | `{{ mlops_drift_threshold }}` | PSI threshold above which feature drift is flagged |
+| `MLOPS_MLFLOW_PORT` | `{{ mlops_mlflow_port }}` | Port for the optional MLflow tracking server |
+
+Default values are also documented in `mlops/configs/mlops.yaml`.
+
+## CLI Examples
+
+### macOS / Linux
+
+```bash
+python -m mlops_kit.cli list-runs
+python -m mlops_kit.cli list-models
+python -m mlops_kit.cli drift-check \
+  --reference reference.json \
+  --current current.json \
+  --threshold {{ mlops_drift_threshold }} \
+  --fail-on-drift
+```
+
+### Windows (PowerShell)
+
+```powershell
+python -m mlops_kit.cli list-runs
+python -m mlops_kit.cli list-models
+python -m mlops_kit.cli drift-check `
+  --reference reference.json `
+  --current current.json `
+  --threshold {{ mlops_drift_threshold }} `
+  --fail-on-drift
+```
+
+Input JSON files for `drift-check` may be either `{"feature_a": [1.0, 2.0]}`
+or `{"features": {"feature_a": [1.0, 2.0]}}`. Passing `--fail-on-drift` exits
+with code `2` when drift is detected (`0` otherwise, `1` on input errors).
+
+## Python API Quick Tour
+
+```python
+from mlops_kit import (
+    MLOpsConfig,
+    ModelInfo,
+    ModelRegistry,
+    check_drift,
+    create_tracker,
+    health_payload,
+    validate_predict_request,
+)
+
+config = MLOpsConfig.from_env()
+tracker = create_tracker(config)
+run = tracker.start_run("demo-experiment", params={"lr": 0.01})
+tracker.log_metrics(run.run_id, {"accuracy": 0.92})
+tracker.end_run(run.run_id)
+
+registry = ModelRegistry(config.registry_dir)
+report = check_drift({"x": [1.0, 2.0, 3.0]}, {"x": [1.1, 2.1, 3.0]}, threshold=config.drift_threshold)
+req = validate_predict_request({"instances": [{"x": 1.5}]}, required_features=["x"])
+health = health_payload(ModelInfo(name="demo-model", version=1, stage="production"))
+```
+{% if 'docker' in bricks %}
+## Optional Docker Profile
+
+When using Docker Compose from the project root, keep MLflow inside an optional
+profile so standard app stacks stay lightweight and offline-friendly (for
+example: `docker compose --profile mlops up -d mlflow` if configured).
+{% endif %}
+## AI-Tool Guardrails
+
+When modifying or integrating `mlops_kit` with coding agents or automated tools:
+
+1. **Single config source:** Always read configuration through
+   `MLOpsConfig.from_env()` rather than scattering `os.getenv()` calls.
+2. **Offline-first tests:** Never require a running MLflow server or network
+   access in unit tests; keep `JSONLTracker` working with stdlib only.
+3. **No secrets in git:** Never hardcode tracking tokens, API keys, or cloud
+   credentials in `configs/mlops.yaml`, tests, or source files.
+4. **Cross-platform paths and IDs:** Use `pathlib`, `.as_posix()` for `file:///`
+   URIs, UTF-8 with `newline="\n"`, and colon-free run IDs/timestamps
+   (`%Y%m%dT%H%M%SZ`).
+5. **Integrity & contract checks:** Validate incoming inference payloads with
+   `validate_predict_request()` and verify artifact SHA-256 digests before
+   serving promoted models. Do not leak local filesystem paths in
+   `health_payload()`.

@@ -1,0 +1,296 @@
+"""Unit tests for config redaction, provider factory, mock, and HTTP providers."""
+
+from __future__ import annotations
+
+import io
+import json
+import urllib.error
+import urllib.request
+from typing import Any
+
+import pytest
+
+from rag_engine.config import RAGConfig
+from rag_engine.providers import (
+    AnthropicProvider,
+    GeminiProvider,
+    Message,
+    MissingCredentialsError,
+    MockProvider,
+    OllamaProvider,
+    OpenAIProvider,
+    ProviderError,
+    get_provider,
+)
+
+
+class _FakeHTTPResponse:
+    def __init__(self, payload: dict[str, Any]) -> None:
+        self._raw = json.dumps(payload).encode("utf-8")
+
+    def read(self, amt: int = -1) -> bytes:
+        return self._raw if amt < 0 else self._raw[:amt]
+
+    def __enter__(self) -> _FakeHTTPResponse:
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        return None
+
+
+def _lower_headers(request: urllib.request.Request) -> dict[str, str]:
+    return {key.lower(): value for key, value in request.header_items()}
+
+
+def test_config_safe_dict_and_repr_redact_secrets() -> None:
+    cfg = RAGConfig(
+        provider="openai",
+        openai_api_key="test-openai-secret-value",
+        gemini_api_key="test-gemini-secret-value",
+        anthropic_api_key="test-anthropic-secret-value",
+    )
+    safe = cfg.safe_dict()
+    assert safe["openai_api_key"] == "***"
+    assert safe["gemini_api_key"] == "***"
+    assert safe["anthropic_api_key"] == "***"
+    serialized = json.dumps(safe)
+    assert "test-openai-secret-value" not in serialized
+    assert "test-gemini-secret-value" not in serialized
+    assert "test-anthropic-secret-value" not in serialized
+
+    rendered_repr = repr(cfg)
+    assert "test-openai-secret-value" not in rendered_repr
+    assert "test-gemini-secret-value" not in rendered_repr
+    assert "test-anthropic-secret-value" not in rendered_repr
+
+
+def test_config_validation_rules() -> None:
+    with pytest.raises(ValueError, match="chunk_overlap"):
+        RAGConfig(chunk_size=100, chunk_overlap=100)
+    with pytest.raises(ValueError, match="Unsupported AI_PROVIDER"):
+        RAGConfig(provider="unknown-llm")
+    with pytest.raises(ValueError, match="ollama_base_url"):
+        RAGConfig(ollama_base_url="ftp://localhost:11434")
+    with pytest.raises(ValueError, match="query parameters"):
+        RAGConfig(gemini_base_url="https://example.com/v1beta?key=nope")
+
+
+def test_factory_routes_all_providers() -> None:
+    assert isinstance(get_provider(RAGConfig(provider="mock")), MockProvider)
+    assert isinstance(
+        get_provider(RAGConfig(provider="openai", openai_api_key="test-key")),
+        OpenAIProvider,
+    )
+    assert isinstance(
+        get_provider(RAGConfig(provider="gemini", gemini_api_key="test-key")),
+        GeminiProvider,
+    )
+    assert isinstance(
+        get_provider(RAGConfig(provider="anthropic", anthropic_api_key="test-key")),
+        AnthropicProvider,
+    )
+    assert isinstance(get_provider(RAGConfig(provider="ollama")), OllamaProvider)
+
+
+@pytest.mark.parametrize("provider_name", ["openai", "gemini", "anthropic"])
+def test_remote_providers_require_api_key(provider_name: str) -> None:
+    cfg = RAGConfig(provider=provider_name)
+    with pytest.raises(MissingCredentialsError):
+        get_provider(cfg)
+
+
+def test_mock_provider_is_deterministic_and_grounded() -> None:
+    provider = MockProvider()
+    messages = [
+        Message(role="system", content="Answer from context only."),
+        Message(
+            role="user",
+            content=(
+                "Context:\n"
+                "[overview.md#chunk-0]\n"
+                "The pipeline supports mock, openai, gemini, anthropic, and ollama.\n"
+                "Default mode runs offline with zero keys.\n\n"
+                "Question:\n"
+                "Which providers are supported?"
+            ),
+        ),
+    ]
+    first = provider.complete(messages)
+    second = provider.complete(messages)
+    assert first == second
+    assert "overview.md#chunk-0" in first.text
+    assert "openai" in first.text.lower()
+    assert first.provider == "mock"
+
+
+def _patch_opener(monkeypatch: pytest.MonkeyPatch, fake_open: Any) -> None:
+    class _FakeOpener:
+        def open(self, req: urllib.request.Request, timeout: float = 0.0) -> _FakeHTTPResponse:
+            return fake_open(req, timeout=timeout)
+
+    monkeypatch.setattr(urllib.request, "build_opener", lambda *args, **kwargs: _FakeOpener())
+
+
+def test_openai_provider_payload_and_headers(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: dict[str, Any] = {}
+
+    def fake_urlopen(req: urllib.request.Request, timeout: float = 0.0) -> _FakeHTTPResponse:
+        captured["url"] = req.full_url
+        captured["headers"] = _lower_headers(req)
+        captured["body"] = json.loads((req.data or b"{}").decode("utf-8"))
+        captured["timeout"] = timeout
+        return _FakeHTTPResponse(
+            {
+                "model": "gpt-4o-mini",
+                "choices": [{"message": {"content": "hello from openai"}}],
+                "usage": {"prompt_tokens": 5, "completion_tokens": 3, "total_tokens": 8},
+            }
+        )
+
+    _patch_opener(monkeypatch, fake_urlopen)
+    provider = OpenAIProvider(api_key="test-openai-key", model="gpt-4o-mini", timeout=12.0)
+    assert "test-openai-key" not in repr(provider)
+
+    result = provider.complete([Message(role="user", content="Ping")])
+    assert result.text == "hello from openai"
+    assert result.usage["total_tokens"] == 8
+    assert captured["url"] == "https://api.openai.com/v1/chat/completions"
+    assert captured["headers"]["authorization"] == "Bearer test-openai-key"
+    assert captured["body"]["model"] == "gpt-4o-mini"
+    assert captured["timeout"] == 12.0
+
+
+def test_gemini_provider_uses_header_not_query_param(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, Any] = {}
+
+    def fake_urlopen(req: urllib.request.Request, timeout: float = 0.0) -> _FakeHTTPResponse:
+        captured["url"] = req.full_url
+        captured["headers"] = _lower_headers(req)
+        captured["body"] = json.loads((req.data or b"{}").decode("utf-8"))
+        captured["timeout"] = timeout
+        return _FakeHTTPResponse(
+            {
+                "modelVersion": "gemini-2.0-flash",
+                "candidates": [{"content": {"parts": [{"text": "hello from gemini"}]}}],
+                "usageMetadata": {
+                    "promptTokenCount": 4,
+                    "candidatesTokenCount": 3,
+                    "totalTokenCount": 7,
+                },
+            }
+        )
+
+    _patch_opener(monkeypatch, fake_urlopen)
+    provider = GeminiProvider(api_key="test-gemini-key", model="gemini-2.0-flash")
+    assert "test-gemini-key" not in repr(provider)
+
+    result = provider.complete(
+        [
+            Message(role="system", content="Stay grounded."),
+            Message(role="user", content="Hi"),
+        ]
+    )
+    assert result.text == "hello from gemini"
+    assert result.usage["total_tokens"] == 7
+    assert "key=" not in captured["url"]
+    assert "test-gemini-key" not in captured["url"]
+    assert captured["url"].endswith("/models/gemini-2.0-flash:generateContent")
+    assert captured["headers"]["x-goog-api-key"] == "test-gemini-key"
+    assert captured["body"]["systemInstruction"]["parts"][0]["text"] == "Stay grounded."
+    assert captured["body"]["contents"][0]["role"] == "user"
+
+
+def test_anthropic_provider_payload_and_headers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, Any] = {}
+
+    def fake_urlopen(req: urllib.request.Request, timeout: float = 0.0) -> _FakeHTTPResponse:
+        captured["url"] = req.full_url
+        captured["headers"] = _lower_headers(req)
+        captured["body"] = json.loads((req.data or b"{}").decode("utf-8"))
+        captured["timeout"] = timeout
+        return _FakeHTTPResponse(
+            {
+                "model": "claude-3-5-sonnet-latest",
+                "content": [{"type": "text", "text": "hello from anthropic"}],
+                "usage": {"input_tokens": 6, "output_tokens": 4},
+            }
+        )
+
+    _patch_opener(monkeypatch, fake_urlopen)
+    provider = AnthropicProvider(
+        api_key="test-anthropic-key",
+        model="claude-3-5-sonnet-latest",
+        anthropic_version="2023-06-01",
+    )
+    assert "test-anthropic-key" not in repr(provider)
+
+    result = provider.complete(
+        [
+            Message(role="system", content="Be concise."),
+            Message(role="user", content="Hi"),
+        ]
+    )
+    assert result.text == "hello from anthropic"
+    assert result.usage["total_tokens"] == 10
+    assert captured["url"] == "https://api.anthropic.com/v1/messages"
+    assert captured["headers"]["x-api-key"] == "test-anthropic-key"
+    assert captured["headers"]["anthropic-version"] == "2023-06-01"
+    assert captured["body"]["system"] == "Be concise."
+    assert captured["body"]["messages"] == [{"role": "user", "content": "Hi"}]
+
+
+def test_ollama_provider_payload(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: dict[str, Any] = {}
+
+    def fake_urlopen(req: urllib.request.Request, timeout: float = 0.0) -> _FakeHTTPResponse:
+        captured["url"] = req.full_url
+        captured["body"] = json.loads((req.data or b"{}").decode("utf-8"))
+        captured["timeout"] = timeout
+        return _FakeHTTPResponse(
+            {
+                "model": "llama3.2",
+                "message": {"content": "hello from ollama"},
+                "prompt_eval_count": 3,
+                "eval_count": 2,
+            }
+        )
+
+    _patch_opener(monkeypatch, fake_urlopen)
+    provider = OllamaProvider(model="llama3.2", base_url="http://localhost:11434/")
+    result = provider.complete([Message(role="user", content="Hi")])
+    assert result.text == "hello from ollama"
+    assert result.usage["total_tokens"] == 5
+    assert captured["url"] == "http://localhost:11434/api/chat"
+    assert captured["body"]["stream"] is False
+    assert captured["body"]["model"] == "llama3.2"
+
+
+def test_http_error_redacts_echoed_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    secret = "test-super-secret-token"
+
+    def fake_urlopen(req: urllib.request.Request, timeout: float = 0.0) -> _FakeHTTPResponse:
+        err_body = json.dumps({"error": {"message": f"Invalid key {secret}"}}).encode("utf-8")
+        raise urllib.error.HTTPError(
+            url=req.full_url,
+            code=401,
+            msg="Unauthorized",
+            hdrs={},  # type: ignore[arg-type]
+            fp=io.BytesIO(err_body),
+        )
+
+    _patch_opener(monkeypatch, fake_urlopen)
+    provider = OpenAIProvider(api_key=secret)
+    with pytest.raises(ProviderError) as exc_info:
+        provider.complete([Message(role="user", content="Hi")])
+    assert "401" in str(exc_info.value)
+    assert secret not in str(exc_info.value)
+    assert "***" in str(exc_info.value)
+
+
+def test_config_rejects_url_userinfo() -> None:
+    with pytest.raises(ValueError, match="embedded credentials"):
+        RAGConfig(ollama_base_url="http://user:pass@localhost:11434")

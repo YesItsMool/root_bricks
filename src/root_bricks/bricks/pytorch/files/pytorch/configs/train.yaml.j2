@@ -1,0 +1,27 @@
+# Starter training configuration for {{ project_name }} (dl_trainer).
+#
+# Multi-GPU selection: set CUDA_VISIBLE_DEVICES before launching Python, e.g.:
+#   Linux/macOS: CUDA_VISIBLE_DEVICES=0 python -m dl_trainer.trainer --config configs/train.yaml
+#   PowerShell:  $env:CUDA_VISIBLE_DEVICES="0"; python -m dl_trainer.trainer --config configs/train.yaml
+#
+# AI-tool guardrails:
+# - Never hardcode ".cuda()" or "cuda:0"; keep device as "auto" unless pinning intentionally.
+# - Keep num_workers: 0 on Windows and macOS MPS. On Windows, num_workers > 0 requires
+#   an `if __name__ == "__main__":` guard; on MPS, multiprocessing causes instability.
+# - Never run multiple serving workers (workers > 1) on a single GPU without measuring VRAM,
+#   because each worker duplicates the loaded model weights in GPU memory.
+# - Always load .pt checkpoints with weights_only=True when supported.
+
+device: "{{ pytorch_device }}"
+seed: {{ pytorch_seed }}
+epochs: {{ pytorch_epochs }}
+batch_size: 16
+lr: 0.001
+input_dim: 8
+hidden_dim: 32
+output_dim: 2
+num_samples: 64
+num_workers: 0
+checkpoint_dir: "artifacts/checkpoints"
+deterministic: true
+use_amp: true

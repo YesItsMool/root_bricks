@@ -304,6 +304,82 @@ BUILTIN_PRESETS: tuple[Preset, ...] = (
         ),
         variables={"backend_port": 5000, "node_version": "22"},
     ),
+    Preset(
+        name="ml-pipeline",
+        description=(
+            "Classical ML / tabular pipeline (train/eval/predict, stdlib "
+            "baseline with optional scikit-learn), with GitHub Actions CI "
+            "and the testing toolkit."
+        ),
+        bricks=("base", "ml", "github-actions-ci", "testing"),
+        variables={"ml_task": "classification"},
+    ),
+    Preset(
+        name="pytorch-starter",
+        description=(
+            "PyTorch deep learning starter (CUDA/MPS/CPU device detection, "
+            "deterministic seeding, checkpoints), with GitHub Actions CI "
+            "and the testing toolkit."
+        ),
+        bricks=("base", "pytorch", "github-actions-ci", "testing"),
+        variables={"pytorch_device": "auto"},
+    ),
+    Preset(
+        name="mlops-platform",
+        description=(
+            "Classical ML pipeline + MLOps toolkit (tracking, registry, "
+            "drift detection, optional MLflow profile), with Docker, "
+            "GitHub Actions CI and the testing toolkit."
+        ),
+        bricks=("base", "ml", "mlops", "docker", "github-actions-ci", "testing"),
+        variables={"mlops_tracking_backend": "jsonl", "mlops_mlflow_port": 5001},
+    ),
+    Preset(
+        name="mlops-api",
+        description=(
+            "FastAPI serving API + classical ML pipeline + MLOps toolkit "
+            "+ SQLite, with Docker, GitHub Actions CI and the testing toolkit."
+        ),
+        bricks=(
+            "base",
+            "fastapi",
+            "ml",
+            "mlops",
+            "sqlite",
+            "docker",
+            "github-actions-ci",
+            "testing",
+        ),
+        variables={"backend_port": 8000, "mlops_mlflow_port": 5001},
+    ),
+    Preset(
+        name="ai-rag-api",
+        description=(
+            "FastAPI API + provider-agnostic AI/RAG engine (offline mock "
+            "default), with Docker, GitHub Actions CI and the testing toolkit."
+        ),
+        bricks=("base", "fastapi", "ai-rag", "docker", "github-actions-ci", "testing"),
+        variables={"backend_port": 8000, "ai_provider": "mock"},
+    ),
+    Preset(
+        name="ai-rag-fullstack",
+        description=(
+            "FastAPI + React (Vite) + PostgreSQL + provider-agnostic AI/RAG "
+            "engine (offline mock default), with Docker, GitHub Actions CI "
+            "and the testing toolkit."
+        ),
+        bricks=(
+            "base",
+            "fastapi",
+            "react-vite",
+            "postgres",
+            "ai-rag",
+            "docker",
+            "github-actions-ci",
+            "testing",
+        ),
+        variables={"backend_port": 8000, "frontend_port": 5173, "ai_provider": "mock"},
+    ),
 )
 
 

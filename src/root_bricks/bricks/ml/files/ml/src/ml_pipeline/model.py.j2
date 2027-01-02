@@ -1,0 +1,281 @@
+"""Tabular model supporting pure-stdlib baselines and optional scikit-learn."""
+
+from __future__ import annotations
+
+import math
+from typing import Any
+
+from .config import VALID_BACKENDS, VALID_TASKS
+from .features import validate_matrix
+
+
+def _sigmoid(value: float) -> float:
+    if value >= 0.0:
+        z = math.exp(-min(value, 500.0))
+        return 1.0 / (1.0 + z)
+    z = math.exp(max(value, -500.0))
+    return z / (1.0 + z)
+
+
+def _solve_linear_system(matrix: list[list[float]], rhs: list[float]) -> list[float]:
+    """Solve ``matrix @ x = rhs`` via Gaussian elimination with partial pivoting."""
+    n = len(rhs)
+    aug = [list(matrix[i]) + [rhs[i]] for i in range(n)]
+
+    for col in range(n):
+        pivot_row = max(range(col, n), key=lambda r: abs(aug[r][col]))
+        pivot_val = aug[pivot_row][col]
+        if abs(pivot_val) < 1e-12:
+            raise ValueError(
+                "singular feature matrix encountered; increase alpha for ridge regularization"
+            )
+        if pivot_row != col:
+            aug[col], aug[pivot_row] = aug[pivot_row], aug[col]
+        pivot = aug[col][col]
+        for row in range(col + 1, n):
+            factor = aug[row][col] / pivot
+            for k in range(col, n + 1):
+                aug[row][k] -= factor * aug[col][k]
+
+    solution = [0.0] * n
+    for row in range(n - 1, -1, -1):
+        total = aug[row][n] - sum(aug[row][k] * solution[k] for k in range(row + 1, n))
+        solution[row] = total / aug[row][row]
+    return solution
+
+
+def _validate_targets(task: str, targets: list[int] | list[float], n_rows: int) -> list[float]:
+    if not isinstance(targets, (list, tuple)) or len(targets) != n_rows:
+        raise ValueError(f"targets must have length {n_rows}")
+    parsed: list[float] = []
+    for idx, val in enumerate(targets):
+        if isinstance(val, bool) or not isinstance(val, (int, float)):
+            raise ValueError(f"target at index {idx} must be numeric, got {val!r}")
+        fval = float(val)
+        if not math.isfinite(fval):
+            raise ValueError(f"target at index {idx} must be finite")
+        if task == "classification" and fval not in (0.0, 1.0):
+            raise ValueError(
+                f"classification targets must be binary (0 or 1), got {val!r} at index {idx}"
+            )
+        parsed.append(fval)
+    return parsed
+
+
+def _sklearn_available() -> bool:
+    try:
+        import sklearn.linear_model  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+class TabularModel:
+    """Linear/logistic tabular model with JSON-safe cross-backend serialization.
+
+    When ``backend="auto"``, ``scikit-learn`` is used if installed; otherwise
+    the model uses pure-stdlib L2 logistic regression (classification) or exact
+    ridge regression (regression). Both backends serialize to the same JSON
+    weight representation without ``pickle``.
+    """
+
+    def __init__(
+        self,
+        task: str = "{{ ml_task }}",
+        *,
+        backend: str = "auto",
+        learning_rate: float = 0.15,
+        max_iter: int = 400,
+        l2_reg: float = 0.01,
+        alpha: float = 1.0,
+        seed: int = {{ ml_seed }},
+    ) -> None:
+        if task not in VALID_TASKS:
+            raise ValueError(f"task must be one of {VALID_TASKS}, got {task!r}")
+        if backend not in VALID_BACKENDS:
+            raise ValueError(f"backend must be one of {VALID_BACKENDS}, got {backend!r}")
+        self.task = task
+        self.backend = backend
+        self.learning_rate = float(learning_rate)
+        self.max_iter = int(max_iter)
+        self.l2_reg = float(l2_reg)
+        self.alpha = float(alpha)
+        self.seed = int(seed)
+
+        self.weights_: list[float] | None = None
+        self.bias_: float | None = None
+        self.n_features_: int | None = None
+        self.active_backend_: str | None = None
+
+    def fit(self, features: list[list[float]], targets: list[int] | list[float]) -> TabularModel:
+        """Fit model parameters on training features and targets."""
+        matrix = validate_matrix(features)
+        y_vals = _validate_targets(self.task, targets, len(matrix))
+        if self.task == "classification" and len(set(y_vals)) < 2:
+            raise ValueError("classification training targets must contain both classes 0 and 1")
+
+        chosen = self.backend
+        if chosen == "auto":
+            chosen = "sklearn" if _sklearn_available() else "stdlib"
+
+        if chosen == "sklearn":
+            self._fit_sklearn(matrix, y_vals)
+        elif self.task == "classification":
+            self._fit_logistic_stdlib(matrix, y_vals)
+        else:
+            self._fit_ridge_stdlib(matrix, y_vals)
+
+        self.n_features_ = len(matrix[0])
+        self.active_backend_ = chosen
+        return self
+
+    def _fit_logistic_stdlib(self, matrix: list[list[float]], y_vals: list[float]) -> None:
+        n_rows = len(matrix)
+        n_features = len(matrix[0])
+        weights = [0.0] * n_features
+        bias = 0.0
+
+        for _ in range(self.max_iter):
+            grad_w = [0.0] * n_features
+            grad_b = 0.0
+            for row, target in zip(matrix, y_vals, strict=True):
+                logit = sum(w * x for w, x in zip(weights, row, strict=True)) + bias
+                err = _sigmoid(logit) - target
+                for j in range(n_features):
+                    grad_w[j] += err * row[j]
+                grad_b += err
+            inv_n = 1.0 / n_rows
+            for j in range(n_features):
+                weights[j] -= self.learning_rate * (grad_w[j] * inv_n + self.l2_reg * weights[j])
+            bias -= self.learning_rate * (grad_b * inv_n)
+
+        self.weights_ = weights
+        self.bias_ = bias
+
+    def _fit_ridge_stdlib(self, matrix: list[list[float]], y_vals: list[float]) -> None:
+        n_rows = len(matrix)
+        n_features = len(matrix[0])
+        x_mean = [sum(row[j] for row in matrix) / n_rows for j in range(n_features)]
+        y_mean = sum(y_vals) / n_rows
+
+        centered_x = [[row[j] - x_mean[j] for j in range(n_features)] for row in matrix]
+        centered_y = [y - y_mean for y in y_vals]
+
+        gram = [[0.0] * n_features for _ in range(n_features)]
+        rhs = [0.0] * n_features
+        for row, y_val in zip(centered_x, centered_y, strict=True):
+            for i in range(n_features):
+                rhs[i] += row[i] * y_val
+                row_i = row[i]
+                for j in range(n_features):
+                    gram[i][j] += row_i * row[j]
+        for i in range(n_features):
+            gram[i][i] += self.alpha
+
+        weights = _solve_linear_system(gram, rhs)
+        bias = y_mean - sum(w * m for w, m in zip(weights, x_mean, strict=True))
+        self.weights_ = weights
+        self.bias_ = bias
+
+    def _fit_sklearn(self, matrix: list[list[float]], y_vals: list[float]) -> None:
+        try:
+            from sklearn.linear_model import LogisticRegression, Ridge
+        except ImportError as exc:
+            raise ImportError(
+                "backend='sklearn' requires scikit-learn; install with pip install -e '.[sklearn]'"
+            ) from exc
+
+        if self.task == "classification":
+            c_value = 1.0 / self.l2_reg if self.l2_reg > 0.0 else 1e6
+            estimator = LogisticRegression(
+                C=c_value,
+                max_iter=self.max_iter,
+                random_state=self.seed,
+            )
+            estimator.fit(matrix, [int(v) for v in y_vals])
+            self.weights_ = [float(v) for v in estimator.coef_.ravel().tolist()]
+            self.bias_ = float(estimator.intercept_.ravel()[0])
+        else:
+            estimator = Ridge(alpha=self.alpha)
+            estimator.fit(matrix, y_vals)
+            self.weights_ = [float(v) for v in estimator.coef_.ravel().tolist()]
+            self.bias_ = float(estimator.intercept_)
+
+    def _linear_scores(self, features: list[list[float]]) -> list[float]:
+        if self.weights_ is None or self.bias_ is None or self.n_features_ is None:
+            raise ValueError("TabularModel must be fitted before prediction")
+        matrix = validate_matrix(features, expected_features=self.n_features_)
+        return [
+            sum(w * x for w, x in zip(self.weights_, row, strict=True)) + self.bias_
+            for row in matrix
+        ]
+
+    def predict_proba(self, features: list[list[float]]) -> list[list[float]]:
+        """Return ``[[p_class_0, p_class_1], ...]`` for classification tasks."""
+        if self.task != "classification":
+            raise ValueError("predict_proba is only supported for classification tasks")
+        probabilities: list[list[float]] = []
+        for score in self._linear_scores(features):
+            p1 = _sigmoid(score)
+            probabilities.append([1.0 - p1, p1])
+        return probabilities
+
+    def predict(self, features: list[list[float]]) -> list[int] | list[float]:
+        """Predict class labels (0/1) or continuous regression values."""
+        if self.task == "classification":
+            return [1 if probs[1] >= 0.5 else 0 for probs in self.predict_proba(features)]
+        return self._linear_scores(features)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize fitted weights and metadata to a JSON-safe dictionary."""
+        if self.weights_ is None or self.bias_ is None or self.n_features_ is None:
+            raise ValueError("TabularModel must be fitted before serialization")
+        return {
+            "task": self.task,
+            "backend": self.active_backend_ or self.backend,
+            "n_features": self.n_features_,
+            "weights": [float(v) for v in self.weights_],
+            "bias": float(self.bias_),
+            "learning_rate": self.learning_rate,
+            "max_iter": self.max_iter,
+            "l2_reg": self.l2_reg,
+            "alpha": self.alpha,
+            "seed": self.seed,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> TabularModel:
+        """Restore a fitted ``TabularModel`` from a JSON-safe dictionary."""
+        if not isinstance(data, dict):
+            raise ValueError("model payload must be a mapping")
+        task = data.get("task")
+        if task not in VALID_TASKS:
+            raise ValueError(f"invalid model task: {task!r}")
+        backend = str(data.get("backend", "stdlib"))
+        if backend not in VALID_BACKENDS:
+            raise ValueError(f"invalid model backend: {backend!r}")
+        n_features = data.get("n_features")
+        if isinstance(n_features, bool) or not isinstance(n_features, int) or n_features < 1:
+            raise ValueError("model n_features must be a positive integer")
+        weights_raw = data.get("weights")
+        if not isinstance(weights_raw, list) or len(weights_raw) != n_features:
+            raise ValueError("model weights length must equal n_features")
+        weights = [float(v) for v in weights_raw]
+        bias = float(data.get("bias", 0.0))
+        if any(not math.isfinite(v) for v in weights) or not math.isfinite(bias):
+            raise ValueError("model weights and bias must be finite")
+
+        model = cls(
+            task=task,
+            backend=backend,
+            learning_rate=float(data.get("learning_rate", 0.15)),
+            max_iter=int(data.get("max_iter", 400)),
+            l2_reg=float(data.get("l2_reg", 0.01)),
+            alpha=float(data.get("alpha", 1.0)),
+            seed=int(data.get("seed", {{ ml_seed }})),
+        )
+        model.weights_ = weights
+        model.bias_ = bias
+        model.n_features_ = n_features
+        model.active_backend_ = backend
+        return model
