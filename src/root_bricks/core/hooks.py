@@ -1,9 +1,9 @@
 """Lifecycle hooks declared by bricks in ``[hooks] post_apply``.
 
-Hook commands are shell strings from brick.toml, run with ``cwd`` set to
-the generated project. They come from bricks the user chose to install
-(built-in, local, or plugin), i.e. trusted code, the same trust level as
-the templates themselves.
+Hook commands are shell strings from ``brick.toml``, run with ``cwd`` set to
+the generated project. Built-in bricks ship with no hooks, and hooks are
+skipped by default unless the caller explicitly opts in (``--allow-hooks``
+on the CLI or ``run_hooks=True`` in the Python API).
 """
 
 from __future__ import annotations
@@ -20,8 +20,9 @@ if TYPE_CHECKING:
 
     from .model import Brick
 
-__all__ = ["collect_hooks", "run_hooks"]
+__all__ = ["DEFAULT_HOOK_TIMEOUT", "collect_hooks", "run_hooks"]
 
+DEFAULT_HOOK_TIMEOUT = 300.0
 
 
 def collect_hooks(
@@ -41,7 +42,7 @@ def run_hooks(
     event: str = "post_apply",
     *,
     runner: Callable[..., subprocess.CompletedProcess[str]] | None = None,
-    timeout: float | None = None,
+    timeout: float | None = DEFAULT_HOOK_TIMEOUT,
 ) -> tuple[str, ...]:
     """Run every ``event`` hook; return the commands that succeeded.
 

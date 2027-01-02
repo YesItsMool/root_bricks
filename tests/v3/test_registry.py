@@ -222,11 +222,28 @@ class TestRegistry:
             "root_bricks.registry.registry.metadata.entry_points",
             lambda group: fakes,
         )
-        registry = Registry(include_builtin=False, include_env=False)
+        registry = Registry(
+            include_builtin=False,
+            include_entry_points=True,
+            include_env=False,
+        )
         assert "plugin-brick" in registry
         assert registry.get("plugin-brick").source == "plugin"
         assert "direct-brick" in registry
         assert any("broken" in note for note in registry.notes)
+
+    def test_entry_points_disabled_by_default(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def should_not_be_called(group: str) -> object:
+            raise AssertionError(f"entry_points({group!r}) must not be called by default")
+
+        monkeypatch.setattr(
+            "root_bricks.registry.registry.metadata.entry_points",
+            should_not_be_called,
+        )
+        registry = Registry(include_builtin=False, include_env=False)
+        assert registry.all() == ()
 
     def test_presets(self, standard_registry: Registry) -> None:
         presets = {p.name: p for p in standard_registry.presets()}

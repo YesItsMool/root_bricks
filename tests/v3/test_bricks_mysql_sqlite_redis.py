@@ -109,7 +109,7 @@ def test_django_react_mysql_wiring() -> None:
     assert "mysql_data:/var/lib/mysql" in mysql["volumes"]
     backend = compose["services"]["backend"]
     assert backend["environment"]["DATABASE_URL"] == (
-        "mysql://app:app@mysql:3306/demo_app"
+        "${COMPOSE_DATABASE_URL:-mysql://app:app@mysql:3306/demo_app}"
     )
     assert backend["depends_on"]["mysql"]["condition"] == "service_healthy"
     assert "mysql_data" in compose["volumes"]
@@ -145,9 +145,11 @@ def test_fastapi_sqlite_redis_wiring() -> None:
     assert "redis_data:/data" in redis["volumes"]
     assert "healthcheck" in redis
     backend = compose["services"]["backend"]
-    assert backend["environment"]["REDIS_URL"] == "redis://redis:6379/0"
+    assert backend["environment"]["REDIS_URL"] == (
+        "${COMPOSE_REDIS_URL:-redis://redis:6379/0}"
+    )
     assert backend["environment"]["DATABASE_URL"] == (
-        "sqlite:///./data/app.db"
+        "${DATABASE_URL:-sqlite:///./data/app.db}"
     )
     assert backend["depends_on"]["redis"]["condition"] == "service_healthy"
     assert "sqlite_data:/app/data" in backend["volumes"]
@@ -171,7 +173,7 @@ def test_django_sqlite_wiring() -> None:
     compose = yaml.safe_load(contents["docker-compose.yml"])
     backend = compose["services"]["backend"]
     assert backend["environment"]["DATABASE_URL"] == (
-        "sqlite:///./data/app.db"
+        "${DATABASE_URL:-sqlite:///./data/app.db}"
     )
     assert "sqlite_data:/app/data" in backend["volumes"]
     assert "depends_on" not in backend  # no DB server to wait for

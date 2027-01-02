@@ -458,14 +458,14 @@ def fake_engine(monkeypatch, tmp_path):
             bricks=("base", "fastapi"), notes=(), target=spec.target_dir,
         )
 
-    def create_project(spec, *, force=False, run_hooks=True, registry=None):
+    def create_project(spec, *, force=False, run_hooks=False, registry=None):
         captured["spec"] = spec
         captured["force"] = force
         captured["run_hooks"] = run_hooks
         return SimpleNamespace(
             target=spec.target_dir, written=("README.md",), skipped=(),
             manifest_path=spec.target_dir / ".root-bricks" / "manifest.json",
-            hooks_run=(),
+            hooks_run=(), skipped_hooks=0,
         )
 
     api = SimpleNamespace(
@@ -559,3 +559,216 @@ def test_json_flag_before_command_error(tmp_path, capsys):
     assert main(["--json", "create", "solo", "--yes"]) == 2
     payload = json.loads(capsys.readouterr().out)
     assert payload["exit_code"] == 2
+
+
+# -- Wave 3B: opt-in hooks, opt-in plugins, validate --allow-modified, schema --out
+
+
+def _make_hooked_brick(tmp_path: Path) -> Path:
+    import os
+    import shlex
+    import subprocess
+    import sys
+
+    args = [sys.executable, "-c", "open('hook.txt','w',encoding='utf-8').write('ran')"]
+    cmd = (
+        subprocess.list2cmdline(args)
+        if os.name == "nt"
+        else " ".join(shlex.quote(a) for a in args)
+    )
+    brick_dir = tmp_path / "my-bricks" / "hooked"
+    (brick_dir / "files").mkdir(parents=True)
+    (brick_dir / "brick.toml").write_text(
+        '[brick]\nname = "hooked"\nversion = "0.1.0"\ncategory = "base"\n'
+        'description = "Hooked brick"\n\n'
+        f"[hooks]\npost_apply = [{json.dumps(cmd)}]\n",
+        encoding="utf-8",
+    )
+    (brick_dir / "files" / "a.txt").write_text("a\n", encoding="utf-8")
+    return tmp_path / "my-bricks"
+
+
+def test_create_hooks_opt_in_and_conflict(tmp_path, capsys):
+    bricks_root = _make_hooked_brick(tmp_path)
+    assert main(["config", "set", "brick_paths", str(bricks_root)]) == 0
+    capsys.readouterr()
+
+    # Conflict exits 2 even before generation.
+    assert main(["create", "conflict", "--brick", "hooked", "-o", str(tmp_path),
+                 "--yes", "--allow-hooks", "--no-hooks"]) == 2
+    assert "cannot combine" in capsys.readouterr().err
+
+    # Default skips hook and notes --allow-hooks in human and JSON output.
+    assert main(["create", "default-app", "--brick", "hooked", "-o", str(tmp_path),
+                 "--yes"]) == 0
+    out = capsys.readouterr().out
+    assert "skipped 1 post_apply hook(s)" in out
+    assert "--allow-hooks" in out
+    assert not (tmp_path / "default-app" / "hook.txt").exists()
+
+    assert main(["create", "default-json", "--brick", "hooked", "-o", str(tmp_path),
+                 "--yes", "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["hooks_run"] == []
+    assert payload["skipped_hooks"] == 1
+    assert not (tmp_path / "default-json" / "hook.txt").exists()
+
+    # Explicit --allow-hooks executes the hook.
+    assert main(["create", "opted-in", "--brick", "hooked", "-o", str(tmp_path),
+                 "--yes", "--allow-hooks", "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert len(payload["hooks_run"]) == 1
+    assert payload["skipped_hooks"] == 0
+    assert (tmp_path / "opted-in" / "hook.txt").read_text(encoding="utf-8") == "ran"
+
+
+def test_plugins_disabled_by_default_and_allow_plugins_enables(monkeypatch, capsys):
+    calls: list[str] = []
+
+    class FakeEP:
+        name = "ep-brick"
+
+        def load(self):
+            calls.append("loaded")
+            raise RuntimeError("fake plugin invoked")
+
+    def fake_entry_points(group: str):
+        calls.append(f"list:{group}")
+        return [FakeEP()]
+
+    monkeypatch.setattr(
+        "root_bricks.registry.registry.metadata.entry_points", fake_entry_points
+    )
+
+    for argv in (
+        ["list", "--json"],
+        ["info", "fastapi", "--json"],
+        ["validate", "--json"],
+        ["explain", "--all", "--format", "json"],
+        ["schema", "catalog"],
+        ["doctor", "--json"],
+    ):
+        assert main(argv) == 0
+        capsys.readouterr()
+    assert calls == []
+
+    # Opt-in works both after and before the subcommand.
+    assert main(["list", "--allow-plugins", "--json"]) == 0
+    capsys.readouterr()
+    assert "loaded" in calls
+
+    calls.clear()
+    assert main(["--allow-plugins", "doctor", "--json"]) == 0
+    capsys.readouterr()
+    assert "loaded" in calls
+
+
+def test_validate_allow_modified_and_hard_failures(tmp_path, capsys):
+    assert create_v3(tmp_path) == 0
+    project = tmp_path / "my-api"
+    capsys.readouterr()
+
+    # Modified file fails without --allow-modified, warns with exit 0 when passed.
+    readme = project / "README.md"
+    readme.write_text("user edited\n", encoding="utf-8")
+    assert main(["validate", str(project)]) == 3
+    capsys.readouterr()
+
+    assert main(["validate", str(project), "--allow-modified"]) == 0
+    out = capsys.readouterr().out
+    assert "warning" in out.lower()
+    assert "hashes match" not in out.lower()
+
+    assert main(["validate", str(project), "--allow-modified", "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["ok"] is True
+    assert payload["allow_modified"] is True
+    assert payload["problems"] == []
+    assert len(payload["warnings"]) == 1
+
+    # Deleted managed file ALWAYS fails even with --allow-modified.
+    readme.unlink()
+    assert main(["validate", str(project), "--allow-modified", "--json"]) == 3
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["ok"] is False
+    assert payload["allow_modified"] is True
+    assert any("missing" in p for p in payload["problems"])
+
+    # .root-bricks/ without manifest.json dispatches to v3 validator (exit 3).
+    partial = tmp_path / "partial"
+    (partial / ".root-bricks").mkdir(parents=True)
+    assert main(["validate", str(partial), "--json"]) == 3
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["kind"] == "project"
+    assert payload["ok"] is False
+
+    # Non-dict manifest.json fails with exit 3.
+    (partial / ".root-bricks" / "manifest.json").write_text("[]", encoding="utf-8")
+    assert main(["validate", str(partial), "--json"]) == 3
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["kind"] == "project"
+    assert any("expected JSON object" in p for p in payload["problems"])
+
+
+def test_validate_missing_lockfile_warns_not_hashes_match(tmp_path, capsys):
+    assert create_v3(tmp_path) == 0
+    project = tmp_path / "my-api"
+    (project / ".root-bricks" / "lock.json").unlink()
+    capsys.readouterr()
+
+    assert main(["validate", str(project)]) == 0
+    out = capsys.readouterr().out
+    assert "warning" in out.lower()
+    assert "hashes match" not in out.lower()
+
+
+def test_validate_symlink_escape_exit_3_even_with_allow_modified(tmp_path, capsys):
+    assert create_v3(tmp_path) == 0
+    project = tmp_path / "my-api"
+    outside = tmp_path / "outside.txt"
+    outside.write_text("secret\n", encoding="utf-8")
+    link = project / "escape.txt"
+    try:
+        link.symlink_to(outside)
+    except OSError:
+        pytest.skip("symlinks unavailable on this platform")
+    lock_path = project / ".root-bricks" / "lock.json"
+    lock_data = json.loads(lock_path.read_text(encoding="utf-8"))
+    lock_data["files"].append(
+        {"path": "escape.txt", "sha256": "0" * 64, "brick": "base"}
+    )
+    lock_path.write_text(json.dumps(lock_data), encoding="utf-8")
+    capsys.readouterr()
+
+    assert main(["validate", str(project), "--allow-modified", "--json"]) == 3
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["ok"] is False
+    assert any("escapes project root" in p for p in payload["problems"])
+
+
+def test_schema_out_atomic_write_and_error(tmp_path, monkeypatch, capsys):
+    import os
+
+    dest = tmp_path / "out" / "manifest.json"
+    fsync_calls: list[int] = []
+    real_fsync = os.fsync
+
+    def spy_fsync(fd: int) -> None:
+        fsync_calls.append(fd)
+        real_fsync(fd)
+
+    monkeypatch.setattr(os, "fsync", spy_fsync)
+    assert main(["schema", "manifest", "--out", str(dest), "--json"]) == 0
+    assert fsync_calls
+    raw = dest.read_bytes()
+    assert b"\r\n" not in raw
+    assert list(dest.parent.glob("*.tmp")) == []
+
+    # Writing over an existing directory fails cleanly with exit 1 and cleans up temp file.
+    dir_dest = tmp_path / "as-dir"
+    dir_dest.mkdir()
+    capsys.readouterr()
+    assert main(["schema", "manifest", "--out", str(dir_dest), "--json"]) == 1
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["exit_code"] == 1
+    assert list(tmp_path.glob("*.tmp")) == []

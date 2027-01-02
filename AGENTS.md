@@ -51,7 +51,7 @@ bricks & 24 presets** (web, databases, Docker, CI, testing, plus orthogonal
    `root-bricks create <name> --preset <preset> -o <parent> --yes`
    (or v2 form: `root-bricks create <template> <name> -o <parent> --author "<name>" --license MIT --git`)
 6. Verify the generated project:
-   `root-bricks validate <parent>/<name>`
+   `root-bricks validate <parent>/<name>` (add `--allow-modified` when validating after intentional local edits; missing/escaped files still fail).
 
 Never pass `--force` unless the user explicitly asked to overwrite existing files.
 
@@ -65,7 +65,7 @@ Never pass `--force` unless the user explicitly asked to overwrite existing file
   - `python -m build` and `twine check dist/*`
 - Rules:
   1. Cross-platform always: use `pathlib` / `os.path.join`, UTF-8 encoding, `\n` (LF) newlines, and validate names via `src/root_bricks/core/paths.py` (Windows reserved names, `<>:"/\|?*`, trailing dots/spaces).
-  2. Never add remote template downloads or default-on code-executing hooks in built-in bricks.
+  2. Never add remote template downloads or default-on code execution: built-in bricks must have no `[hooks]`; local/plugin `[hooks] post_apply` require `--allow-hooks` / `run_hooks=True`; entry-point plugins require `--allow-plugins` / `include_entry_points=True`.
   3. Never commit real secrets, tokens, or `.env` files — use `.env.example` placeholders only.
   4. Never weaken tests just to make CI green.
   5. Keep all CI jobs green across Linux, Windows, and macOS (Python 3.10–3.13) plus Tier-2 `generated-apps-real`.

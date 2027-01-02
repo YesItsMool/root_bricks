@@ -121,7 +121,7 @@ def _tool_check(tool: str, needed_for: str) -> Check:
     return Check(tool, "warn", f"not found on PATH (needed for {needed_for})")
 
 
-def _registry_check() -> Check:
+def _registry_check(*, include_entry_points: bool = False) -> Check:
     """Builtin registry loads and every builtin brick validates."""
     try:
         registry_module = importlib.import_module("root_bricks.registry.registry")
@@ -132,7 +132,7 @@ def _registry_check() -> Check:
             "v3 registry not available in this build; legacy templates still work",
         )
     try:
-        registry = registry_module.Registry()
+        registry = registry_module.Registry(include_entry_points=include_entry_points)
         bricks = tuple(registry.all())
     except Exception as exc:  # a broken builtin brick is a real failure
         return Check("Builtin brick registry", "fail", f"failed to load: {exc}")
@@ -212,7 +212,7 @@ def lockfile_entries(data: Any) -> list[dict[str, Any]]:
     return []
 
 
-def project_checks(target: Path) -> list[Check]:
+def project_checks(target: Path, *, allow_modified: bool = False) -> list[Check]:
     """Manifest + lockfile-hash checks for a generated v3 project."""
     checks: list[Check] = []
     meta_dir = target / ".root-bricks"
@@ -231,8 +231,27 @@ def project_checks(target: Path) -> list[Check]:
     except (OSError, json.JSONDecodeError) as exc:
         checks.append(Check("Project manifest", "fail", f"unreadable: {exc}"))
         return checks
+    if not isinstance(manifest, dict):
+        checks.append(
+            Check(
+                "Project manifest",
+                "fail",
+                f"invalid manifest: expected JSON object, got {type(manifest).__name__}",
+            )
+        )
+        return checks
+    raw_bricks = manifest.get("bricks")
+    if raw_bricks is not None and not isinstance(raw_bricks, list):
+        checks.append(
+            Check(
+                "Project manifest",
+                "fail",
+                f"invalid manifest: expected 'bricks' list, got {type(raw_bricks).__name__}",
+            )
+        )
+        return checks
     name = manifest.get("project_name") or manifest.get("name") or target.name
-    bricks = manifest.get("bricks") or []
+    bricks = raw_bricks or []
     checks.append(
         Check(
             "Project manifest",
@@ -252,37 +271,94 @@ def project_checks(target: Path) -> list[Check]:
         checks.append(Check("Lockfile hashes", "fail", f"unreadable: {exc}"))
         return checks
     entries = lockfile_entries(lock)
-    mismatched: list[str] = []
+    resolved_target = target.resolve()
+    escaped: list[str] = []
+    missing: list[str] = []
+    modified: list[str] = []
     for entry in entries:
         rel = str(entry.get("path", ""))
         expected = str(entry.get("sha256", ""))
-        file_path = target / rel
         if not rel or not expected:
             continue
-        if not file_path.is_file():
-            mismatched.append(f"{rel} (missing)")
+        rel_path = Path(rel)
+        if rel_path.is_absolute():
+            escaped.append(f"{rel} (escapes project root)")
             continue
-        digest = hashlib.sha256(file_path.read_bytes()).hexdigest()
+        file_path = target / rel_path
+        try:
+            resolved_file = file_path.resolve()
+            resolved_file.relative_to(resolved_target)
+        except (OSError, ValueError):
+            escaped.append(f"{rel} (escapes project root)")
+            continue
+        if not resolved_file.is_file():
+            missing.append(f"{rel} (missing)")
+            continue
+        try:
+            digest = hashlib.sha256(resolved_file.read_bytes()).hexdigest()
+        except OSError as exc:
+            missing.append(f"{rel} (unreadable: {exc})")
+            continue
         if digest != expected:
-            mismatched.append(f"{rel} (modified)")
-    if mismatched:
-        shown = ", ".join(mismatched[:5])
-        extra = f" (+{len(mismatched) - 5} more)" if len(mismatched) > 5 else ""
-        checks.append(
-            Check(
-                "Lockfile hashes",
-                "fail",
-                f"{len(mismatched)}/{len(entries)} files differ: {shown}{extra}",
+            modified.append(f"{rel} (modified)")
+
+    hard_failures = [*escaped, *missing]
+    if allow_modified:
+        if modified:
+            shown = ", ".join(modified[:5])
+            extra = f" (+{len(modified) - 5} more)" if len(modified) > 5 else ""
+            checks.append(
+                Check(
+                    "Lockfile modified" if hard_failures else "Lockfile hashes",
+                    "warn",
+                    f"{len(modified)}/{len(entries)} modified file(s) allowed: "
+                    f"{shown}{extra}",
+                )
             )
-        )
+        if hard_failures:
+            shown = ", ".join(hard_failures[:5])
+            extra = (
+                f" (+{len(hard_failures) - 5} more)" if len(hard_failures) > 5 else ""
+            )
+            checks.append(
+                Check(
+                    "Lockfile hashes",
+                    "fail",
+                    f"{len(hard_failures)}/{len(entries)} files differ: {shown}{extra}",
+                )
+            )
+        elif not modified:
+            checks.append(
+                Check(
+                    "Lockfile hashes", "ok", f"{len(entries)} files match the lockfile"
+                )
+            )
     else:
-        checks.append(
-            Check("Lockfile hashes", "ok", f"{len(entries)} files match the lockfile")
-        )
+        mismatched = [*hard_failures, *modified]
+        if mismatched:
+            shown = ", ".join(mismatched[:5])
+            extra = f" (+{len(mismatched) - 5} more)" if len(mismatched) > 5 else ""
+            checks.append(
+                Check(
+                    "Lockfile hashes",
+                    "fail",
+                    f"{len(mismatched)}/{len(entries)} files differ: {shown}{extra}",
+                )
+            )
+        else:
+            checks.append(
+                Check(
+                    "Lockfile hashes", "ok", f"{len(entries)} files match the lockfile"
+                )
+            )
     return checks
 
 
-def run_doctor(target: Path | None = None) -> DoctorReport:
+def run_doctor(
+    target: Path | None = None,
+    *,
+    include_entry_points: bool = False,
+) -> DoctorReport:
     """Run all doctor checks, plus project checks when ``target`` is given."""
     checks = [
         _python_check(),
@@ -291,7 +367,7 @@ def run_doctor(target: Path | None = None) -> DoctorReport:
         _tool_check("git", "--git init and version control"),
         _tool_check("node", "express / react-vite bricks"),
         _tool_check("docker", "docker brick / docker compose"),
-        _registry_check(),
+        _registry_check(include_entry_points=include_entry_points),
         _config_dir_check(),
     ]
     if target is not None:

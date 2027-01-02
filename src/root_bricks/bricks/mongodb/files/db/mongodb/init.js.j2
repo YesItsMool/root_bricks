@@ -3,7 +3,7 @@
 // database creation, or manually:  mongosh "$MONGODB_URI" db/mongodb/init.js
 // Safe to re-run: indexes and seed upserts are idempotent.
 
-const dbName = "{{ package_name }}";
+const dbName = "{{ project_slug }}";
 const database = db.getSiblingDB(dbName);
 
 if (!database.getCollectionNames().includes("items")) {

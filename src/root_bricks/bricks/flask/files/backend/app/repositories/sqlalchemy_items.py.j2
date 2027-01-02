@@ -11,13 +11,13 @@ so the schema Compose applies on first boot and the schema
 ``create_all`` creates here are interchangeable; whichever runs first
 wins and the other is a no-op. Demo rows are seeded only when the
 table is empty, so a restart never duplicates or resurrects deleted
-seed data. ``DATABASE_URL`` is read from the environment, falling back
-to the URL baked in at scaffold time.
+seed data. ``DATABASE_URL`` is read from application settings
+(environment), falling back to the URL baked in at scaffold time.
 """
 
 from __future__ import annotations
 
-import os
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -36,10 +36,17 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.engine import Engine
-from sqlalchemy.exc import IntegrityError, OperationalError
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
+from sqlalchemy.exc import IntegrityError, OperationalError, SQLAlchemyError
+from sqlalchemy.orm import (
+    DeclarativeBase,
+    Mapped,
+    Session,
+    mapped_column,
+    sessionmaker,
+)
 from sqlalchemy.pool import StaticPool
 
+from app.config import get_settings
 from app.models.item import Item
 
 _SEED: tuple[tuple[str, str, int], ...] = (
@@ -182,17 +189,47 @@ class SQLAlchemyItemRepository:
         seed: bool = True,
         connect_attempts: int = 8,
     ) -> None:
-        raw = database_url or os.environ.get(
-            "DATABASE_URL", "{{ database_url }}"
-        )
-        self._url = normalize_database_url(raw)
-        self._engine = self._connect(seed=seed, attempts=connect_attempts)
-        self._sessions = sessionmaker(
-            bind=self._engine, expire_on_commit=False
-        )
+        self._database_url = database_url
+        self._seed = seed
+        self._connect_attempts = connect_attempts
+        self._url: str | None = None
+        self._engine: Engine | None = None
+        self._sessions: sessionmaker[Session] | None = None
+        self._connect_lock = threading.Lock()
+        if database_url is not None:
+            self._ensure_connected()
 
     # -- engine setup ---------------------------------------------------
+    def connect(self) -> Engine:
+        """Initialize the engine and schema if not already connected."""
+        engine, _ = self._ensure_connected()
+        return engine
+
+    def _ensure_connected(
+        self, *, seed: bool | None = None
+    ) -> tuple[Engine, sessionmaker[Session]]:
+        if self._engine is not None and self._sessions is not None:
+            return self._engine, self._sessions
+        with self._connect_lock:
+            if self._engine is None or self._sessions is None:
+                raw = (
+                    self._database_url
+                    if self._database_url is not None
+                    else get_settings().database_url
+                )
+                self._url = normalize_database_url(raw)
+                engine = self._connect(
+                    seed=self._seed if seed is None else seed,
+                    attempts=self._connect_attempts,
+                )
+                self._engine = engine
+                self._sessions = sessionmaker(
+                    bind=engine, expire_on_commit=False
+                )
+            return self._engine, self._sessions
+
     def _make_engine(self) -> Engine:
+        assert self._url is not None
         if self._url.startswith("sqlite"):
             path = _sqlite_file_path(self._url)
             if path is not None:
@@ -217,7 +254,7 @@ class SQLAlchemyItemRepository:
 
         Compose healthchecks gate startup, but a database that is
         still accepting its first connections (or a managed instance
-        waking up) should not crash the backend on import.
+        waking up) should not crash the backend on startup.
         """
         delay = 0.25
         last_error: OperationalError | None = None
@@ -261,21 +298,24 @@ class SQLAlchemyItemRepository:
 
     # -- repository surface (mirrors InMemoryItemRepository) ------------
     def list_all(self) -> list[Item]:
-        with self._sessions() as session:
+        _, sessions = self._ensure_connected()
+        with sessions() as session:
             rows = session.scalars(
                 select(ItemRow).order_by(ItemRow.id)
             ).all()
             return [row.to_item() for row in rows]
 
     def get(self, item_id: int) -> Item | None:
-        with self._sessions() as session:
+        _, sessions = self._ensure_connected()
+        with sessions() as session:
             row = session.get(ItemRow, item_id)
             return row.to_item() if row is not None else None
 
     def find_by_name(self, name: str) -> Item | None:
         """Case-insensitive exact-name lookup (duplicate detection)."""
         needle = name.strip().lower()
-        with self._sessions() as session:
+        _, sessions = self._ensure_connected()
+        with sessions() as session:
             row = session.scalar(
                 select(ItemRow).where(func.lower(ItemRow.name) == needle)
             )
@@ -290,7 +330,8 @@ class SQLAlchemyItemRepository:
             created_at=now,
             updated_at=now,
         )
-        with self._sessions() as session:
+        _, sessions = self._ensure_connected()
+        with sessions() as session:
             session.add(row)
             try:
                 session.commit()
@@ -303,7 +344,8 @@ class SQLAlchemyItemRepository:
     def save(self, item: Item) -> Item:
         """Persist mutations to an existing item."""
         item.touch()
-        with self._sessions() as session:
+        _, sessions = self._ensure_connected()
+        with sessions() as session:
             row = session.get(ItemRow, item.id)
             if row is None:
                 return item
@@ -320,7 +362,8 @@ class SQLAlchemyItemRepository:
             return row.to_item()
 
     def delete(self, item_id: int) -> bool:
-        with self._sessions() as session:
+        _, sessions = self._ensure_connected()
+        with sessions() as session:
             row = session.get(ItemRow, item_id)
             if row is None:
                 return False
@@ -329,7 +372,8 @@ class SQLAlchemyItemRepository:
             return True
 
     def count(self) -> int:
-        with self._sessions() as session:
+        _, sessions = self._ensure_connected()
+        with sessions() as session:
             return int(
                 session.scalar(
                     select(func.count()).select_from(ItemRow)
@@ -340,16 +384,18 @@ class SQLAlchemyItemRepository:
     def ping(self) -> bool:
         """True when the database answers a trivial query."""
         try:
-            with self._engine.connect() as connection:
+            engine, _ = self._ensure_connected()
+            with engine.connect() as connection:
                 connection.execute(text("SELECT 1"))
             return True
-        except OperationalError:
+        except (SQLAlchemyError, ValueError):
             return False
 
     def reset(self, *, seed: bool = False) -> None:
         """Clear all items and restart ids (used by tests for isolation)."""
-        dialect = self._engine.dialect.name
-        with self._engine.begin() as connection:
+        engine, _ = self._ensure_connected(seed=False)
+        dialect = engine.dialect.name
+        with engine.begin() as connection:
             if dialect == "postgresql":
                 connection.execute(
                     text("TRUNCATE TABLE items RESTART IDENTITY CASCADE")
@@ -384,7 +430,11 @@ class SQLAlchemyItemRepository:
                 )
 
     def close(self) -> None:
-        self._engine.dispose()
+        with self._connect_lock:
+            if self._engine is not None:
+                self._engine.dispose()
+                self._engine = None
+                self._sessions = None
 
 
 # Process-wide repository instance used by the service layer.

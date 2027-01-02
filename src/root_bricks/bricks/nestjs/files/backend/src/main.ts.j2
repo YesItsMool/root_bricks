@@ -1,6 +1,6 @@
 // Process entry point: build the Nest app, apply CORS, the global
 // validation pipe and the error filter, then listen.
-import { ValidationPipe } from '@nestjs/common';
+import { ForbiddenException, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 
@@ -21,7 +21,9 @@ async function bootstrap(): Promise<void> {
       if (!origin || corsOrigins.includes(origin)) {
         callback(null, true);
       } else {
-        callback(new Error(`origin ${origin} is not allowed by CORS`));
+        callback(
+          new ForbiddenException(`origin ${origin} is not allowed by CORS`),
+        );
       }
     },
   });

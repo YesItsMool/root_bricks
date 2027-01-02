@@ -39,11 +39,11 @@ when = "'mongodb' in bricks"
 
 [[conditional]]
 path = "backend/src/repositories/sql-items.js"
-when = "'postgres' in bricks or 'mysql' in bricks or 'sqlite' in bricks"
+when = "'sql' in capabilities"
 
 [[conditional]]
 path = "backend/src/repositories/memory-items.js"
-when = "'mongodb' not in bricks and 'postgres' not in bricks and 'mysql' not in bricks and 'sqlite' not in bricks"
+when = "'primary-database' not in capabilities"
 
 [[conditional]]
 path = "backend/tests/mongoose-repository.test.js"
@@ -51,4 +51,4 @@ when = "'mongodb' in bricks"
 
 [[conditional]]
 path = "backend/tests/sql-repository.test.js"
-when = "'postgres' in bricks or 'mysql' in bricks or 'sqlite' in bricks"
+when = "'sql' in capabilities"

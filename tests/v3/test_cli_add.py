@@ -126,3 +126,63 @@ def test_add_unknown_and_missing_manifest(tmp_path: Path, capsys) -> None:
     assert rc == 1
     err = json.loads(capsys.readouterr().out)
     assert "preset" in err["error"].lower()
+
+
+def test_add_hooks_opt_in_and_conflict(tmp_path: Path, monkeypatch, capsys) -> None:
+    import os
+    import shlex
+    import subprocess
+    import sys
+
+    args = [sys.executable, "-c", "open('add-hook.txt','w',encoding='utf-8').write('ok')"]
+    cmd = (
+        subprocess.list2cmdline(args)
+        if os.name == "nt"
+        else " ".join(shlex.quote(a) for a in args)
+    )
+    bricks_root = tmp_path / "local-bricks"
+    hooked = bricks_root / "hooked"
+    (hooked / "files").mkdir(parents=True)
+    (hooked / "brick.toml").write_text(
+        '[brick]\nname = "hooked"\nversion = "0.1.0"\ncategory = "addon"\n'
+        'description = "Hooked addon"\n\n'
+        f"[hooks]\npost_apply = [{json.dumps(cmd)}]\n",
+        encoding="utf-8",
+    )
+    (hooked / "files" / "addon.txt").write_text("addon\n", encoding="utf-8")
+    monkeypatch.setenv("ROOT_BRICKS_BRICK_PATHS", str(bricks_root))
+
+    target = _create(tmp_path, "svc", "--preset", "fastapi-api")
+    capsys.readouterr()
+
+    # Conflicting flags exit 2.
+    rc = main(["add", "hooked", "-C", str(target), "--allow-hooks", "--no-hooks"])
+    assert rc == 2
+    assert "cannot combine" in capsys.readouterr().err
+
+    # Default skips hooks and records skipped_hooks + note.
+    rc = main(["add", "hooked", "-C", str(target), "--json"])
+    assert rc == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["hooks_run"] == []
+    assert payload["skipped_hooks"] == 1
+    assert any("--allow-hooks" in note for note in payload["notes"])
+    assert not (target / "add-hook.txt").exists()
+
+    # Adding a second hooked brick with --allow-hooks executes the hook.
+    hooked2 = bricks_root / "hooked2"
+    (hooked2 / "files").mkdir(parents=True)
+    (hooked2 / "brick.toml").write_text(
+        '[brick]\nname = "hooked2"\nversion = "0.1.0"\ncategory = "addon"\n'
+        'description = "Hooked addon 2"\n\n'
+        f"[hooks]\npost_apply = [{json.dumps(cmd)}]\n",
+        encoding="utf-8",
+    )
+    (hooked2 / "files" / "addon2.txt").write_text("addon2\n", encoding="utf-8")
+
+    rc = main(["add", "hooked2", "-C", str(target), "--allow-hooks", "--json"])
+    assert rc == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert len(payload["hooks_run"]) == 2
+    assert payload["skipped_hooks"] == 0
+    assert (target / "add-hook.txt").read_text(encoding="utf-8") == "ok"

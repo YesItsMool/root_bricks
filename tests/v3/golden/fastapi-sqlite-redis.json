@@ -18,14 +18,14 @@
     "backend/app/api/routes/health.py": "61074b3b2a835e4b3da5ff53e22ad327986cb371bcd08812fb72f1726789a311",
     "backend/app/api/routes/items.py": "2a43cec8e085c3e0d3c34b471a6bbca43846708df4e4745a1636f10c8637545b",
     "backend/app/core/__init__.py": "fc4751b4bb46f137b075a06331459d61791ae1270806be6dd67be6f2d2a44218",
-    "backend/app/core/cache.py": "ba9e055b7ad766f23b7087509f9e54f0cb3f996b1ea7a8566145803b62752387",
+    "backend/app/core/cache.py": "c8b987692e780c4581c87c7b91acfbb9d54973459df653b3d0282c77713e17c6",
     "backend/app/core/config.py": "1d37c42521e753bea9c58eb31022f4db2339dc813a9f6571f9d37d726ce7b6e0",
     "backend/app/main.py": "f3ff3daee0750001865c35484b4c5fbb12e0637b9e686e63d04ea0e54e677233",
     "backend/app/models/__init__.py": "f3e4319ade865eb7235e48fee19dd4e3857f3bb4afd3c51d2c28a5cfac2f3b5b",
     "backend/app/models/item.py": "add5e6ad9c740e59556f311b379ed84d6c43dd95ff96cdb12d89c3412e34f29c",
     "backend/app/repositories/__init__.py": "8700daf666d11dc95f13a50878423a2a4d95eeaf608789e86949b13114a0d622",
     "backend/app/repositories/items.py": "861cc365aec716d6e2846c38c507b43e417a23000e11fc6ac63c45d61baf9a63",
-    "backend/app/repositories/sqlite_items.py": "63b702449f69249ffa6436df894ca301af88fe291ad09228021fa8e3a5c9c37d",
+    "backend/app/repositories/sqlite_items.py": "2d8b1a13a076c9af3847b29945251c40eacc878a84ffdac07f35911276f00d5e",
     "backend/app/schemas/__init__.py": "744f357e1edbbe51559627d814c14045231449bf046d3d239d9bb8f31271cd9d",
     "backend/app/schemas/item.py": "7886f5d96996f3b89642b3fb4542d4b840959c3ea4e85d9e3b641004bf1e200f",
     "backend/app/services/__init__.py": "d84eb560c9ad5c05e0688a843765d95f819e2ff9c853e257f6ee1de4191370c9",
@@ -41,10 +41,12 @@
     "db/redis/README.md": "be35f07e6f5d49a0934110d74313c74ead001f766856646f46ddc3ff8500f4e8",
     "db/sqlite/README.md": "f88f486516a3d6ee10c846104d78e9fa172ff8b6eb04d5d27adb256993fc157e",
     "db/sqlite/init.sql": "b43ae410e646a40770a48e12b66cc520b48d49605a2665b08c5491bb23ea32ac",
-    "docker-compose.yml": "face805bb64963186f25af9eb9736d3870a1b3eabde5715bc3acccd63b642e2d",
+    "docker-compose.yml": "0b5f92bdccd88f24fb4f7e262cc5bf0c848c14a8c17494ea6e4e5810af37cf72",
     "docs/ARCHITECTURE.md": "13b42c0594a4b32f67c9ab5a42fd3b1e844e3c543bab68353da4c761419da585",
     "docs/TESTING.md": "332bfd0179650d1d74d10d9b363109d385653eb59694be8f6732e8d02ef99fdb",
     "scripts/test.ps1": "61ebc031823206bcecf39df32ead2327c5f6949ccf1730c07783f34027470121",
     "scripts/test.sh": "dbb250878641f4954dafc5929cbc3c13f8b6e4a4cad7223ced366e633b7f26e6"
-  }
+  },
+  "preset": "fastapi-sqlite-redis",
+  "project": "demo-app"
 }

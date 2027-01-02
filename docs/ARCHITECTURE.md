@@ -21,13 +21,13 @@ src/root_bricks/
     variables.py   variable merge + derived wiring values
     expressions.py safe AST evaluator for conditional-file `when` clauses
     plan.py        Plan / FileAction, duplicate-path conflict detection, diff
-    apply.py       transactional writer with backup + rollback, hooks
+    apply.py       transactional writer with backup + rollback, opt-in hooks
     manifest.py    .root-bricks/manifest.json + lock.json (hashes)
     answers.py     answers files (YAML/JSON/TOML)
-    hooks.py       post_apply lifecycle hooks
+    hooks.py       opt-in post_apply lifecycle hooks (300s default timeout)
   registry/
     loader.py      brick.toml parsing + schema validation
-    registry.py    built-in + local dirs + entry-point plugins
+    registry.py    built-in + local dirs + opt-in entry-point plugins
     presets.py     mern, fastapi-react-postgres, fastapi-api, express-api,
                    django-react-postgres, django-api, flask-react, flask-api,
                    nestjs-nextjs, nestjs-vue, nestjs-api, django-react-mysql,
@@ -59,7 +59,8 @@ context (including the selected `bricks` set, so templates can wire
 cross-brick concerns: compose services, CI jobs, env vars, README sections)
 → `Plan` of file actions (duplicate output paths with differing content are
 a hard conflict, never a silent overwrite) → transactional apply (backups,
-rollback on failure, manifest + lockfile written last, `post_apply` hooks).
+rollback on failure, manifest + lockfile written last, opt-in `post_apply`
+hooks).
 
 ## Brick format
 
@@ -142,13 +143,18 @@ output fails CI until the snapshot is deliberately regenerated and the diff
 reviewed. Generated apps are also executed: FastAPI's own pytest suite runs
 in-process, generated JS passes `node --check`.
 
-### ADR-0007: Security hardening is a later wave
-Per the owner's direction: first a complete, useful, working software;
-hardening (hook sandboxing, remote-template trust, supply-chain) is Wave 6.
-Known current posture: hooks run via shell from selected bricks' brick.toml
-(trusted code, same level as templates — `--no-hooks` disables); no remote
-templates yet. One hard exception: nothing merges to `main` while the old
-workflow auto-publishes to PyPI.
+### ADR-0007: Opt-in execution posture for hooks and plugins
+Built-in bricks ship with no `[hooks]`, and `root_bricks` performs no remote
+template downloads. Code execution is disabled by default:
+- Local or plugin `[hooks] post_apply` commands are skipped unless explicitly
+  enabled via `--allow-hooks` (`run_hooks=True` in the Python API); `--no-hooks`
+  remains accepted as explicit-off and conflicts with `--allow-hooks` (exit
+  code `2`). Hook execution uses a default 300s timeout and reports skipped
+  hook counts when omitted.
+- Installed `root_bricks.bricks` entry-point plugins are not imported or
+  executed unless explicitly enabled via `--allow-plugins`
+  (`include_entry_points=True`).
+Further hardening (hook sandboxing, supply-chain signing) remains future work.
 
 ## Quality gates
 

@@ -102,10 +102,11 @@ async function init(url) {
   }
   throw lastError;
 {% else %}  // DATABASE_URL is sqlite:///./data/app.db (relative to backend/).
-  const path = url.replace(/^sqlite:\/\//, "") || "./data/app.db";
+  const path = url.replace(/^sqlite:\/\/\//, "") || "./data/app.db";
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
   pool = new DatabaseSync(path);
   pool.exec("PRAGMA journal_mode = WAL");
+  pool.exec("PRAGMA busy_timeout = 5000");
   for (const statement of DDL) pool.exec(statement);
 {% endif %}}
 

@@ -41,7 +41,7 @@
     "backend/tests/test_services.py": "8638be7f54d32a4441d8c01459ce13f4e144ab9384b0b14d300d4227d41a92e3",
     "db/mysql/README.md": "45e8f594eb3c7233fbeed2846f18c4e04756e1b03b656dfc44c232c5470e8ebb",
     "db/mysql/init.sql": "807a1af428c852693e92fe4bb4767b02513eeed5cc606e0f1f13a9ca8e44bd85",
-    "docker-compose.yml": "c448f450fcc2ebb56f5c1a7a20a4a349a1e6ea54f459fb2eed2381e35a3462f3",
+    "docker-compose.yml": "29b4e84a3a021d4e1cac2295ced9920b7686abad156d6f163155f7a22db4310b",
     "docs/ARCHITECTURE.md": "50fb44a02c6069776d66371918b98fba43c50c458e8061649d59fab335da028e",
     "docs/TESTING.md": "b3f13b791fd50a851110691b0e896cdffd9ce3d19f113ed4ce19846c8fa26e4e",
     "frontend/.env.example": "7d8a6a7feca698a3764de61918702a7b92eb8e69dfa36246bab3d721f5d4b74c",
@@ -52,7 +52,7 @@
     "frontend/package.json": "f872f72fd1aff4d0eaee05869f12e1f2987b6826850cf3eae2c45783ccbc6365",
     "frontend/public/favicon.svg": "f33975b830fd6dc6a131581b2fa1a968adca817979802c92ffd6a0234fc82307",
     "frontend/src/App.jsx": "9d053648b50f669f4b2ba0a50d8bf0cda8810d089a847f7b2fecebae9ebe3b26",
-    "frontend/src/api/client.js": "d5e863a08f17a403d14dc68d692ceedf07e574e3ce3a8fe576654cda667c642b",
+    "frontend/src/api/client.js": "355d9ccea5a421b7dbde162d39dc00d1e048b6d4f32a0fbe91da2e5368ce02f9",
     "frontend/src/components/ItemForm.jsx": "ecbf765db95f93cb28dfc1d410f4bcccd2f611b1b953a6fa6541633246832a10",
     "frontend/src/components/ItemList.jsx": "691860f4c9598d20d84fde0bec7614999e8b821e12eb9571138f4111f6942d86",
     "frontend/src/main.jsx": "da68603f6ccc72e3b8b640b6ec4ae2bf416ee1ba3fca8443a84d2b83bda46e77",
@@ -60,5 +60,7 @@
     "frontend/vite.config.js": "dbac655b9a01e13bc4d7a1c8d2a013f0d05c6fd7b967ad8906ba7a7ca4c01daf",
     "scripts/test.ps1": "c68942a4b8f1a1ef1279cc2c2fe93f5a9478298d776cca5626431eae70d52c0c",
     "scripts/test.sh": "adc28593c3fbb4ec9013fe13f313e6cba9af563f58e9e16a381b7e53b46080d3"
-  }
+  },
+  "preset": "django-react-mysql",
+  "project": "demo-app"
 }

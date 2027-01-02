@@ -107,3 +107,106 @@ def test_lockfile_entries_shapes():
         {"path": "a.txt", "sha256": "abc"}
     ]
     assert lockfile_entries("junk") == []
+
+
+def test_project_checks_allow_modified_warns_not_fails(tmp_path):
+    project = _make_project(tmp_path, tamper=True)
+    checks = project_checks(project, allow_modified=True)
+    assert checks[0].status == "ok"
+    assert checks[-1].status == "warn"
+    assert "README.md" in checks[-1].detail
+    assert "allowed" in checks[-1].detail
+
+
+def test_project_checks_missing_always_fails_even_with_allow_modified(tmp_path):
+    project = _make_project(tmp_path)
+    (project / "README.md").unlink()
+    checks = project_checks(project, allow_modified=True)
+    assert checks[-1].status == "fail"
+    assert "missing" in checks[-1].detail
+
+
+def test_project_checks_modified_and_missing_with_allow_modified(tmp_path):
+    project = _make_project(tmp_path, tamper=True)
+    other = project / "other.txt"
+    other.write_text("x\n", encoding="utf-8")
+    lock_path = project / ".root-bricks" / "lock.json"
+    lock_path.write_text(
+        json.dumps(
+            {
+                "files": [
+                    {"path": "README.md", "sha256": "0" * 64, "brick": "base"},
+                    {"path": "other.txt", "sha256": "1" * 64, "brick": "base"},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    other.unlink()
+    checks = project_checks(project, allow_modified=True)
+    statuses = {c.name: c.status for c in checks}
+    assert statuses["Lockfile modified"] == "warn"
+    assert statuses["Lockfile hashes"] == "fail"
+    assert checks[-1].status == "fail"
+
+
+def test_project_checks_non_dict_manifest_fails(tmp_path):
+    project = tmp_path / "bad"
+    (project / ".root-bricks").mkdir(parents=True)
+    (project / ".root-bricks" / "manifest.json").write_text("[]", encoding="utf-8")
+    checks = project_checks(project)
+    assert len(checks) == 1
+    assert checks[0].status == "fail"
+    assert "expected JSON object" in checks[0].detail
+
+
+def test_project_checks_non_list_bricks_fails(tmp_path):
+    project = tmp_path / "bad-bricks"
+    (project / ".root-bricks").mkdir(parents=True)
+    (project / ".root-bricks" / "manifest.json").write_text(
+        json.dumps({"project_name": "x", "bricks": "base"}), encoding="utf-8"
+    )
+    checks = project_checks(project)
+    assert len(checks) == 1
+    assert checks[0].status == "fail"
+    assert "bricks" in checks[0].detail
+
+
+def test_project_checks_traversal_and_symlink_escape_fail(tmp_path):
+    project = _make_project(tmp_path)
+    outside = tmp_path / "secret.txt"
+    outside.write_text("top-secret\n", encoding="utf-8")
+    outside_hash = hashlib.sha256(b"top-secret\n").hexdigest()
+
+    files = [{"path": "../secret.txt", "sha256": outside_hash, "brick": "base"}]
+    link = project / "linked.txt"
+    try:
+        link.symlink_to(outside)
+    except OSError:
+        pass
+    else:
+        files.append({"path": "linked.txt", "sha256": outside_hash, "brick": "base"})
+
+    (project / ".root-bricks" / "lock.json").write_text(
+        json.dumps({"files": files}), encoding="utf-8"
+    )
+    checks = project_checks(project, allow_modified=True)
+    assert checks[-1].status == "fail"
+    assert "escapes project root" in checks[-1].detail
+
+
+def test_project_checks_missing_manifest_inside_meta_dir(tmp_path):
+    project = tmp_path / "partial"
+    (project / ".root-bricks").mkdir(parents=True)
+    checks = project_checks(project)
+    assert len(checks) == 1
+    assert checks[0].status == "fail"
+
+
+def test_run_doctor_skips_entry_points_by_default(monkeypatch):
+    def boom(group):
+        raise AssertionError(f"entry_points({group!r}) must not run by default")
+
+    monkeypatch.setattr("root_bricks.registry.registry.metadata.entry_points", boom)
+    report = run_doctor()
+    assert report.ok is True

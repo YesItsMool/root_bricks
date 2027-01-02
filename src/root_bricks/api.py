@@ -75,7 +75,7 @@ def create_project(
     spec: ProjectSpec,
     *,
     force: bool = False,
-    run_hooks: bool = True,
+    run_hooks: bool = False,
     registry: Registry | None = None,
 ) -> ApplyResult:
     """Plan and transactionally apply a project generation."""
@@ -106,7 +106,7 @@ def add_bricks(
     answers: Mapping[str, object] | None = None,
     dry_run: bool = False,
     force: bool = False,
-    run_hooks: bool = True,
+    run_hooks: bool = False,
     prune: bool = False,
     registry: Registry | None = None,
 ) -> AddResult:

@@ -9,13 +9,13 @@ or resurrects deleted seed data.
 
 from __future__ import annotations
 
-import os
 import sqlite3
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
+from app.core.config import get_settings
 from app.models.item import Item
 
 _SEED: tuple[tuple[str, str, int], ...] = (
@@ -77,48 +77,72 @@ class SQLiteItemRepository:
     def __init__(
         self, database_url: str | None = None, *, seed: bool = True
     ) -> None:
-        url = database_url or os.environ.get(
-            "DATABASE_URL", "{{ database_url }}"
-        )
-        self._path = sqlite_path_from_url(url)
-        if isinstance(self._path, Path):
-            self._path.parent.mkdir(parents=True, exist_ok=True)
+        self._database_url = database_url
+        self._seed = seed
+        self._path: Path | str | None = None
         self._lock = threading.Lock()
-        self._conn = sqlite3.connect(
-            str(self._path), check_same_thread=False
+        self._conn: sqlite3.Connection | None = None
+        if database_url is not None:
+            with self._lock:
+                self._ensure_conn_locked(seed=seed)
+
+    # -- internals (callers hold the lock) ------------------------------
+    def _ensure_conn_locked(
+        self, *, seed: bool | None = None
+    ) -> sqlite3.Connection:
+        if self._conn is not None:
+            return self._conn
+        url = (
+            self._database_url
+            if self._database_url is not None
+            else get_settings().database_url
         )
-        self._conn.row_factory = sqlite3.Row
-        with self._lock:
-            self._conn.execute("PRAGMA journal_mode = WAL")
-            self._conn.execute("PRAGMA foreign_keys = ON")
-            self._conn.execute("PRAGMA busy_timeout = 5000")
-            self._conn.executescript(_SCHEMA)
-            self._conn.commit()
-            if seed and self._count_locked() == 0:
+        path = sqlite_path_from_url(url)
+        if isinstance(path, Path):
+            path.parent.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(str(path), check_same_thread=False)
+        conn.row_factory = sqlite3.Row
+        try:
+            conn.execute("PRAGMA journal_mode = WAL")
+            conn.execute("PRAGMA foreign_keys = ON")
+            conn.execute("PRAGMA busy_timeout = 5000")
+            conn.executescript(_SCHEMA)
+            conn.commit()
+            self._path = path
+            self._conn = conn
+            should_seed = self._seed if seed is None else seed
+            if should_seed and self._count_locked() == 0:
                 for name, description, quantity in _SEED:
                     self._add_locked(
                         name=name, description=description, quantity=quantity
                     )
+        except Exception:
+            conn.close()
+            self._conn = None
+            raise
+        return conn
 
-    # -- internals (callers hold the lock) ------------------------------
     def _count_locked(self) -> int:
-        row = self._conn.execute("SELECT COUNT(*) FROM items").fetchone()
+        conn = self._ensure_conn_locked()
+        row = conn.execute("SELECT COUNT(*) FROM items").fetchone()
         return int(row[0])
 
     def _add_locked(self, *, name: str, description: str, quantity: int) -> Item:
+        conn = self._ensure_conn_locked()
         now = _utcnow_iso()
-        cursor = self._conn.execute(
+        cursor = conn.execute(
             "INSERT INTO items (name, description, quantity,"
             " created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
             (name, description, quantity, now, now),
         )
-        self._conn.commit()
+        conn.commit()
         item = self._get_locked(int(cursor.lastrowid or 0))
         assert item is not None  # just inserted
         return item
 
     def _get_locked(self, item_id: int) -> Item | None:
-        row = self._conn.execute(
+        conn = self._ensure_conn_locked()
+        row = conn.execute(
             "SELECT * FROM items WHERE id = ?", (item_id,)
         ).fetchone()
         return self._to_item(row) if row is not None else None
@@ -137,7 +161,8 @@ class SQLiteItemRepository:
     # -- repository surface (mirrors InMemoryItemRepository) ------------
     def list_all(self) -> list[Item]:
         with self._lock:
-            rows = self._conn.execute(
+            conn = self._ensure_conn_locked()
+            rows = conn.execute(
                 "SELECT * FROM items ORDER BY id"
             ).fetchall()
             return [self._to_item(row) for row in rows]
@@ -149,7 +174,8 @@ class SQLiteItemRepository:
     def find_by_name(self, name: str) -> Item | None:
         """Case-insensitive exact-name lookup (duplicate detection)."""
         with self._lock:
-            row = self._conn.execute(
+            conn = self._ensure_conn_locked()
+            row = conn.execute(
                 "SELECT * FROM items WHERE lower(name) = lower(?)",
                 (name.strip(),),
             ).fetchone()
@@ -165,7 +191,8 @@ class SQLiteItemRepository:
         """Persist mutations to an existing item."""
         item.touch()
         with self._lock:
-            self._conn.execute(
+            conn = self._ensure_conn_locked()
+            conn.execute(
                 "UPDATE items SET name = ?, description = ?,"
                 " quantity = ?, updated_at = ? WHERE id = ?",
                 (
@@ -176,16 +203,17 @@ class SQLiteItemRepository:
                     item.id,
                 ),
             )
-            self._conn.commit()
+            conn.commit()
             saved = self._get_locked(item.id)
             return saved if saved is not None else item
 
     def delete(self, item_id: int) -> bool:
         with self._lock:
-            cursor = self._conn.execute(
+            conn = self._ensure_conn_locked()
+            cursor = conn.execute(
                 "DELETE FROM items WHERE id = ?", (item_id,)
             )
-            self._conn.commit()
+            conn.commit()
             return cursor.rowcount > 0
 
     def count(self) -> int:
@@ -195,11 +223,12 @@ class SQLiteItemRepository:
     def reset(self, *, seed: bool = False) -> None:
         """Clear all items and restart ids (used by tests for isolation)."""
         with self._lock:
-            self._conn.execute("DELETE FROM items")
-            self._conn.execute(
+            conn = self._ensure_conn_locked(seed=False)
+            conn.execute("DELETE FROM items")
+            conn.execute(
                 "DELETE FROM sqlite_sequence WHERE name = 'items'"
             )
-            self._conn.commit()
+            conn.commit()
             if seed:
                 for name, description, quantity in _SEED:
                     self._add_locked(
@@ -208,7 +237,9 @@ class SQLiteItemRepository:
 
     def close(self) -> None:
         with self._lock:
-            self._conn.close()
+            if self._conn is not None:
+                self._conn.close()
+                self._conn = None
 
 
 # Process-wide repository instance used by the service layer.

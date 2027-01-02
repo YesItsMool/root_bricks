@@ -29,6 +29,7 @@ partial build.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import difflib
 import importlib
 import inspect
@@ -36,12 +37,14 @@ import json
 import os
 import re
 import sys
+import tempfile
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, is_dataclass
 from pathlib import Path
 from typing import Any
 
 from root_bricks import __version__
+from root_bricks.core.variables import DERIVED_VARIABLES as _CORE_DERIVED_VARIABLES
 from root_bricks.scaffold import create_project as _legacy_create_project
 from root_bricks.scaffold import list_templates as _legacy_list_templates
 from root_bricks.scaffold import load_config as _legacy_load_config
@@ -68,7 +71,7 @@ Usage:
   root-bricks diff <name> --preset <preset>       Unified diff vs existing files
   root-bricks explain [name] [--all] [--format F] Dependency graph & wiring summary
   root-bricks schema [target] [--out FILE]        JSON Schema / CLI contract export
-  root-bricks validate [path]                     Validate bricks or a project
+  root-bricks validate [path] [--allow-modified]  Validate bricks or a project
   root-bricks doctor [--project DIR]              Check the local toolchain
   root-bricks config [list|get|set]               User config (author, license, ...)
   root-bricks version                             Print the version
@@ -78,7 +81,8 @@ Usage:
 
 Every command accepts --json for machine-readable output.
 Create options: --answers FILE, --set key=value, -o/--output DIR (parent
-directory), --dry-run, --force, --yes, --interactive, --no-hooks.
+directory), --dry-run, --force, --yes, --interactive, --allow-hooks,
+--no-hooks, --allow-plugins.
 
 Examples:
   root-bricks create my-shop --preset mern
@@ -90,9 +94,7 @@ Examples:
   root-bricks plan my-app --preset fastapi-api --json
 """
 
-_DERIVED_VARIABLES = frozenset(
-    {"project_name", "project_slug", "package_name", "api_base_url", "cors_origins"}
-)
+_DERIVED_VARIABLES = frozenset({"project_name", *_CORE_DERIVED_VARIABLES})
 
 
 class CliError(Exception):
@@ -222,13 +224,17 @@ def _get_api() -> Any | None:
 
 
 def _load_registry(
-    config: Mapping[str, Any], *, strict: bool = False
+    config: Mapping[str, Any],
+    *,
+    strict: bool = False,
+    include_entry_points: bool = False,
 ) -> tuple[Any | None, str | None]:
     """Build the brick registry, honouring config ``brick_paths``.
 
     Returns ``(registry, None)`` or ``(None, reason)`` when the registry
     package is missing.  With ``strict``, a registry that exists but fails
     to load (e.g. an invalid local brick) raises instead of degrading.
+    Entry-point plugins are only loaded when ``include_entry_points=True``.
     """
     try:
         registry_module = importlib.import_module("root_bricks.registry.registry")
@@ -236,11 +242,36 @@ def _load_registry(
         return None, f"v3 registry unavailable ({exc})"
     brick_dirs = [Path(str(raw)).expanduser() for raw in config.get("brick_paths") or []]
     try:
-        return registry_module.Registry(brick_dirs), None
+        return (
+            registry_module.Registry(
+                brick_dirs, include_entry_points=include_entry_points
+            ),
+            None,
+        )
     except Exception as exc:
         if strict:
             raise
         return None, f"v3 registry failed to load: {exc}"
+
+
+def _load_registry_for_args(
+    args: argparse.Namespace, config: Mapping[str, Any], *, strict: bool = False
+) -> tuple[Any | None, str | None]:
+    result: tuple[Any | None, str | None] = _call_with_supported_kwargs(
+        _load_registry,
+        config,
+        strict=strict,
+        include_entry_points=bool(getattr(args, "allow_plugins", False)),
+    )
+    return result
+
+
+def _resolve_run_hooks(args: argparse.Namespace) -> bool:
+    allow = bool(getattr(args, "allow_hooks", False))
+    deny = bool(getattr(args, "no_hooks", False))
+    if allow and deny:
+        raise UsageCliError("cannot combine --allow-hooks with --no-hooks")
+    return allow
 
 
 def _require_api() -> Any:
@@ -572,7 +603,7 @@ def _build_selection(args: argparse.Namespace, name: str) -> _Selection:
     _validate_project_name(name)
     config = load_config()
     api = _require_api()
-    registry, _reason = _load_registry(config, strict=True)
+    registry, _reason = _load_registry_for_args(args, config, strict=True)
 
     answers_preset: str | None = None
     answers_bricks: list[str] = []
@@ -786,6 +817,7 @@ def _result_data(result: Any, selection: _Selection) -> dict[str, Any]:
         "manifest_path": str(getattr(result, "manifest_path", "")) or None,
         "lockfile_path": str(lockfile) if lockfile else None,
         "hooks_run": [str(hook) for hook in getattr(result, "hooks_run", ()) or ()],
+        "skipped_hooks": int(getattr(result, "skipped_hooks", 0) or 0),
     }
 
 
@@ -900,6 +932,7 @@ def _legacy_wizard(args: argparse.Namespace, name: str = "") -> int:
 
 
 def _cmd_create_v3(args: argparse.Namespace, name: str) -> int:
+    run_hooks = _resolve_run_hooks(args)
     selection = _build_selection(args, name)
     spec = _selection_spec(selection)
     if getattr(args, "dry_run", False):
@@ -918,7 +951,7 @@ def _cmd_create_v3(args: argparse.Namespace, name: str) -> int:
             selection.api.create_project,
             spec,
             force=bool(getattr(args, "force", False)),
-            run_hooks=not getattr(args, "no_hooks", False),
+            run_hooks=run_hooks,
             registry=selection.registry,
         )
     except Exception as exc:
@@ -953,6 +986,11 @@ def _cmd_create_v3(args: argparse.Namespace, name: str) -> int:
         lines.append(f"  skipped {len(data['skipped'])} unchanged file(s).")
     if data["hooks_run"]:
         lines.append(f"  hooks run: {', '.join(data['hooks_run'])}")
+    if data["skipped_hooks"]:
+        lines.append(
+            f"  skipped {data['skipped_hooks']} post_apply hook(s) "
+            "(re-run with --allow-hooks to run trusted brick hooks)."
+        )
     target_path = Path(data["target"])
     target_str = f'"{target_path}"' if " " in str(target_path) else str(target_path)
     manifest_file = target_path / ".root-bricks" / "manifest.json"
@@ -986,6 +1024,7 @@ def _cmd_create_v3(args: argparse.Namespace, name: str) -> int:
 
 
 def _cmd_create(args: argparse.Namespace) -> int:
+    _resolve_run_hooks(args)
     first: str | None = getattr(args, "first", None)
     second: str | None = getattr(args, "second", None)
     v3_flags = bool(
@@ -1012,7 +1051,7 @@ def _cmd_create(args: argparse.Namespace) -> int:
     if _want_prompt(args):
         config = load_config()
         api = _get_api()
-        registry, _reason = _load_registry(config)
+        registry, _reason = _load_registry_for_args(args, config)
         if api is not None and (_list_presets(api, registry) or _list_bricks(api, registry)):
             input_fn, output_fn = _prompt_io(_json_mode(args))
             output_fn("root_bricks create wizard (Ctrl+C to cancel)\n")
@@ -1092,7 +1131,7 @@ def _matches(query: str, *values: Any) -> bool:
 def _cmd_list(args: argparse.Namespace) -> int:
     config = load_config()
     api = _get_api()
-    registry, registry_error = _load_registry(config)
+    registry, registry_error = _load_registry_for_args(args, config)
     bricks = _list_bricks(api, registry)
     presets = _list_presets(api, registry)
     templates = _legacy_list_templates()
@@ -1214,7 +1253,7 @@ def _cmd_info(args: argparse.Namespace) -> int:
         )
     config = load_config()
     api = _get_api()
-    registry, registry_error = _load_registry(config)
+    registry, registry_error = _load_registry_for_args(args, config)
     for brick in _list_bricks(api, registry):
         if str(brick.name) == name:
             data = _brick_dict(brick)
@@ -1255,7 +1294,7 @@ def _cmd_validate(args: argparse.Namespace) -> int:
     if raw_path is None:
         config = load_config()
         api = _require_api()
-        registry, registry_error = _load_registry(config, strict=True)
+        registry, registry_error = _load_registry_for_args(args, config, strict=True)
         bricks = _list_bricks(api, registry)
         if not bricks:
             raise CliError(
@@ -1304,23 +1343,39 @@ def _cmd_validate(args: argparse.Namespace) -> int:
         )
         emit(data, human, _json_mode(args))
         return 0
-    if (path / ".root-bricks" / "manifest.json").is_file():
-        checks = project_checks(path)
+    if (path / ".root-bricks" / "manifest.json").is_file() or (
+        path / ".root-bricks"
+    ).is_dir():
+        allow_modified = bool(getattr(args, "allow_modified", False))
+        checks = project_checks(path, allow_modified=allow_modified)
         problems = [
             f"{check.name}: {check.detail}" for check in checks if check.status == "fail"
+        ]
+        warnings = [
+            f"{check.name}: {check.detail}" for check in checks if check.status == "warn"
         ]
         data = {
             "kind": "project",
             "path": str(path),
             "ok": not problems,
+            "allow_modified": allow_modified,
             "problems": problems,
+            "warnings": warnings,
             "checks": [check.to_dict() for check in checks],
         }
         if problems:
             lines = [f"{path}: {len(problems)} problem(s)"]
             lines.extend(f"  - {problem}" for problem in problems)
+            if warnings:
+                lines.append(f"{len(warnings)} warning(s):")
+                lines.extend(f"  - {warning}" for warning in warnings)
             emit(data, "\n".join(lines), _json_mode(args))
             return 3
+        if warnings:
+            lines = [f"{path}: OK with {len(warnings)} warning(s)"]
+            lines.extend(f"  - {warning}" for warning in warnings)
+            emit(data, "\n".join(lines), _json_mode(args))
+            return 0
         emit(
             data,
             f"{path}: OK — manifest readable and lockfile hashes match.",
@@ -1349,7 +1404,10 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     if positional and flag and positional != flag:
         raise UsageCliError("pass the project directory once: doctor --project DIR")
     target_text = flag or positional
-    report = run_doctor(Path(target_text).expanduser() if target_text else None)
+    report = run_doctor(
+        Path(target_text).expanduser() if target_text else None,
+        include_entry_points=bool(getattr(args, "allow_plugins", False)),
+    )
     data = report.to_dict()
     if target_text:
         data["project"] = target_text
@@ -1427,6 +1485,7 @@ def _cmd_version(args: argparse.Namespace) -> int:
 def _cmd_add(args: argparse.Namespace) -> int:
     from ..core.add import add_bricks as _run_add
 
+    run_hooks = _resolve_run_hooks(args)
     bricks = list(getattr(args, "bricks", ()) or ())
     if not bricks:
         raise UsageCliError(
@@ -1434,7 +1493,7 @@ def _cmd_add(args: argparse.Namespace) -> int:
         )
     target = Path(getattr(args, "project", None) or ".").resolve()
     config = load_config()
-    registry, reg_error = _load_registry(config, strict=True)
+    registry, reg_error = _load_registry_for_args(args, config, strict=True)
     if registry is None:
         raise CliError(reg_error or "brick registry is unavailable in this build")
 
@@ -1452,7 +1511,7 @@ def _cmd_add(args: argparse.Namespace) -> int:
         answers=answers_vars,
         dry_run=dry_run or show_diff,
         force=bool(getattr(args, "force", False)),
-        run_hooks=not getattr(args, "no_hooks", False),
+        run_hooks=run_hooks,
         prune=bool(getattr(args, "prune", False)),
         registry=registry,
     )
@@ -1496,6 +1555,8 @@ def _cmd_add(args: argparse.Namespace) -> int:
         lines.append(f"  skipped {len(result.skipped)} unchanged file(s).")
     if result.pruned:
         lines.append(f"  pruned {len(result.pruned)} orphaned file(s).")
+    if result.hooks_run:
+        lines.append(f"  hooks run: {', '.join(result.hooks_run)}")
     for note in result.notes:
         lines.append(f"  note: {note}")
     emit(data, "\n".join(lines), _json_mode(args))
@@ -1509,7 +1570,7 @@ def _cmd_explain(args: argparse.Namespace) -> int:
     from ..core.model import ProjectSpec
 
     config = load_config()
-    registry, reg_error = _load_registry(config, strict=True)
+    registry, reg_error = _load_registry_for_args(args, config, strict=True)
     if registry is None:
         raise CliError(reg_error or "brick registry is unavailable in this build")
 
@@ -1612,7 +1673,9 @@ def _cmd_schema(args: argparse.Namespace) -> int:
     target = getattr(args, "target", "all") or "all"
     config = load_config()
     registry = (
-        _load_registry(config, strict=False)[0] if target == "catalog" else None
+        _load_registry_for_args(args, config, strict=False)[0]
+        if target == "catalog"
+        else None
     )
     parser = build_parser(json_mode=_json_mode(args))
     try:
@@ -1623,14 +1686,31 @@ def _cmd_schema(args: argparse.Namespace) -> int:
     text = json.dumps(payload, indent=2, sort_keys=False) + "\n"
     if out_file:
         dest = Path(out_file)
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        tmp = dest.with_name(dest.name + ".tmp")
+        tmp_path: Path | None = None
         try:
-            tmp.write_text(text, encoding="utf-8", newline="\n")
-            os.replace(tmp, dest)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile(
+                dir=dest.parent,
+                prefix=f".{dest.name}.",
+                suffix=".tmp",
+                delete=False,
+                mode="w",
+                encoding="utf-8",
+                newline="\n",
+            ) as handle:
+                tmp_path = Path(handle.name)
+                handle.write(text)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(tmp_path, dest)
+        except OSError as exc:
+            raise CliError(
+                f"could not write schema to {dest}: {exc}", exit_code=1
+            ) from exc
         finally:
-            if tmp.exists():
-                tmp.unlink()
+            if tmp_path is not None:
+                with contextlib.suppress(OSError):
+                    tmp_path.unlink(missing_ok=True)
         if _json_mode(args):
             emit({"target": target, "out": str(dest), "written": True}, "", True)
         else:
@@ -1670,8 +1750,10 @@ def _add_selection_flags(parser: argparse.ArgumentParser, *, create: bool) -> No
                             help="Show what would be created, write nothing")
         parser.add_argument("--force", action="store_true",
                             help="Overwrite differing existing files")
+        parser.add_argument("--allow-hooks", action="store_true",
+                            help="Allow executing post_apply hooks from trusted bricks")
         parser.add_argument("--no-hooks", action="store_true",
-                            help="Skip post-create hooks")
+                            help="Skip post_apply hooks (default)")
         parser.add_argument("--git", action="store_true",
                             help="Initialise a git repository (legacy templates)")
         parser.add_argument("--template-dir", default=None, metavar="DIR",
@@ -1685,21 +1767,38 @@ def build_parser(json_mode: bool = False) -> argparse.ArgumentParser:
     common = _Parser(add_help=False)
     common.add_argument("--json", action="store_true", default=argparse.SUPPRESS,
                         help="Machine-readable JSON output")
+    plugin_opt = _Parser(add_help=False)
+    plugin_opt.add_argument(
+        "--allow-plugins",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="Allow loading installed root_bricks.bricks entry-point plugins",
+    )
     parser = _Parser(prog="root-bricks", description=HELP)
     parser.json_mode = json_mode
     parser.add_argument("--json", action="store_true", default=False,
                         help="Machine-readable JSON output")
+    parser.add_argument(
+        "--allow-plugins",
+        action="store_true",
+        default=False,
+        help="Allow loading installed root_bricks.bricks entry-point plugins",
+    )
     parser.add_argument("--version", "-V", action="version",
                         version=f"root-bricks {__version__}")
     sub = parser.add_subparsers(dest="command", parser_class=_Parser)
 
-    def add(name: str, **kwargs: Any) -> argparse.ArgumentParser:
-        child = sub.add_parser(name, parents=[common], **kwargs)
+    def add(
+        name: str, *, allow_plugins: bool = False, **kwargs: Any
+    ) -> argparse.ArgumentParser:
+        parents = [common, plugin_opt] if allow_plugins else [common]
+        child = sub.add_parser(name, parents=parents, **kwargs)
         child.json_mode = json_mode
         return child
 
     create = add(
         "create", aliases=["init", "new"],
+        allow_plugins=True,
         help="Create a project from a preset, bricks, or a legacy template",
         description="Create a project. One positional + --preset/--brick is "
                     "the v3 form; two positionals (<template> <name>) is the "
@@ -1711,16 +1810,18 @@ def build_parser(json_mode: bool = False) -> argparse.ArgumentParser:
                         help="Project name (legacy template form only)")
     _add_selection_flags(create, create=True)
 
-    listing = add("list", aliases=["ls"], help="Show bricks, presets, legacy templates")
+    listing = add("list", aliases=["ls"], allow_plugins=True,
+                  help="Show bricks, presets, legacy templates")
     listing.add_argument("--category", default=None, metavar="CATEGORY",
                          help="Only bricks in this category (backend, frontend, ...)")
     listing.add_argument("--search", default=None, metavar="QUERY",
                          help="Filter by name, description or tag")
 
-    info = add("info", help="Show brick / preset / template details")
+    info = add("info", allow_plugins=True, help="Show brick / preset / template details")
     info.add_argument("name", nargs="?", help="Brick, preset or template name")
 
-    add_cmd = add("add", help="Add one or more bricks into an existing v3 project")
+    add_cmd = add("add", allow_plugins=True,
+                  help="Add one or more bricks into an existing v3 project")
     add_cmd.add_argument("bricks", nargs="+", metavar="BRICK",
                          help="Brick name(s) to add")
     add_cmd.add_argument("-C", "--project", default=".", metavar="DIR",
@@ -1737,10 +1838,12 @@ def build_parser(json_mode: bool = False) -> argparse.ArgumentParser:
                          help="Delete unmodified managed files dropped from the plan")
     add_cmd.add_argument("--force", action="store_true",
                          help="Overwrite user-edited files (and modified orphans with --prune)")
+    add_cmd.add_argument("--allow-hooks", action="store_true",
+                         help="Allow executing post_apply hooks from trusted bricks")
     add_cmd.add_argument("--no-hooks", action="store_true",
-                         help="Do not run post_apply hooks")
+                         help="Do not run post_apply hooks (default)")
 
-    explain = add("explain", aliases=["graph"],
+    explain = add("explain", aliases=["graph"], allow_plugins=True,
                   help="Show brick dependency graph and wiring summary")
     explain.add_argument("name", nargs="?", default=None,
                          help="Optional project name (defaults to demo-app)")
@@ -1760,7 +1863,8 @@ def build_parser(json_mode: bool = False) -> argparse.ArgumentParser:
                          choices=["ascii", "mermaid", "json"], default="ascii",
                          help="Output format (ascii, mermaid, json)")
 
-    schema = add("schema", help="Export JSON Schema / CLI contract for GUIs and AI agents")
+    schema = add("schema", allow_plugins=True,
+                 help="Export JSON Schema / CLI contract for GUIs and AI agents")
     schema.add_argument(
         "target", nargs="?", default="all",
         choices=["all", "cli", "manifest", "lockfile", "brick", "answers", "config", "catalog"],
@@ -1773,17 +1877,23 @@ def build_parser(json_mode: bool = False) -> argparse.ArgumentParser:
         ("plan", "Show what create would write, without writing"),
         ("diff", "Unified diff of the plan against existing files"),
     ):
-        child = add(command, help=help_text)
+        child = add(command, allow_plugins=True, help=help_text)
         child.add_argument("name", nargs="?", help="Project name")
         _add_selection_flags(child, create=False)
 
-    validate = add("validate", help="Validate builtin bricks, a brick, or a project")
+    validate = add("validate", allow_plugins=True,
+                   help="Validate builtin bricks, a brick, or a project")
     validate.add_argument(
         "path", nargs="?", default=None,
         help="Brick dir (brick.toml) or project dir; omit for all builtin bricks",
     )
+    validate.add_argument(
+        "--allow-modified",
+        action="store_true",
+        help="Warn instead of failing on modified managed files (missing/escaped still fail)",
+    )
 
-    doctor = add("doctor", help="Check the local toolchain")
+    doctor = add("doctor", allow_plugins=True, help="Check the local toolchain")
     doctor.add_argument("project_path", nargs="?", default=None, metavar="DIR",
                         help="Also check this generated project")
     doctor.add_argument("--project", default=None, metavar="DIR",

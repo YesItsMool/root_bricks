@@ -60,6 +60,7 @@ class AddResult:
     manifest_path: Path | None = None
     lockfile_path: Path | None = None
     hooks_run: tuple[str, ...] = ()
+    skipped_hooks: int = 0
     notes: tuple[str, ...] = ()
 
     def to_dict(self, *, include_diff: bool = False) -> dict[str, Any]:
@@ -82,6 +83,7 @@ class AddResult:
             "manifest_path": str(self.manifest_path) if self.manifest_path else None,
             "lockfile_path": str(self.lockfile_path) if self.lockfile_path else None,
             "hooks_run": list(self.hooks_run),
+            "skipped_hooks": self.skipped_hooks,
             "notes": list(self.notes),
         }
         if self.dry_run:
@@ -218,7 +220,7 @@ def add_bricks(
     answers: Mapping[str, Any] | None = None,
     dry_run: bool = False,
     force: bool = False,
-    run_hooks: bool = True,
+    run_hooks: bool = False,
     prune: bool = False,
     registry: Registry,
 ) -> AddResult:
@@ -338,6 +340,11 @@ def add_bricks(
         )
 
     applied_result = apply_plan(plan, force=force, run_hooks=run_hooks)
+    if applied_result.skipped_hooks:
+        notes.append(
+            f"skipped {applied_result.skipped_hooks} post_apply hook(s); "
+            "pass --allow-hooks to run trusted brick hooks"
+        )
     pruned: tuple[str, ...] = ()
     if prune:
         pruned = _prune_paths(resolved_target, prune_targets)
@@ -361,5 +368,6 @@ def add_bricks(
         manifest_path=applied_result.manifest_path,
         lockfile_path=applied_result.lockfile_path,
         hooks_run=applied_result.hooks_run,
+        skipped_hooks=applied_result.skipped_hooks,
         notes=tuple((*plan.notes, *notes)),
     )
